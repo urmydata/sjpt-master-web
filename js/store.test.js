@@ -2,10 +2,20 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   appendHistory,
+  audioKey,
+  continuePractice,
   exportBackup,
+  historyRecord,
   importBackup,
   isWeakAttempt,
+  latestResult,
   loadState,
+  noteStudyDay,
+  partAverages,
+  patchHistory,
+  progressSummary,
+  resetState,
+  saveRecording,
   saveState,
   weakItems,
 } from "./store.js";
@@ -15,6 +25,7 @@ function memory() {
   return {
     getItem: (key) => (data.has(key) ? data.get(key) : null),
     setItem: (key, value) => data.set(key, String(value)),
+    removeItem: (key) => data.delete(key),
   };
 }
 
@@ -55,3 +66,135 @@ test("appendHistory stores another attempt", () => {
   assert.equal(loadState(storage).history.length, 1);
   assert.equal(next.history[0].question_id, "Q3-01");
 });
+
+test("profile flags and score details round-trip without audio bytes", () => {
+  const storage = memory();
+  const record = historyRecord({
+    question: { id: "Q2-01", part: 2, level: "초급" },
+    grade: {
+      total: 64,
+      breakdown: { keywords: 20, amount: 18, fluency: 12, completion: 14 },
+      keywords: { matched: ["図書館"], missed: ["本"] },
+      elements: { covered: [], missed: [] },
+      expected_level: { label: "예상 등급 (참고용)", band: "Lv3–4", min: 3, max: 4 },
+      source: "rules",
+    },
+    transcript: "",
+    timestamp: 10,
+    ai: { accepted: false, rewrite: null, label: "규칙 수정" },
+    audioId: audioKey({ timestamp: 10, question_id: "Q2-01" }),
+  });
+  assert.equal(record.is_weak, true);
+  assert.equal(record.audio_id, "10-Q2-01");
+  assert.equal("recording" in record, false);
+  const state = saveState({
+    profile: { text_input_mode: true, ai_enabled: true, furigana_enabled: true, tts_rate: 1 },
+    history: [record],
+  }, storage);
+  const loaded = loadState(memoryFrom(exportBackup(state)));
+  assert.equal(loaded.profile.text_input_mode, true);
+  assert.equal(loaded.profile.ai_enabled, true);
+  assert.equal(loaded.history[0].keywords.matched[0], "図書館");
+  assert.equal(JSON.stringify(loaded).includes("Blob"), false);
+});
+
+test("a blank transcript is weak even when the score is high", () => {
+  const weak = historyRecord({
+    question: { id: "Q1-01", part: 1, level: "초급" },
+    grade: { total: 90 },
+    transcript: "   ",
+    timestamp: 1,
+  });
+  const kept = historyRecord({
+    question: { id: "Q1-02", part: 1, level: "초급" },
+    grade: { total: 70 },
+    transcript: "私はキムです。",
+    timestamp: 2,
+  });
+  assert.equal(weak.is_weak, true);
+  assert.equal(kept.is_weak, false);
+  assert.equal(isWeakAttempt(kept), false);
+});
+
+test("part averages use 0 when a part has no attempts", () => {
+  const averages = partAverages({
+    history: [
+      { part: 2, score: 80 },
+      { part: 2, score: 60 },
+      { part: 6, score: 90 },
+    ],
+  });
+  assert.equal(averages[0].empty, true);
+  assert.equal(averages[0].average, 0);
+  assert.equal(averages[1].empty, false);
+  assert.equal(averages[1].average, 70);
+  assert.equal(averages[1].attempts, 2);
+  assert.equal(averages[5].average, 90);
+});
+
+test("continue practice prefers the selected level, then retries the latest", () => {
+  const questions = [
+    { id: "Q1-01", level: "초급" },
+    { id: "Q1-02", level: "상급" },
+    { id: "Q2-01", level: "중급" },
+  ];
+  const fresh = continuePractice({ profile: { selected_level: "상급" }, history: [] }, questions);
+  assert.deepEqual(fresh, { id: "Q1-02", reason: "next" });
+  const done = continuePractice({
+    profile: { selected_level: "상급" },
+    history: questions.map((question) => ({ question_id: question.id, score: 80 })),
+  }, questions);
+  assert.deepEqual(done, { id: "Q2-01", reason: "retry" });
+});
+
+test("progress summary counts distinct questions and weak rows", () => {
+  const summary = progressSummary({
+    profile: { streak_days: 3 },
+    history: [
+      { question_id: "Q1-01", score: 40 },
+      { question_id: "Q1-01", score: 80 },
+      { question_id: "Q2-01", score: 90, is_weak: true },
+    ],
+  }, 60);
+  assert.equal(summary.attempted, 2);
+  assert.equal(summary.questions, 60);
+  assert.equal(summary.attempts, 3);
+  assert.equal(summary.weak, 2);
+  assert.equal(summary.streak, 3);
+  assert.equal(summary.average, 70);
+  assert.equal(latestResult({ history: summary.latest ? [summary.latest] : [] }).question_id, "Q2-01");
+});
+
+test("study streak moves on a new local day and resets after a gap", () => {
+  const monday = new Date(2026, 10, 2);
+  const tuesday = new Date(2026, 10, 3);
+  const first = noteStudyDay({ streak_days: 0, last_study_date: null, selected_level: "중급" }, monday);
+  assert.equal(first.last_study_date, "2026-11-02");
+  assert.equal(first.streak_days, 1);
+  assert.equal(first.selected_level, "중급");
+  const next = noteStudyDay(first, tuesday);
+  assert.equal(next.streak_days, 2);
+  const same = noteStudyDay(next, tuesday);
+  assert.equal(same.streak_days, 2);
+  const gap = noteStudyDay({ streak_days: 5, last_study_date: "2026-11-01" }, tuesday);
+  assert.equal(gap.streak_days, 1);
+});
+
+test("reset clears stored JSON and patchHistory updates one row", () => {
+  const storage = memory();
+  saveState({ history: [{ question_id: "Q1-01", timestamp: 1, score: 10 }] }, storage);
+  const patched = patchHistory(loadState(storage), (item) => item.timestamp === 1, { ai: { pending: false } }, storage);
+  assert.equal(patched.history[0].ai.pending, false);
+  assert.deepEqual(resetState(storage), loadState(storage));
+  assert.equal(loadState(storage).history.length, 0);
+});
+
+test("recording helpers no-op when IndexedDB is missing", async () => {
+  assert.equal(await saveRecording("clip", { size: 4 }), false);
+});
+
+function memoryFrom(json) {
+  const storage = memory();
+  importBackup(json, storage);
+  return storage;
+}

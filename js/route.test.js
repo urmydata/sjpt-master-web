@@ -1,10 +1,26 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseRoute } from "./route.js";
+import { matchRoute, parseRoute } from "./route.js";
 
 test("Korean level segments are decoded before they filter the list", () => {
   assert.deepEqual(parseRoute("#/browse/1/%EC%B4%88%EA%B8%89").parts, ["browse", "1", "초급"]);
   assert.deepEqual(parseRoute("#/browse/1/초급").parts, ["browse", "1", "초급"]);
   assert.deepEqual(parseRoute("#/q/Q2-01").parts, ["q", "Q2-01"]);
   assert.deepEqual(parseRoute("").parts, []);
+});
+
+test("screen names stay stable and queries are ignored", () => {
+  assert.equal(matchRoute("#/").name, "home");
+  assert.equal(matchRoute("").name, "home");
+  const browse = matchRoute("#/browse/2/all?x=1");
+  assert.equal(browse.name, "browse");
+  assert.equal(browse.part, "2");
+  assert.equal(browse.level, "all");
+  assert.equal(matchRoute("#/select").name, "select");
+  assert.equal(matchRoute("#/practice/Q6-01").id, "Q6-01");
+  assert.equal(matchRoute("#/result").name, "result");
+  assert.equal(matchRoute("#/review").name, "review");
+  assert.equal(matchRoute("#/settings").name, "settings");
+  assert.equal(matchRoute("#/nope").name, "missing");
+  assert.deepEqual(parseRoute("#/q/%").parts, ["q", "%"]);
 });

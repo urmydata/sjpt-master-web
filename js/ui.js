@@ -2,25 +2,101 @@
  * Screens. Agent C owns this file: home, part/level select, question view,
  * practice chrome, result, weak-review, settings, backup.
  * Speech, timers, grading, and AI stay in their own modules.
+ * View helpers live in js/views/ (diff, radar, report, device, dom).
  * See docs/CONTRACTS.md.
+ *
+ * Optional fields read when Agent A or B add them, ignored when absent:
+ * - session.remainingMs, session.part4Marks { at6, at13 }
+ * - comment findings / rule_text / label, and ai.prepareModel / ai.deleteModel
  */
 
+import * as aiApi from "./ai.js?v=__BUILD_SHA__";
 import { LEVELS, PART_META, loadQuestions, questionsByPart } from "./content.js?v=__BUILD_SHA__";
+import { EXPECTED_LEVEL_LABEL, gradeAnswer } from "./grader.js?v=__BUILD_SHA__";
 import { createPracticeSession } from "./practice.js?v=__BUILD_SHA__";
-import { parseRoute } from "./route.js?v=__BUILD_SHA__";
-import { speakJapanese } from "./speech.js?v=__BUILD_SHA__";
-import { exportBackup, importBackup, loadState, saveState, weakItems } from "./store.js?v=__BUILD_SHA__";
+import { matchRoute } from "./route.js?v=__BUILD_SHA__";
+import { playBlob, speakJapanese, stopSpeaking } from "./speech.js?v=__BUILD_SHA__";
+import {
+  appendHistory,
+  audioKey,
+  continuePractice,
+  deleteAllRecordings,
+  exportBackup,
+  historyRecord,
+  importBackup,
+  latestByQuestion,
+  latestResult,
+  loadRecording,
+  loadState,
+  noteStudyDay,
+  partAverages,
+  patchHistory,
+  progressSummary,
+  resetState,
+  saveRecording,
+  saveState,
+  weakItems,
+} from "./store.js?v=__BUILD_SHA__";
+import { checkDevice, deleteModelCaches, modelCacheState, progressStatus } from "./views/device.js?v=__BUILD_SHA__";
+import { diffChars, diffHasChange } from "./views/diff.js?v=__BUILD_SHA__";
+import { h, svg } from "./views/dom.js?v=__BUILD_SHA__";
+import { pointsAttr, radarLayout, radarLegend } from "./views/radar.js?v=__BUILD_SHA__";
+import {
+  aiPresentation,
+  attemptFromText,
+  breakdownRows,
+  filterQuestions,
+  formatScore,
+  scoreBadge,
+  timerModel,
+  transcriptPieces,
+} from "./views/report.js?v=__BUILD_SHA__";
 
-const LEVEL_ORDER = LEVELS;
+const TITLES = {
+  home: "홈",
+  browse: "문제",
+  select: "파트 선택",
+  question: "문항",
+  practice: "연습",
+  result: "결과",
+  review: "약점 복습함",
+  settings: "설정",
+  missing: "없는 화면",
+};
+
+const MODEL_IDLE = {
+  running: false,
+  ratio: 0,
+  text: "대기 중",
+  speedLabel: "—",
+  etaLabel: "—",
+  message: "",
+};
 
 let questionsPromise = null;
 let practiceSession = null;
+let practiceSessionId = "";
 let detachMic = null;
+let lastSession = null;
+let focusAfter = null;
+let settingsNote = "";
+let grading = false;
+let paintToken = 0;
+let deviceInfo = null;
+let cacheInfo = null;
+let modelJob = { ...MODEL_IDLE };
+let practiceChrome = { id: "", hintStep: 0, showKo: true, draft: "" };
+const recordings = new Map();
 
 export function boot(doc = document) {
   const root = doc.getElementById("app");
+  if (!root) return;
   const render = () => paint(root);
   window.addEventListener("hashchange", () => {
+    focusAfter = null;
+    settingsNote = "";
+    stopSpeaking();
+    closeZoom();
     if (!location.hash.startsWith("#/practice/")) releasePractice();
     render();
   });
@@ -37,38 +113,64 @@ function releasePractice() {
   detachMic = null;
   practiceSession?.dispose();
   practiceSession = null;
+  practiceSessionId = "";
+  lastSession = null;
+}
+
+function chromeFor(id) {
+  if (practiceChrome.id !== id) practiceChrome = { id, hintStep: 0, showKo: true, draft: "" };
+  return practiceChrome;
 }
 
 async function paint(root) {
+  if (!root) return;
+  const token = ++paintToken;
+  const restore = focusAfter;
+  focusAfter = null;
+  closeZoom();
   detachMic?.();
   detachMic = null;
-  const route = parseHash(location.hash);
+  const route = matchRoute(location.hash);
+  if (globalThis.document) document.title = `${TITLES[route.name] || "SJPT"} · SJPT Master Web`;
   root.replaceChildren(shell(route));
   const main = root.querySelector("main");
   try {
     const bank = await questions();
-    if (root.querySelector("main") !== main) return;
-    main.replaceChildren(await screen(route, bank));
+    if (token !== paintToken || root.querySelector("main") !== main) return;
+    const node = screen(route, bank);
+    if (token !== paintToken || root.querySelector("main") !== main) return;
+    main.replaceChildren(node);
+    hydrate(node);
+    if (restore) root.querySelector(focusSelector(restore))?.focus();
   } catch (error) {
-    main.replaceChildren(h("p", { class: "alert", role: "alert" }, [error.message || "문제를 불러오지 못했습니다."]));
+    if (token !== paintToken || root.querySelector("main") !== main) return;
+    main.replaceChildren(
+      h("p", { class: "alert", role: "alert", "data-screen": "error" }, [error.message || "문제를 불러오지 못했습니다."]),
+    );
   }
 }
 
-function parseHash(hash) {
-  return parseRoute(hash);
+function focusSelector(key) {
+  return `[data-focus="${String(key).replace(/"/g, "")}"]`;
+}
+
+function hydrate(node) {
+  if (node?.dataset?.screen !== "settings") return;
+  void fillSettings(node);
 }
 
 function shell(route) {
+  const name = route.name;
   return h("div", { class: "frame" }, [
     h("header", { class: "site-header" }, [
       h("p", { class: "eyebrow" }, ["SJPT Master Web"]),
       h("h1", {}, ["일본어 말하기 연습"]),
       h("nav", { class: "nav", "aria-label": "화면" }, [
-        navLink("#/", "홈", route.parts.length === 0),
-        navLink("#/select", "파트 선택", route.parts[0] === "select" || route.parts[0] === "browse"),
-        navLink("#/result", "결과", route.parts[0] === "result"),
-        navLink("#/review", "약점 복습함", route.parts[0] === "review"),
-        navLink("#/settings", "설정", route.parts[0] === "settings"),
+        navLink("#/", "홈", name === "home"),
+        navLink("#/select", "파트 선택", name === "select" || name === "browse"),
+        navLink("#/result", "결과", name === "result"),
+        navLink("#/review", "약점 복습함", name === "review"),
+        navLink("#/settings", "설정", name === "settings"),
       ]),
     ]),
     h("main", {}, [h("p", { class: "muted" }, ["문제를 불러오는 중…"])]),
@@ -79,92 +181,159 @@ function navLink(href, label, current) {
   return h("a", { href, "aria-current": current ? "page" : null }, [label]);
 }
 
-async function screen(route, bank) {
-  const [head, arg, extra] = route.parts;
-  if (!head) return renderHome(bank, null, null);
-  if (head === "browse") return renderHome(bank, arg ?? "all", extra ?? "all");
-  if (head === "select") return renderSelect();
-  if (head === "q" && arg) return renderQuestion(findQuestion(bank, arg), false);
-  if (head === "practice" && arg) return renderPractice(findQuestion(bank, arg));
-  if (head === "result") return renderResult();
-  if (head === "review") return renderReview();
-  if (head === "settings") return renderSettings();
-  return h("p", {}, ["없는 화면입니다. ", h("a", { href: "#/" }, ["홈으로"])]);
+function screen(route, bank) {
+  if (route.name === "home") return renderHome(bank, null, null);
+  if (route.name === "browse") return renderHome(bank, route.part, route.level);
+  if (route.name === "select") return renderSelect(bank);
+  if (route.name === "question") return renderQuestion(findQuestion(bank, route.id));
+  if (route.name === "practice") return renderPractice(findQuestion(bank, route.id));
+  if (route.name === "result") return renderResult(bank);
+  if (route.name === "review") return renderReview(bank);
+  if (route.name === "settings") return renderSettings();
+  return h("section", { "data-screen": "missing" }, [
+    h("h2", {}, ["없는 화면"]),
+    h("p", {}, ["없는 화면입니다. ", h("a", { href: "#/" }, ["홈으로"])]),
+  ]);
 }
 
 function findQuestion(bank, id) {
   return bank.find((question) => question.id === id) ?? null;
 }
 
-function renderHome(bank, partFilter, levelFilter) {
-  const part = partFilter && partFilter !== "all" ? Number(partFilter) : null;
-  const level = levelFilter && levelFilter !== "all" ? levelFilter : null;
-  const filtered = bank.filter((question) => {
-    if (part && question.part !== part) return false;
-    if (level && question.level !== level) return false;
-    return true;
-  });
-  const heading = filterHeading(part, level, filtered.length);
+function renderHome(bank, part, level) {
+  const state = loadState();
+  const filtered = filterQuestions(bank, part, level);
+  const scores = latestByQuestion(state);
+  const summary = progressSummary(state, bank.length);
   const groups = questionsByPart(filtered).filter((group) => group.questions.length);
-  return h("section", {}, [
+  const browsing = Boolean(part || level);
+  return h("section", { "data-screen": browsing ? "browse" : "home" }, [
+    renderProgress(state, bank, summary),
     h("div", { class: "section-head" }, [
-      h("h2", {}, [heading]),
+      h("h2", {}, [filterHeading(part, level, filtered.length)]),
       h("p", { class: "muted" }, [
         `전체 ${bank.length}문항 중 ${filtered.length}문항. 문항을 누르면 일본어, 후리가나, 그림을 볼 수 있습니다.`,
       ]),
     ]),
-    ...groups.map(renderPart),
+    browsing ? null : renderPartNav(bank, scores),
+    groups.length
+      ? groups.map((group) => renderPart(group, scores))
+      : h("p", { class: "muted" }, ["이 조건에 해당하는 문항이 없습니다."]),
+  ]);
+}
+
+function renderProgress(state, bank, summary) {
+  const target = continuePractice(state, bank);
+  const question = target ? bank.find((item) => item.id === target.id) : null;
+  return h("section", { class: "card progress-card" }, [
+    h("h2", {}, ["진행"]),
+    h("div", { class: "stats" }, [
+      stat(`${summary.attempted}/${summary.questions}`, "풀어 본 문항"),
+      stat(summary.average == null ? "–" : formatScore(summary.average), "평균 점수"),
+      stat(String(summary.weak), "약점"),
+      stat(`${summary.streak}일`, "연속 학습"),
+    ]),
+    h("p", { class: "muted" }, [
+      `고른 난이도는 ${state.profile.selected_level}입니다. 이어서 연습은 이 난이도를 먼저 엽니다.`,
+    ]),
+    question
+      ? h("div", { class: "continue" }, [
+          h("p", {}, [
+            target.reason === "retry"
+              ? "모든 문항을 한 번씩 연습했습니다. 최근 문항으로 돌아갑니다."
+              : "아직 풀지 않은 문항입니다. 고른 난이도를 먼저 엽니다.",
+          ]),
+          h("p", { class: "continue-title" }, [`${question.id} ${question.title}`]),
+          h("a", { class: "button", href: `#/practice/${question.id}` }, ["이어서 연습"]),
+        ])
+      : null,
+    h("p", {}, [h("a", { href: "#/review" }, ["파트별 점수 보기"])]),
+  ]);
+}
+
+function stat(value, label) {
+  return h("div", { class: "stat" }, [h("b", {}, [value]), h("span", {}, [label])]);
+}
+
+function renderPartNav(bank, scores) {
+  return h("nav", { class: "part-nav", "aria-label": "파트" }, [
+    [1, 2, 3, 4, 5, 6].map((part) => {
+      const items = bank.filter((question) => question.part === part);
+      const done = items.filter((question) => scores.has(question.id)).length;
+      return h("a", { href: `#/browse/${part}/all` }, [
+        h("strong", {}, [`Part ${part}`]),
+        h("span", {}, [PART_META[part].name]),
+        h("span", { class: "muted" }, [`완료 ${done}/${items.length}`]),
+      ]);
+    }),
   ]);
 }
 
 function filterHeading(part, level, count) {
-  if (!part && !level) return `문제 은행 ${count}문항`;
-  const partName = part ? `Part ${part} ${PART_META[part]?.name ?? ""}` : "모든 파트";
-  const levelName = level ?? "모든 난이도";
-  return `${partName} · ${levelName}`;
+  const partNum = part && part !== "all" ? Number(part) : null;
+  const levelName = level && level !== "all" ? level : null;
+  if (!partNum && !levelName) return `문제 은행 ${count}문항`;
+  const partLabel = partNum ? `Part ${partNum} ${PART_META[partNum]?.name ?? ""}` : "모든 파트";
+  return `${partLabel} · ${levelName ?? "모든 난이도"}`;
 }
 
-function renderPart(group) {
-  const byLevel = LEVEL_ORDER.map((level) => ({
+function renderPart(group, scores) {
+  const byLevel = LEVELS.map((level) => ({
     level,
     questions: group.questions.filter((question) => question.level === level),
   })).filter((bucket) => bucket.questions.length);
-  const timing = group.prep_sec
-    ? `준비 ${group.prep_sec}초 · 답변 ${group.answer_sec}초`
-    : `답변 ${group.answer_sec}초`;
+  const timing = group.prep_sec ? `준비 ${group.prep_sec}초 · 답변 ${group.answer_sec}초` : `답변 ${group.answer_sec}초`;
   return h("section", { class: "part", id: `part-${group.part}` }, [
-    h("h2", {}, [`Part ${group.part} · ${group.name}`]),
+    h("h3", {}, [`Part ${group.part} · ${group.name}`]),
     h("p", { class: "muted" }, [`${group.questions.length}문항 · ${timing}`]),
     ...byLevel.map((bucket) =>
       h("div", { class: "level-block" }, [
-        h("h3", {}, [bucket.level]),
-        h("ul", { class: "q-list" }, bucket.questions.map(renderQuestionLink)),
+        h("h4", {}, [bucket.level]),
+        h("ul", { class: "q-list" }, bucket.questions.map((question) => renderQuestionLink(question, scores))),
       ]),
     ),
   ]);
 }
 
-function renderQuestionLink(question) {
+function renderQuestionLink(question, scores) {
+  const badge = scoreBadge(scores.get(question.id));
   const category = question.category ? ` · ${question.category}` : "";
   return h("li", {}, [
-    h("a", { href: `#/q/${question.id}` }, [`${question.id} ${question.title}${category}`]),
+    h("a", { href: `#/q/${question.id}` }, [
+      h("span", { class: "q-title" }, [`${question.id} ${question.title}${category}`]),
+      h("span", { class: `badge ${badge.tone}` }, [badge.label]),
+    ]),
   ]);
 }
 
-function renderSelect() {
+function renderSelect(bank) {
   const state = loadState();
-  return h("section", {}, [
+  const scores = latestByQuestion(state);
+  return h("section", { "data-screen": "select" }, [
     h("h2", {}, ["파트와 난이도"]),
-    h("p", { class: "muted" }, ["고르면 그 묶음의 문항만 홈에 보입니다. 난이도는 문항마다 따로 들어 있습니다."]),
-    ...[1, 2, 3, 4, 5, 6].map((part) =>
-      h("section", { class: "card" }, [
+    h("p", { class: "muted" }, [
+      "난이도를 고르면 그 묶음만 홈에 보이고, 고른 난이도가 저장됩니다. 배지는 최근 점수입니다.",
+    ]),
+    ...[1, 2, 3, 4, 5, 6].map((part) => {
+      const items = bank.filter((question) => question.part === part);
+      const done = items.filter((question) => scores.has(question.id)).length;
+      return h("section", { class: "card" }, [
         h("h3", {}, [`Part ${part} · ${PART_META[part].name}`]),
+        h("p", { class: "muted" }, [`${items.length}문항 · 완료 ${done}`]),
         h("div", { class: "choices" }, [
           choiceLink(part, "all", "전체"),
-          ...LEVEL_ORDER.map((level) => choiceLink(part, level, level, state.profile.selected_level === level)),
+          ...LEVELS.map((level) => choiceLink(part, level, level, state.profile.selected_level === level)),
         ]),
-      ]),
-    ),
+        ...LEVELS.map((level) => {
+          const bucket = items.filter((question) => question.level === level);
+          if (!bucket.length) return null;
+          return h("div", { class: "level-block" }, [
+            h("h4", {}, [level]),
+            h("ul", { class: "q-list" }, bucket.map((question) => renderQuestionLink(question, scores))),
+          ]);
+        }),
+      ]);
+    }),
   ]);
 }
 
@@ -176,173 +345,870 @@ function choiceLink(part, level, label, pressed = false) {
       href: `#/browse/${part}/${level}`,
       "aria-pressed": pressed ? "true" : null,
       onclick: () => {
-        if (level !== "all") {
-          const state = loadState();
-          state.profile.selected_level = level;
-          saveState(state);
-        }
+        if (level === "all") return;
+        const state = loadState();
+        state.profile.selected_level = level;
+        saveState(state);
       },
     },
     [label],
   );
 }
 
-function renderQuestion(question, embedded) {
+function renderQuestion(question) {
   if (!question) return missingQuestion();
   const profile = loadState().profile;
-  const body = [
-    h("p", { class: "meta" }, [metaLine(question)]),
-    renderJapanese(question, profile.furigana_enabled),
-    h("p", { class: "pron", lang: "ko" }, [question.question.ko_pron]),
-    h("p", { class: "ko" }, [question.question.ko]),
-  ];
-  if (question.image) {
-    body.push(
-      h("figure", { class: "visual" }, [
-        h("img", { src: question.image, alt: `${question.title} 그림` }),
-      ]),
-    );
-  }
-  body.push(
-    h("div", { class: "row" }, [
-      h("button", { type: "button", onclick: () => speakJapanese(question.question.ja_tts, profile.tts_rate) }, ["질문 듣기"]),
-      embedded ? null : h("a", { class: "button", href: `#/practice/${question.id}` }, ["연습 화면"]),
-    ]),
-  );
-  return h("article", { class: "question" }, [
-    embedded ? null : h("p", { class: "back" }, [h("a", { href: backHref(question) }, ["목록"])]),
+  const chrome = chromeFor(question.id);
+  return h("article", { class: "question", "data-screen": "question" }, [
+    h("p", { class: "back" }, [h("a", { href: backHref(question) }, ["목록"])]),
     h("h2", {}, [`${question.id} ${question.title}`]),
-    ...body,
+    h("div", { class: "row" }, [
+      furiganaButton(profile),
+      meaningButton(),
+      h("button", {
+        type: "button",
+        onclick: () => speakJapanese(question.question.ja_tts, profile.tts_rate),
+      }, ["질문 듣기"]),
+      h("a", { class: "button secondary", href: `#/practice/${question.id}` }, ["연습 화면"]),
+    ]),
+    ...questionBody(question, profile, chrome.showKo),
   ]);
 }
 
 function renderPractice(question) {
   if (!question) return missingQuestion();
-  if (!practiceSession || practiceSession.getState().questionId !== question.id) {
+  const chrome = chromeFor(question.id);
+  if (!practiceSession || practiceSessionId !== question.id) {
     practiceSession?.dispose();
     practiceSession = createPracticeSession(question);
+    practiceSessionId = question.id;
   }
-  const session = practiceSession;
-  const mic = h("div", { class: "mic-box" });
-  const fillMic = (state) => mic.replaceChildren(renderMic(state, session));
-  detachMic = session.subscribe(fillMic);
-  return h("section", {}, [
+  const profile = loadState().profile;
+  const sessionCard = mountSession(practiceSession, question, profile);
+  detachMic = sessionCard.unsubscribe;
+  return h("section", { "data-screen": "practice" }, [
     h("p", { class: "back" }, [h("a", { href: `#/q/${question.id}` }, ["문항으로"])]),
-    renderQuestion(question, true),
-    h("section", { class: "card" }, [
-      h("h3", {}, ["연습"]),
-      h("p", { class: "muted" }, [
-        "녹음과 타이머는 다음 단계에서 이 화면에 연결됩니다. 지금은 문항과 마이크 권한만 확인할 수 있습니다.",
+    h("div", { class: "practice-layout" }, [
+      h("article", { class: "question" }, [
+        h("h2", {}, [`${question.id} ${question.title}`]),
+        h("div", { class: "row" }, [
+          furiganaButton(profile),
+          meaningButton(),
+          h("button", {
+            type: "button",
+            onclick: () => speakJapanese(question.question.ja_tts, profile.tts_rate),
+          }, ["질문 듣기"]),
+        ]),
+        ...questionBody(question, profile, chrome.showKo),
+        hintBlock(question),
       ]),
-      h("p", {}, [timingLine(question.timing)]),
-      mic,
+      sessionCard.node,
     ]),
+  ]);
+}
+
+function questionBody(question, profile, showKo) {
+  const nodes = [h("p", { class: "meta" }, [metaLine(question)])];
+  if (question.situation) {
+    nodes.push(h("p", { class: "situation" }, [h("strong", {}, ["상황 "]), question.situation]));
+  }
+  nodes.push(renderJapanese(question, profile.furigana_enabled));
+  if (question.question.ko_pron) nodes.push(h("p", { class: "pron", lang: "ko" }, [question.question.ko_pron]));
+  if (showKo) nodes.push(h("p", { class: "ko" }, [question.question.ko]));
+  if (question.image) nodes.push(zoomFigure(question.image, `${question.title} 그림`));
+  return nodes;
+}
+
+function zoomFigure(src, alt) {
+  return h("figure", { class: "visual" }, [
+    h("button", {
+      type: "button",
+      class: "zoom",
+      "aria-label": `${alt} 크게 보기`,
+      onclick: () => openZoom(src, alt),
+    }, [h("img", { src, alt })]),
+  ]);
+}
+
+function hintBlock(question) {
+  const chrome = chromeFor(question.id);
+  const ordered = [...(question.hints ?? [])].sort((a, b) => a.step - b.step);
+  const shown = ordered.slice(0, chrome.hintStep);
+  const remain = chrome.hintStep < ordered.length;
+  return h("div", { class: "hints" }, [
+    h("h3", {}, ["힌트"]),
+    shown.length
+      ? shown.map((hint) =>
+          h("div", { class: "hint" }, [
+            h("p", { class: "kind" }, [`${hint.step}. ${hint.kind}`]),
+            h("p", {}, [hint.text]),
+          ]),
+        )
+      : h("p", { class: "muted" }, ["아직 힌트를 열지 않았습니다."]),
+    ordered.length
+      ? h("button", {
+          type: "button",
+          class: "secondary",
+          "data-focus": "hint",
+          disabled: !remain,
+          onclick: () => {
+            chrome.hintStep = Math.min(ordered.length, chrome.hintStep + 1);
+            focusAfter = "hint";
+            paint(document.getElementById("app"));
+          },
+        }, [chrome.hintStep === 0 ? "힌트 보기" : remain ? "다음 힌트" : "힌트를 모두 봤습니다"])
+      : h("p", { class: "muted" }, ["이 문항에는 힌트가 없습니다."]),
+  ]);
+}
+
+function mountSession(session, question, profile) {
+  const caption = h("p", { class: "timer-caption" }, ["대기"]);
+  caption.setAttribute("aria-live", "polite");
+  const clock = h("strong", { class: "timer-clock" }, ["–"]);
+  const budget = h("p", { class: "muted timer-budget" }, [""]);
+  const marks = question.part === 4
+    ? h("ol", { class: "part4-marks" }, [
+        h("li", { "data-mark": "6" }, ["6초"]),
+        h("li", { "data-mark": "13" }, ["13초"]),
+      ])
+    : null;
+  const transcript = h("p", { class: "transcript", lang: "ja" }, ["아직 받아쓴 문장이 없습니다."]);
+  const mic = h("div", { class: "mic-box" });
+  const startBtn = h("button", { type: "button", onclick: () => void session.start() }, ["시작"]);
+  const stopBtn = h("button", { type: "button", class: "secondary", onclick: () => void session.stop() }, ["중지"]);
+  const gradeBtn = h("button", { type: "button", onclick: () => void completePractice(question) }, ["결과 보기"]);
+  let seenMic = null;
+  const unsubscribe = session.subscribe((state) => {
+    lastSession = state;
+    const model = timerModel(state, question);
+    if (caption.textContent !== model.caption) caption.textContent = model.caption;
+    clock.textContent = model.clock;
+    clock.classList.toggle("is-static", !model.counting);
+    budget.textContent = model.budget;
+    if (marks) {
+      for (const item of marks.querySelectorAll("[data-mark]")) {
+        const sec = item.getAttribute("data-mark");
+        const on = sec === "6" ? state.part4Marks?.at6 : state.part4Marks?.at13;
+        item.classList.toggle("hit", Boolean(on));
+      }
+    }
+    const said = String(state.transcript || "").trim();
+    transcript.textContent = said || "아직 받아쓴 문장이 없습니다.";
+    const micKey = `${state.mic}\n${state.micHelp}`;
+    if (micKey !== seenMic) {
+      seenMic = micKey;
+      mic.replaceChildren(renderMic(state, session));
+    }
+    const active = ["listening", "preparing", "recording"].includes(state.phase);
+    startBtn.disabled = active;
+    stopBtn.disabled = !active;
+  });
+  const node = h("div", { class: "card session-card" }, [
+    h("h3", {}, ["연습"]),
+    h("p", { class: "muted" }, ["시작을 누르면 질문 듣기, 준비, 답변이 이어집니다."]),
+    h("div", { class: "timer" }, [caption, clock, budget, marks]),
+    h("h3", {}, ["받아쓰기"]),
+    transcript,
+    mic,
+    h("div", { class: "row" }, [startBtn, stopBtn, gradeBtn]),
+    textEntry(profile),
+    h("div", { "data-practice-status": "" }),
+  ]);
+  return { node, unsubscribe };
+}
+
+function textEntry(profile) {
+  if (!profile.text_input_mode) {
+    return h("p", { class: "muted" }, [
+      "텍스트로 답을 적으려면 ",
+      h("a", { href: "#/settings" }, ["설정"]),
+      "에서 텍스트 입력을 켜세요.",
+    ]);
+  }
+  return h("label", { class: "field stack" }, [
+    "답변 입력",
+    h("textarea", {
+      lang: "ja",
+      rows: "5",
+      spellcheck: "false",
+      oninput: (event) => {
+        practiceChrome.draft = event.target.value;
+      },
+    }, [practiceChrome.draft]),
+    h("span", { class: "muted" }, ["결과를 볼 때 이 문장을 답으로 사용합니다."]),
   ]);
 }
 
 function renderMic(state, session) {
   if (state.mic === "denied" || state.mic === "unsupported") {
-    return h("p", { class: "alert", role: "alert" }, [state.micHelp]);
+    return h("p", { class: "alert", role: "alert" }, [state.micHelp || "마이크를 사용할 수 없습니다."]);
   }
-  if (state.mic === "granted") {
-    return h("p", { class: "ok" }, ["마이크를 사용할 수 있습니다. 녹음은 연습 흐름이 연결되면 시작됩니다."]);
-  }
+  if (state.mic === "granted") return h("p", { class: "ok" }, ["마이크를 사용할 수 있습니다."]);
   return h("div", { class: "row" }, [
-    h("button", { type: "button", onclick: () => session.checkMic() }, ["마이크 확인"]),
-    h("p", { class: "muted" }, ["말하면 받아쓰기와 녹음이 함께 시작되도록 준비합니다."]),
+    h("button", { type: "button", class: "secondary", onclick: () => void session.checkMic() }, ["마이크 확인"]),
+    h("p", { class: "muted" }, ["말하면 받아쓰기와 녹음이 함께 시작됩니다."]),
   ]);
 }
 
-function renderResult() {
-  return h("section", { class: "card" }, [
+async function completePractice(question) {
+  if (grading) return;
+  grading = true;
+  setPracticeStatus("채점하는 중…", "status");
+  try {
+    const session = practiceSession;
+    try {
+      session?.stop();
+    } catch {
+      /* timer ownership stays with the session */
+    }
+    let produced = null;
+    try {
+      produced = session ? await Promise.resolve(session.finish()) : null;
+    } catch {
+      produced = null;
+    }
+    const profile = loadState().profile;
+    const typed = practiceChrome.id === question.id ? practiceChrome.draft.trim() : "";
+    let attempt = produced;
+    if (profile.text_input_mode && typed) attempt = attemptFromText(question, typed, produced);
+    if (!attempt) {
+      setPracticeStatus("아직 채점할 답이 없습니다. 연습을 마치거나, 설정에서 텍스트 입력을 켜 주세요.", "alert");
+      return;
+    }
+    let grade;
+    try {
+      grade = gradeAnswer(attempt);
+    } catch (error) {
+      setPracticeStatus(error?.message || "채점을 끝내지 못했습니다.", "alert");
+      return;
+    }
+    const transcript = String(attempt.transcript ?? "");
+    const timestamp = Date.now();
+    const blob = lastSession?.recording ?? null;
+    const audioId = blob ? audioKey({ timestamp, question_id: question.id }) : null;
+    const item = historyRecord({
+      question,
+      grade,
+      transcript,
+      timestamp,
+      ai: profile.ai_enabled ? { pending: true } : null,
+      audioId,
+    });
+    if (blob && audioId) {
+      recordings.set(audioId, blob);
+      void saveRecording(audioId, blob);
+    }
+    const state = loadState();
+    appendHistory({ ...state, profile: noteStudyDay(state.profile) }, item);
+    location.hash = "#/result";
+    if (profile.ai_enabled) void attachAi(item, { transcript, question, grade });
+  } finally {
+    grading = false;
+  }
+}
+
+async function attachAi(item, input) {
+  let ai;
+  try {
+    const comment = await aiApi.commentOnAnswer(input);
+    ai = comment && typeof comment === "object"
+      ? comment
+      : { accepted: false, rewrite: null, note: null, label: "규칙 수정" };
+  } catch (error) {
+    const missing = error?.name === "AiNotImplementedError";
+    ai = {
+      accepted: false,
+      rewrite: null,
+      note: missing
+        ? "AI 첨삭은 아직 연결되지 않았습니다. 점수는 규칙 결과 그대로입니다."
+        : "AI 첨삭을 불러오지 못했습니다. 점수는 규칙 결과 그대로입니다.",
+      label: "규칙 수정",
+    };
+  }
+  patchHistory(
+    loadState(),
+    (row) => row.timestamp === item.timestamp && row.question_id === item.question_id,
+    { ai },
+  );
+  if (matchRoute(location.hash).name === "result") paint(document.getElementById("app"));
+}
+
+function setPracticeStatus(message, kind) {
+  const slot = document.querySelector("[data-practice-status]");
+  if (!slot) return;
+  if (!message) {
+    slot.replaceChildren();
+    return;
+  }
+  const alert = kind === "alert";
+  slot.replaceChildren(h("p", { class: alert ? "alert" : "muted", role: alert ? "alert" : "status" }, [message]));
+}
+
+function renderResult(bank) {
+  const item = latestResult(loadState());
+  if (!item) {
+    return h("section", { class: "card", "data-screen": "result" }, [
+      h("h2", {}, ["결과"]),
+      h("p", {}, ["아직 이번 연습의 채점 결과가 없습니다."]),
+      h("p", { class: "muted" }, [
+        "점수는 규칙만으로 계산됩니다. 키워드·문형 40, 발화량 30, 유창성 15, 완성·경어 15. AI 코멘트는 점수를 바꾸지 않습니다. 예상 등급은 참고용입니다.",
+      ]),
+      h("p", {}, [h("a", { href: "#/" }, ["문제로 돌아가기"])]),
+    ]);
+  }
+  const question = findQuestion(bank, item.question_id);
+  const profile = loadState().profile;
+  const presentation = aiPresentation(item.ai);
+  const findings = presentation.findings || [];
+  return h("section", { "data-screen": "result" }, [
+    h("p", { class: "back" }, [h("a", { href: "#/" }, ["문제로 돌아가기"])]),
     h("h2", {}, ["결과"]),
-    h("p", {}, ["아직 이번 연습의 채점 결과가 없습니다."]),
-    h("p", { class: "muted" }, [
-      "점수는 규칙만으로 계산됩니다. 키워드·문형 40, 발화량 30, 유창성 15, 완성·경어 15. AI 코멘트는 점수를 바꾸지 않습니다. 예상 등급은 참고용입니다.",
+    h("p", { class: "meta" }, [resultMeta(item, question)]),
+    h("div", { class: "result-top" }, [
+      h("div", { class: "card score-card" }, [
+        h("p", { class: "score" }, [
+          h("span", { class: "score-num" }, [formatScore(item.score)]),
+          h("span", { class: "score-den" }, [" / 100"]),
+        ]),
+        h("p", { class: "level-line" }, [
+          item.expected_level?.label || EXPECTED_LEVEL_LABEL,
+          " ",
+          h("strong", {}, [item.expected_level?.band || "–"]),
+        ]),
+      ]),
+      h("div", { class: "card" }, [
+        h("h3", {}, ["항목"]),
+        renderBreakdown(item.breakdown),
+      ]),
     ]),
-    h("p", {}, [h("a", { href: "#/" }, ["문제로 돌아가기"])]),
+    h("p", { class: "source-note" }, ["점수는 규칙으로 계산했습니다. AI 코멘트는 이 숫자를 바꾸지 않습니다."]),
+    question?.image ? zoomFigure(question.image, `${question.title} 그림`) : null,
+    h("div", { class: "pair" }, [
+      renderKeywordCard(item.keywords),
+      renderElementCard(item.elements),
+    ]),
+    h("section", { class: "card" }, [
+      h("h3", {}, ["받아쓰기"]),
+      renderTranscript(item.transcript, findings),
+      renderFindingList(item.transcript, findings),
+    ]),
+    renderAiCard(item.ai, item.transcript),
+    question ? renderModelAnswers(question, profile.tts_rate) : null,
+    h("div", { class: "row" }, [
+      h("button", {
+        type: "button",
+        class: "secondary",
+        disabled: !item.audio_id,
+        onclick: () => void playSaved(item.audio_id),
+      }, ["내 녹음 듣기"]),
+      h("a", { class: "button", href: `#/practice/${item.question_id}` }, ["다시 연습"]),
+      h("a", { class: "button secondary", href: `#/q/${item.question_id}` }, ["문항 보기"]),
+    ]),
+    item.audio_id ? null : h("p", { class: "muted" }, ["저장된 녹음이 없습니다."]),
+    h("div", { "data-result-status": "" }),
   ]);
 }
 
-function renderReview() {
-  const items = weakItems(loadState());
-  return h("section", {}, [
+function resultMeta(item, question) {
+  const title = question ? `${question.id} ${question.title}` : item.question_id || "문항";
+  const when = formatWhen(item.timestamp);
+  return [title, item.level, when].filter(Boolean).join(" · ");
+}
+
+function renderBreakdown(breakdown) {
+  const rows = breakdownRows(breakdown);
+  if (!rows.length) return h("p", { class: "muted" }, ["이 기록에는 항목별 점수가 없습니다."]);
+  return h("div", { class: "breakdown" }, rows.map((row) => {
+    const width = row.max > 0 ? Math.max(0, Math.min(100, (row.value / row.max) * 100)) : 0;
+    return h("div", { class: "breakdown-row" }, [
+      h("div", { class: "line" }, [
+        h("span", {}, [row.label]),
+        h("b", {}, [`${formatScore(row.value)}/${row.max}`]),
+      ]),
+      h("div", {
+        class: "meter",
+        role: "meter",
+        "aria-label": row.label,
+        "aria-valuemin": "0",
+        "aria-valuemax": String(row.max),
+        "aria-valuenow": String(row.value),
+      }, [h("span", { style: `width:${width}%` })]),
+    ]);
+  }));
+}
+
+function renderKeywordCard(keywords) {
+  if (!keywords) {
+    return h("section", { class: "card" }, [
+      h("h3", {}, ["키워드"]),
+      h("p", { class: "muted" }, ["키워드 내역이 없는 기록입니다."]),
+    ]);
+  }
+  return h("section", { class: "card" }, [
+    h("h3", {}, ["키워드"]),
+    chipBlock("맞춘 키워드", keywords.matched, "hit"),
+    chipBlock("놓친 키워드", keywords.missed, "miss"),
+  ]);
+}
+
+function renderElementCard(elements) {
+  if (!elements) {
+    return h("section", { class: "card" }, [
+      h("h3", {}, ["요소"]),
+      h("p", { class: "muted" }, ["요소 내역이 없는 기록입니다."]),
+    ]);
+  }
+  const covered = elements.covered ?? [];
+  const missed = elements.missed ?? [];
+  if (!covered.length && !missed.length) {
+    return h("section", { class: "card" }, [
+      h("h3", {}, ["요소"]),
+      h("p", { class: "muted" }, ["이 파트는 요소 점수가 없습니다."]),
+    ]);
+  }
+  return h("section", { class: "card" }, [
+    h("h3", {}, ["요소"]),
+    chipBlock("다룬 요소", covered, "hit"),
+    chipBlock("빠진 요소", missed, "miss"),
+  ]);
+}
+
+function chipBlock(title, items, tone) {
+  const list = items ?? [];
+  return h("div", { class: "chip-block" }, [
+    h("h4", {}, [title]),
+    list.length
+      ? h("ul", { class: "chips" }, list.map((text) => h("li", { class: `chip ${tone}` }, [text])))
+      : h("p", { class: "muted" }, ["없음"]),
+  ]);
+}
+
+function renderTranscript(text, findings) {
+  if (!String(text || "").trim()) return h("p", { class: "muted" }, ["받아쓴 문장이 없습니다."]);
+  const pieces = transcriptPieces(text, findings);
+  return h("p", { class: "transcript", lang: "ja" }, pieces.map((piece) => (
+    piece.mark ? h("mark", {}, [piece.text]) : piece.text
+  )));
+}
+
+function renderFindingList(text, findings) {
+  const notes = transcriptPieces(text, findings).filter((piece) => piece.mark && piece.explanation);
+  if (!notes.length) return null;
+  return h("ul", { class: "findings" }, notes.map((piece) =>
+    h("li", {}, [h("strong", { lang: "ja" }, [piece.text]), " ", piece.explanation]),
+  ));
+}
+
+function renderAiCard(ai, transcript) {
+  const view = aiPresentation(ai);
+  if (view.kind === "empty") {
+    return h("section", { class: "card" }, [
+      h("h3", {}, ["AI 첨삭"]),
+      h("p", { class: "muted" }, ["설정에서 AI 첨삭을 켜면 다듬은 문장이 여기에 표시됩니다. 점수는 바뀌지 않습니다."]),
+    ]);
+  }
+  if (view.kind === "pending") {
+    return h("section", { class: "card" }, [
+      h("h3", {}, ["AI 첨삭"]),
+      h("p", {}, ["AI 첨삭을 준비하고 있습니다. 점수는 이미 규칙으로 확정되었습니다."]),
+    ]);
+  }
+  return h("section", { class: "card", "data-ai": view.kind }, [
+    h("h3", {}, [view.label]),
+    view.note ? h("p", {}, [view.note]) : null,
+    view.suggestion
+      ? h("p", { class: "ja", lang: "ja" }, [view.suggestion])
+      : h("p", { class: "muted" }, ["보일 문장이 없습니다."]),
+    view.suggestion ? renderDiff(transcript || "", view.suggestion) : null,
+    h("p", { class: "muted" }, ["이 카드는 점수를 바꾸지 않습니다."]),
+  ]);
+}
+
+function renderDiff(before, after) {
+  const parts = diffChars(before, after);
+  if (!diffHasChange(parts)) return h("p", { class: "muted" }, ["원문과 같습니다."]);
+  return h("div", {}, [
+    h("p", { class: "diff-legend" }, [
+      h("span", { class: "swatch del" }, ["지운 말"]),
+      " ",
+      h("span", { class: "swatch ins" }, ["넣은 말"]),
+    ]),
+    h("p", { class: "diff", lang: "ja" }, parts.map((part) => {
+      if (part.type === "del") return h("del", {}, [part.text]);
+      if (part.type === "ins") return h("ins", {}, [part.text]);
+      return part.text;
+    })),
+  ]);
+}
+
+function renderModelAnswers(question, rate) {
+  const standard = question.answers?.standard;
+  const advanced = question.answers?.advanced;
+  if (!standard?.ja && !advanced?.ja) return null;
+  return h("section", { class: "card" }, [
+    h("h3", {}, ["모범 답"]),
+    answerBlock("표준 모범 답", standard, rate),
+    answerBlock("고급 모범 답", advanced, rate),
+  ]);
+}
+
+function answerBlock(title, answer, rate) {
+  if (!answer?.ja) return null;
+  return h("div", { class: "model-answer" }, [
+    h("h4", {}, [title]),
+    h("p", { class: "ja", lang: "ja" }, [answer.ja]),
+    answer.ko ? h("p", { class: "ko" }, [answer.ko]) : null,
+    h("button", {
+      type: "button",
+      class: "secondary",
+      onclick: () => speakJapanese(String(answer.ja).replace(/\s+/g, ""), rate),
+    }, ["듣기"]),
+  ]);
+}
+
+async function playSaved(id) {
+  const blob = recordings.get(id) || await loadRecording(id);
+  const slot = document.querySelector("[data-result-status]");
+  if (!blob) {
+    slot?.replaceChildren(h("p", { class: "alert", role: "alert" }, ["저장된 녹음을 찾지 못했습니다."]));
+    return;
+  }
+  slot?.replaceChildren();
+  await playBlob(blob);
+}
+
+function renderReview(bank) {
+  const state = loadState();
+  const items = weakItems(state).slice().reverse();
+  const averages = partAverages(state);
+  return h("section", { "data-screen": "review" }, [
     h("h2", {}, ["약점 복습함"]),
+    renderRadar(averages),
+    h("h3", {}, ["70점 미만"]),
     items.length
-      ? h(
-          "ul",
-          { class: "q-list" },
-          items.map((item) =>
-            h("li", {}, [
-              h("a", { href: `#/q/${item.question_id}` }, [
-                `${item.question_id} · ${item.score}점`,
-              ]),
-            ]),
-          ),
-        )
+      ? h("ul", { class: "q-list" }, items.map((item) => renderWeakItem(item, bank)))
       : h("p", { class: "muted" }, ["비어 있습니다. 70점 미만이거나 답을 끝내지 못한 문항이 여기에 쌓입니다."]),
   ]);
 }
 
-function renderSettings() {
-  const state = loadState();
-  const profile = state.profile;
-  return h("section", { class: "card" }, [
-    h("h2", {}, ["설정"]),
-    h("label", { class: "field" }, [
-      h("input", {
-        type: "checkbox",
-        checked: profile.furigana_enabled ? "" : null,
-        onchange: (event) => updateProfile({ furigana_enabled: event.target.checked }),
-      }),
-      " 후리가나 보기",
+function renderWeakItem(item, bank) {
+  const question = findQuestion(bank, item.question_id);
+  const title = question?.title || "";
+  const meta = [PART_META[item.part]?.name, item.level, `${formatScore(item.score)}점`, formatWhen(item.timestamp)]
+    .filter(Boolean)
+    .join(" · ");
+  return h("li", {}, [
+    h("a", { href: `#/q/${item.question_id}` }, [
+      h("span", { class: "q-title" }, [
+        `${item.question_id} ${title}`.trim(),
+        meta ? h("span", { class: "muted" }, [` · ${meta}`]) : null,
+      ]),
+      h("span", { class: "badge weak" }, ["복습"]),
     ]),
-    h("label", { class: "field" }, [
-      "질문 듣기 속도",
-      h(
-        "select",
-        {
-          onchange: (event) => updateProfile({ tts_rate: Number(event.target.value) }),
-        },
-        [
+  ]);
+}
+
+function renderRadar(averages) {
+  const layout = radarLayout(averages);
+  const legend = radarLegend(averages, (part) => {
+    const meta = PART_META[part];
+    return meta ? `Part ${part} ${meta.name}` : `Part ${part}`;
+  });
+  return h("figure", { class: "radar-wrap" }, [
+    svg("svg", {
+      viewBox: `0 0 ${layout.size} ${layout.size}`,
+      role: "img",
+      "aria-hidden": "true",
+    }, [
+      layout.rings.map((ring) => svg("polygon", { points: pointsAttr(ring), class: "radar-ring" })),
+      layout.axes.map((axis) => svg("line", {
+        x1: layout.cx,
+        y1: layout.cy,
+        x2: axis.axisX,
+        y2: axis.axisY,
+        class: "radar-spoke",
+      })),
+      svg("polygon", { points: pointsAttr(layout.axes), class: "radar-shape" }),
+      layout.axes.filter((axis) => axis.value > 0).map((axis) => svg("circle", {
+        cx: axis.x.toFixed(1),
+        cy: axis.y.toFixed(1),
+        r: "3.5",
+        class: "radar-dot",
+      })),
+      layout.axes.map((axis) => svg("text", {
+        x: axis.labelX.toFixed(1),
+        y: axis.labelY.toFixed(1),
+        "text-anchor": "middle",
+        "dominant-baseline": "middle",
+      }, [String(axis.part)])),
+    ]),
+    h("figcaption", { class: "radar-copy" }, [
+      h("h3", {}, ["파트별 평균"]),
+      h("p", { class: "muted" }, ["기록이 없는 파트는 0이고, 기록 없음으로 표시합니다."]),
+      h("ul", { class: "radar-legend" }, legend.map((item) =>
+        h("li", {}, [h("span", {}, [item.name]), h("strong", {}, [item.valueLabel])]),
+      )),
+    ]),
+  ]);
+}
+
+function renderSettings() {
+  const profile = loadState().profile;
+  return h("section", { "data-screen": "settings" }, [
+    h("h2", {}, ["설정"]),
+    settingsNote ? h("p", { class: "ok", role: "status" }, [settingsNote]) : null,
+    h("section", { class: "card" }, [
+      h("h3", {}, ["연습"]),
+      h("label", { class: "field" }, [
+        h("input", {
+          type: "checkbox",
+          "data-focus": "furigana-setting",
+          checked: profile.furigana_enabled,
+          onchange: (event) => updateProfile({ furigana_enabled: event.target.checked }, "furigana-setting"),
+        }),
+        " 후리가나 보기",
+      ]),
+      h("label", { class: "field" }, [
+        h("input", {
+          type: "checkbox",
+          "data-focus": "text-mode",
+          checked: profile.text_input_mode,
+          onchange: (event) => updateProfile({ text_input_mode: event.target.checked }, "text-mode"),
+        }),
+        " 텍스트 입력",
+      ]),
+      h("p", { class: "muted" }, ["켜 두면 연습 화면에서 일본어 문장을 적어 결과로 넘길 수 있습니다."]),
+      h("label", { class: "field" }, [
+        "질문 듣기 속도",
+        h("select", {
+          "data-focus": "tts",
+          onchange: (event) => updateProfile({ tts_rate: Number(event.target.value) }, "tts"),
+        }, [
           rateOption(0.75, "0.75배 (천천히)", profile.tts_rate),
           rateOption(1, "1.0배 (실전)", profile.tts_rate),
           rateOption(1.2, "1.2배 (빠르게)", profile.tts_rate),
-        ],
-      ),
-    ]),
-    h("label", { class: "field" }, [
-      "목표 등급 (1–10)",
-      h("input", {
-        type: "number",
-        min: "1",
-        max: "10",
-        value: String(profile.target_sjpt_level),
-        onchange: (event) => updateProfile({ target_sjpt_level: Number(event.target.value) }),
-      }),
-    ]),
-    h("div", { class: "row" }, [
-      h("button", { type: "button", onclick: downloadBackup }, ["학습 기록 내보내기"]),
-      h("label", { class: "button file" }, [
-        "학습 기록 불러오기",
-        h("input", { type: "file", accept: "application/json,.json", onchange: onImport }),
+        ]),
+      ]),
+      h("label", { class: "field" }, [
+        "목표 등급 (1–10)",
+        h("input", {
+          type: "number",
+          min: "1",
+          max: "10",
+          "data-focus": "target",
+          value: String(profile.target_sjpt_level),
+          onchange: (event) => updateProfile({ target_sjpt_level: Number(event.target.value) }, "target"),
+        }),
+      ]),
+      h("p", { class: "muted" }, [
+        `고른 난이도는 ${profile.selected_level}입니다. `,
+        h("a", { href: "#/select" }, ["파트 선택"]),
+        "에서 바꿉니다.",
       ]),
     ]),
-    h("p", { class: "muted" }, [
-      "기록은 이 브라우저에만 저장됩니다. 음성 파일은 나중에 이 기기의 IndexedDB에 두고, 백업 파일에는 점수와 받아쓰기만 넣습니다.",
+    h("section", { class: "card" }, [
+      h("h3", {}, ["AI 첨삭"]),
+      h("label", { class: "field" }, [
+        h("input", {
+          type: "checkbox",
+          "data-focus": "ai-toggle",
+          checked: profile.ai_enabled,
+          "aria-describedby": "ai-help",
+          onchange: (event) => updateProfile({ ai_enabled: event.target.checked }, "ai-toggle"),
+        }),
+        " AI 첨삭 켜기",
+      ]),
+      h("p", { id: "ai-help", class: "muted" }, [
+        "약 1GB, 최초 1회. 받아 둔 모델이 문장을 다듬습니다. 점수는 바뀌지 않습니다.",
+      ]),
+      h("h4", {}, ["이 기기"]),
+      h("div", { "data-device": "" }, [h("p", { class: "muted" }, ["확인하는 중…"])]),
+      h("h4", {}, ["모델"]),
+      h("p", { "data-cache": "" }, [cacheInfo?.label || "캐시를 확인하는 중…"]),
+      h("div", { class: "progress-block" }, [
+        h("progress", {
+          max: "1",
+          value: String(modelJob.ratio),
+          "data-model-progress": "",
+          "aria-label": "모델 받기",
+          "aria-busy": modelJob.running ? "true" : "false",
+        }),
+        h("p", { "data-model-text": "" }, [modelJob.text]),
+        h("p", { class: "muted", "data-model-rate": "" }, [`속도 ${modelJob.speedLabel} · 남은 시간 ${modelJob.etaLabel}`]),
+      ]),
+      modelJob.message ? h("p", { class: "muted" }, [modelJob.message]) : null,
+      h("div", { class: "row" }, [
+        h("button", {
+          type: "button",
+          "data-focus": "model-download",
+          disabled: modelJob.running,
+          onclick: () => void startModelDownload(),
+        }, ["모델 받기"]),
+        h("button", { type: "button", class: "danger", onclick: () => void onDeleteModel() }, ["받은 모델 삭제"]),
+      ]),
+    ]),
+    h("section", { class: "card" }, [
+      h("h3", {}, ["학습 기록"]),
+      h("div", { class: "row" }, [
+        h("button", { type: "button", onclick: downloadBackup }, ["학습 기록 내보내기"]),
+        h("label", { class: "button file" }, [
+          "학습 기록 불러오기",
+          h("input", { type: "file", accept: "application/json,.json", onchange: onImport }),
+        ]),
+        h("button", { type: "button", class: "danger", onclick: () => void onReset() }, ["기록 지우기"]),
+      ]),
+      h("p", { class: "muted" }, [
+        "점수와 받아쓰기는 이 브라우저에 JSON으로 저장됩니다. 녹음은 IndexedDB(sjpt-audio)에만 두고, 백업 파일에는 넣지 않습니다.",
+      ]),
     ]),
   ]);
+}
+
+async function fillSettings(section) {
+  const deviceSlot = section.querySelector("[data-device]");
+  const cacheSlot = section.querySelector("[data-cache]");
+  await Promise.all([
+    deviceSlot ? fillDevice(deviceSlot) : null,
+    cacheSlot ? fillCache(cacheSlot) : null,
+  ]);
+  if (section.isConnected) section.dataset.ready = "yes";
+}
+
+async function fillDevice(slot) {
+  if (deviceInfo) paintDevice(slot, deviceInfo);
+  try {
+    deviceInfo = await checkDevice();
+  } catch {
+    deviceInfo = {
+      browser: { label: "확인 실패" },
+      webgpu: { ok: false, label: "WebGPU 확인 실패" },
+      memory: null,
+    };
+  }
+  if (slot.isConnected) paintDevice(slot, deviceInfo);
+}
+
+function paintDevice(slot, info) {
+  const memory = info.memory == null ? "이 브라우저는 메모리 정보를 알려주지 않습니다." : `약 ${info.memory}GB`;
+  slot.replaceChildren(h("dl", { class: "facts" }, [
+    h("dt", {}, ["브라우저"]),
+    h("dd", {}, [info.browser?.label || "알 수 없음"]),
+    h("dt", {}, ["WebGPU"]),
+    h("dd", {}, [info.webgpu?.label || "확인 전"]),
+    h("dt", {}, ["메모리"]),
+    h("dd", {}, [memory]),
+  ]));
+}
+
+async function fillCache(slot) {
+  cacheInfo = await modelCacheState();
+  if (slot.isConnected) slot.textContent = cacheInfo.label;
+}
+
+async function startModelDownload() {
+  if (modelJob.running) return;
+  const prepare = typeof aiApi.prepareModel === "function" ? aiApi.prepareModel : null;
+  if (!prepare) {
+    modelJob = {
+      ...MODEL_IDLE,
+      message: "첨삭 모듈이 연결되면 이 버튼으로 모델을 받습니다. 용량은 약 1GB이고, 처음 한 번만 받습니다.",
+    };
+    focusAfter = "model-download";
+    await paint(document.getElementById("app"));
+    return;
+  }
+  const startedAt = Date.now();
+  modelJob = { running: true, ratio: 0, text: "받는 중", speedLabel: "—", etaLabel: "—", message: "" };
+  await paint(document.getElementById("app"));
+  try {
+    await prepare({
+      onProgress(report = {}) {
+        const status = progressStatus({ ...report, startedAt, now: Date.now() });
+        modelJob = {
+          running: true,
+          ratio: status.ratio,
+          text: report.text || "받는 중",
+          speedLabel: status.speedLabel,
+          etaLabel: status.etaLabel,
+          message: "",
+        };
+        applyModelJob();
+      },
+    });
+    modelJob = { ...MODEL_IDLE, ratio: 1, text: "받았습니다" };
+  } catch (error) {
+    modelJob = {
+      ...MODEL_IDLE,
+      text: "받지 못했습니다",
+      message: error?.message || "모델을 받지 못했습니다.",
+    };
+  }
+  cacheInfo = await modelCacheState();
+  await paint(document.getElementById("app"));
+}
+
+function applyModelJob() {
+  const bar = document.querySelector("[data-model-progress]");
+  if (!bar) return;
+  bar.value = modelJob.ratio;
+  bar.setAttribute("aria-busy", modelJob.running ? "true" : "false");
+  const text = document.querySelector("[data-model-text]");
+  const rate = document.querySelector("[data-model-rate]");
+  if (text) text.textContent = modelJob.text;
+  if (rate) rate.textContent = `속도 ${modelJob.speedLabel} · 남은 시간 ${modelJob.etaLabel}`;
+}
+
+async function onDeleteModel() {
+  if (!window.confirm("받은 모델을 삭제할까요? 다음에 첨삭을 쓰면 다시 받습니다.")) return;
+  try {
+    if (typeof aiApi.deleteModel === "function") await aiApi.deleteModel();
+    const count = await deleteModelCaches();
+    cacheInfo = await modelCacheState();
+    modelJob = { ...MODEL_IDLE };
+    settingsNote = count ? "받은 모델을 지웠습니다." : "지울 모델 캐시가 없습니다.";
+  } catch (error) {
+    settingsNote = error?.message || "모델을 지우지 못했습니다.";
+  }
+  paint(document.getElementById("app"));
 }
 
 function rateOption(value, label, current) {
   return h("option", { value: String(value), selected: current === value ? "" : null }, [label]);
 }
 
-function updateProfile(patch) {
+function updateProfile(patch, focusKey) {
+  focusAfter = focusKey || null;
+  settingsNote = "";
   const state = loadState();
   state.profile = { ...state.profile, ...patch };
   saveState(state);
-  paint(document.getElementById("app"));
+  return paint(document.getElementById("app"));
+}
+
+function furiganaButton(profile) {
+  const on = profile.furigana_enabled !== false;
+  return h("button", {
+    type: "button",
+    class: "secondary",
+    "data-focus": "furigana",
+    "aria-pressed": on ? "true" : "false",
+    onclick: () => updateProfile({ furigana_enabled: !on }, "furigana"),
+  }, ["후리가나"]);
+}
+
+function meaningButton() {
+  const on = practiceChrome.showKo !== false;
+  return h("button", {
+    type: "button",
+    class: "secondary",
+    "data-focus": "meaning",
+    "aria-pressed": on ? "true" : "false",
+    onclick: () => {
+      practiceChrome.showKo = !on;
+      focusAfter = "meaning";
+      paint(document.getElementById("app"));
+    },
+  }, ["한국어 뜻"]);
 }
 
 function downloadBackup() {
@@ -356,14 +1222,29 @@ function downloadBackup() {
 }
 
 async function onImport(event) {
-  const file = event.target.files?.[0];
+  const input = event.target;
+  const file = input.files?.[0];
+  input.value = "";
   if (!file) return;
   try {
-    importBackup(await file.text());
+    const parsed = JSON.parse(await file.text());
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("format");
+    importBackup(parsed);
+    settingsNote = "학습 기록을 불러왔습니다.";
     paint(document.getElementById("app"));
   } catch {
     window.alert("백업 파일을 읽지 못했습니다. JSON인지 확인해 주세요.");
   }
+}
+
+async function onReset() {
+  if (!window.confirm("학습 기록과 이 기기의 녹음을 모두 지울까요? 지운 뒤에는 되돌릴 수 없습니다.")) return;
+  resetState();
+  recordings.clear();
+  await deleteAllRecordings();
+  practiceChrome = { id: "", hintStep: 0, showKo: true, draft: "" };
+  settingsNote = "기록을 지웠습니다.";
+  paint(document.getElementById("app"));
 }
 
 function renderJapanese(question, furiganaOn) {
@@ -372,7 +1253,7 @@ function renderJapanese(question, furiganaOn) {
     paragraph.textContent = question.question.ja;
     return paragraph;
   }
-  for (const segment of question.question.ja_furigana) {
+  for (const segment of question.question.ja_furigana ?? []) {
     if (!segment.reading) {
       paragraph.append(segment.text);
       continue;
@@ -383,12 +1264,13 @@ function renderJapanese(question, furiganaOn) {
 }
 
 function metaLine(question) {
-  const timing = timingLine(question.timing);
   const category = question.category ? ` · ${question.category}` : "";
-  return `Part ${question.part} · ${question.level}${category} · ${timing}`;
+  const name = PART_META[question.part]?.name;
+  return `Part ${question.part}${name ? ` ${name}` : ""} · ${question.level}${category} · ${timingLine(question.timing)}`;
 }
 
 function timingLine(timing) {
+  if (!timing) return "";
   if (timing.prep_sec > 0) return `준비 ${timing.prep_sec}초 · 답변 ${timing.answer_sec}초`;
   return `답변 ${timing.answer_sec}초`;
 }
@@ -397,23 +1279,38 @@ function backHref(question) {
   return `#/browse/${question.part}/${question.level}`;
 }
 
-function missingQuestion() {
-  return h("p", {}, ["문항을 찾지 못했습니다. ", h("a", { href: "#/" }, ["전체 목록"])]);
+function formatWhen(timestamp) {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return "";
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}.${month}.${day}`;
 }
 
-function h(tag, props = {}, children = []) {
-  const node = document.createElement(tag);
-  for (const [key, value] of Object.entries(props)) {
-    if (value == null || value === false) continue;
-    if (key === "class") node.className = value;
-    else if (key === "onclick" || key === "onchange") node.addEventListener(key.slice(2), value);
-    else if (key === "checked" || key === "selected") {
-      if (value !== null) node[key] = true;
-    } else node.setAttribute(key, value);
-  }
-  for (const child of children) {
-    if (child == null || child === false) continue;
-    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
-  }
-  return node;
+function missingQuestion() {
+  return h("section", { "data-screen": "missing" }, [
+    h("h2", {}, ["문항"]),
+    h("p", {}, ["문항을 찾지 못했습니다. ", h("a", { href: "#/" }, ["전체 목록"])]),
+  ]);
+}
+
+function openZoom(src, alt) {
+  closeZoom();
+  const dialog = h("dialog", { class: "zoom-dialog", "aria-label": "그림 크게 보기" }, [
+    h("img", { src, alt }),
+    h("form", { method: "dialog" }, [
+      h("button", { type: "submit" }, ["닫기"]),
+    ]),
+  ]);
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener("close", () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+  dialog.querySelector("button")?.focus();
+}
+
+function closeZoom() {
+  globalThis.document?.querySelectorAll("dialog.zoom-dialog").forEach((dialog) => dialog.close());
 }

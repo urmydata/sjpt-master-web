@@ -14,6 +14,23 @@ export function parseRoute(hash) {
   return { parts };
 }
 
+/**
+ * @param {string} hash
+ */
+export function matchRoute(hash) {
+  const { parts } = parseRoute(hash);
+  const [head, arg, extra] = parts;
+  if (!head) return { name: "home", parts };
+  if (head === "browse") return { name: "browse", part: arg || "all", level: extra || "all", parts };
+  if (head === "select") return { name: "select", parts };
+  if (head === "q") return { name: "question", id: arg || "", parts };
+  if (head === "practice") return { name: "practice", id: arg || "", parts };
+  if (head === "result") return { name: "result", parts };
+  if (head === "review") return { name: "review", parts };
+  if (head === "settings") return { name: "settings", parts };
+  return { name: "missing", parts };
+}
+
 function decodePart(part) {
   try {
     return decodeURIComponent(part);
