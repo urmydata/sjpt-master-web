@@ -205,6 +205,7 @@ export const PARAPHRASES = [
   ["少なく", "見ない", "以外"],
   ["ルール", "深呼吸", "大切"],
   ["趣味", "散歩", "写真", "旅"],
+  ["名前", "と申します", "といいます", "申します"],
   ["優先", "緊急度", "一番"],
   ["予定", "準備", "タスク"],
   ["睡眠", "休み", "夜"],
@@ -545,6 +546,78 @@ function examplesHit(transcript, examples) {
   return (examples || []).some((example) => textHits(transcript, example));
 }
 
+function questionPromptHay(question) {
+  return compact(question?.question?.ja || "");
+}
+
+function questionExpectsResidence(question) {
+  return (question?.grading?.keyword_groups || []).some((group) =>
+    (group.matchers || []).some(
+      (matcher) => matcher.kind === "text" && /住/.test(String(matcher.value || "")),
+    ),
+  );
+}
+
+function travelPlaceAnchorRequired(question) {
+  return /行ったこと|行きたい/.test(questionPromptHay(question));
+}
+
+function frequentPlaceAnchorRequired(question) {
+  return /よく行く/.test(questionPromptHay(question));
+}
+
+/** Stricter slot checks for validity anchoring (no bare katakana / loose @work). */
+function anchoringSlotHits(kind, transcript, matcher = {}, question = null) {
+  const hay = compact(transcript);
+  if (!hay) return false;
+  if (examplesHit(transcript, matcher.examples)) return true;
+  if (kind === "@place") {
+    let hit = false;
+    if (
+      /(?:駅|市|区|町|村|県|道|府|空港|大学|公園|図書館|カフェ|喫茶|病院|学校|店|館)/.test(hay)
+      || /[一-龯]{2,}(?:駅|市|区|町|村|県|道|府|空港|大学|公園|図書館|カフェ|喫茶|病院|学校|店|館)/.test(
+        hay,
+      )
+    ) hit = true;
+  else if (
+      PLACE_NAMES.some((name) => {
+        if (!hay.includes(name)) return false;
+        if (name === "日本" && hay.includes("日本語")) return false;
+        if (name === "韓国" && /韓国(語|人|製)/.test(hay)) return false;
+        return true;
+      })
+    ) hit = true;
+    if (!hit) return false;
+    if (questionExpectsResidence(question) && !/に住|住んでい|住んでおり|に暮ら|で暮ら|住んでいる/.test(hay)) {
+      return false;
+    }
+    if (travelPlaceAnchorRequired(question) && !/行ったこと|行きたい|旅行|観光|訪れ|行って/.test(hay)) {
+      return false;
+    }
+    if (
+      frequentPlaceAnchorRequired(question)
+      && !/よく行|よく[^。]{0,12}(?:行|出かけ|通)|お気に入り|通っ|足を運/.test(hay)
+    ) {
+      return false;
+    }
+    return true;
+  }
+  if (kind === "@work") {
+    if (examplesHit(transcript, matcher.examples)) return true;
+    return /映画|小説|本|アニメ|ドラマ|漫画|作品/.test(hay);
+  }
+  if (kind === "@choice") return examplesHit(transcript, matcher.examples);
+  if (kind === "@action" || kind === "@moment") return examplesHit(transcript, matcher.examples);
+  if (kind === "@season") {
+    if (!slotHits(kind, transcript, matcher)) return false;
+    if (/鍋|料理|食べ|食欲|味覚|服装|体感/.test(hay) && !/(?:季節|好きな季|一番好き|一番の季)/.test(hay)) {
+      return false;
+    }
+    return true;
+  }
+  return slotHits(kind, transcript, matcher);
+}
+
 export function slotHits(kind, transcript, matcher = {}) {
   const hay = compact(transcript);
   if (!hay) return false;
@@ -648,6 +721,104 @@ function lemmaHits(synonym, transcriptTokens, synonymTokens) {
   return false;
 }
 
+/** Surface forms that may score in task but must not alone establish validity. */
+/** Paraphrase aliases that may score task credit but must not establish validity. */
+const ANCHOR_BLOCKED_PARAPHRASE_ALIASES = new Set(["散歩", "写真", "旅", "歩く", "歩き"]);
+
+const NON_ANCHOR_TERMS = new Set([
+  "好き", "好む", "好んで", "好み", "一番", "よく", "思う", "思います", "考える", "考えます", "いい", "楽しい", "大切",
+  "する", "ある", "いる", "こと", "毎日", "時々", "など", "ほう", "方", "なぜ", "どう",
+  "とても", "本当", "少し", "最近", "現在", "今", "から", "ので", "ため", "理由",
+  "です", "ます", "だ", "である", "でした", "ました",
+]);
+
+const ANCHOR_NON_VERB_ENDINGS = /(?:住んでいます|働いています|勉強しています|しています)$/;
+
+function isNonAnchoringMatcher(matcher) {
+  if (!matcher || typeof matcher !== "object") return false;
+  if (matcher.kind === "text") {
+    const value = compact(matcher.value);
+    if (NON_ANCHOR_TERMS.has(value)) return true;
+    if (ANCHOR_NON_VERB_ENDINGS.test(value)) return true;
+  }
+  if (matcher.kind === "pattern") {
+    const hint = String(matcher.value || matcher.label || "");
+    if (/から|理由|ため/.test(hint)) return true;
+  }
+  return false;
+}
+
+function anchoringTextHit(transcript, synonym) {
+  const hay = compact(transcript);
+  const word = compact(synonym);
+  if (!hay || !word) return false;
+  if (NON_ANCHOR_TERMS.has(word)) return false;
+  if ([...word].length === 1 && hay.includes(word)) return true;
+  if (surfaceVariantsWithoutParaphrase(synonym).some((form) => form && hay.includes(form))) return true;
+  const related = paraphraseIndex.get(word);
+  if (!related) return false;
+  for (const other of related) {
+    const alias = compact(other);
+    if (!alias || NON_ANCHOR_TERMS.has(alias) || ANCHOR_BLOCKED_PARAPHRASE_ALIASES.has(alias)) continue;
+    if (surfaceVariantsWithoutParaphrase(alias).some((form) => form && hay.includes(form))) return true;
+  }
+  return false;
+}
+
+const ANCHOR_AUX_LEMMAS = new Set([
+  "いる", "ある", "する", "なる", "れる", "られる", "です", "だ", "である",
+]);
+
+function distinctiveContentLemmas(tokens) {
+  const out = [];
+  for (const lemma of contentLemmas(tokens)) {
+    const base = normalizeLemma(lemma);
+    if (!base || ANCHOR_AUX_LEMMAS.has(base) || NON_ANCHOR_TERMS.has(base)) continue;
+    out.push(base);
+  }
+  return out;
+}
+
+function anchoringLemmaHit(value, transcriptTokens, tokenize) {
+  if (!transcriptTokens?.length || typeof tokenize !== "function") return false;
+  const word = compact(value);
+  if (!word || NON_ANCHOR_TERMS.has(word)) return false;
+  const checkSynonym = (label) => {
+    const synonymTokens = tokenize(label);
+    const targets = distinctiveContentLemmas(synonymTokens);
+    if (!targets.length) return false;
+    const spoken = new Set(distinctiveContentLemmas(transcriptTokens));
+    return targets.some((lemma) => spoken.has(lemma) || lemmaSetMatches(spoken, lemma));
+  };
+  if (checkSynonym(word)) return true;
+  const related = paraphraseIndex.get(word);
+  if (!related) return false;
+  for (const other of related) {
+    const alias = compact(other);
+    if (!alias || NON_ANCHOR_TERMS.has(alias) || ANCHOR_BLOCKED_PARAPHRASE_ALIASES.has(alias)) continue;
+    if (checkSynonym(alias)) return true;
+  }
+  return false;
+}
+
+function anchoringMatcherHits(transcript, matcher, tokens, tokenize, question = null) {
+  if (!matcher || typeof matcher !== "object") return false;
+  if (isNonAnchoringMatcher(matcher)) return false;
+  const kind = matcher.kind;
+  if (kind === "text") {
+    if (anchoringTextHit(transcript, matcher.value)) return true;
+    if (tokens?.length && typeof tokenize === "function") {
+      return anchoringLemmaHit(matcher.value, tokens, tokenize);
+    }
+    return false;
+  }
+  if (kind === "pattern") return false;
+  if (typeof kind === "string" && kind.startsWith("@")) {
+    return anchoringSlotHits(kind, transcript, matcher, question);
+  }
+  return false;
+}
+
 function topicMatcherHits(transcript, matcher, tokens, tokenize) {
   if (!matcher || typeof matcher !== "object") return false;
   const kind = matcher.kind;
@@ -678,16 +849,30 @@ function topicMatcherHits(transcript, matcher, tokens, tokenize) {
   return false;
 }
 
+function anchorGroups(question) {
+  const groups = question?.grading?.keyword_groups || [];
+  if (!groups.length) return groups;
+  const task = question?.task;
+  const part = Number(question?.part);
+  if (task === "intro" && part === 1 && groups.length > 1) {
+    const firstMatchers = groups[0].matchers || [];
+    const slotLed = firstMatchers.length > 0
+      && firstMatchers.every((matcher) => typeof matcher.kind === "string" && matcher.kind.startsWith("@"));
+    if (slotLed) return [groups[0]];
+  }
+  return groups;
+}
+
 export function hasTopicAnchor(question, transcript, tokens = null, tokenize = null) {
   const trimmed = String(transcript || "").trim();
   if (!trimmed) return false;
-  const groups = question?.grading?.keyword_groups || [];
+  const groups = anchorGroups(question);
   if (!groups.length) return true;
   const resolved = tokens?.length
     ? tokens
     : (typeof tokenize === "function" ? tokenize(trimmed) : null);
   return groups.some((group) =>
-    (group.matchers || []).some((matcher) => topicMatcherHits(transcript, matcher, resolved, tokenize)),
+    (group.matchers || []).some((matcher) => anchoringMatcherHits(transcript, matcher, resolved, tokenize, question)),
   );
 }
 

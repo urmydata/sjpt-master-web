@@ -21,7 +21,6 @@ import {
   scoreAmount,
   scoreFluencyV2,
   textHits,
-  hasTopicAnchor,
 } from "./grader-match.js?v=__BUILD_SHA__";
 import { setTokenizer } from "./grader.js";
 import { warmNodeTokenizer } from "./kuromoji-node.mjs";
@@ -117,33 +116,31 @@ function firstSentence(ja) {
   return parts[0] || String(ja || "").trim();
 }
 
-function pickOffTopicProbe(target, pool, tokenize) {
-  const donors = [
-    ...pool.filter((item) => item.id !== target.id && item.part !== target.part),
-    ...pool.filter((item) => item.id !== target.id),
-  ];
-  for (const donor of donors) {
-    const probe = firstSentence(donor.answers.standard.ja);
-    if (!probe) continue;
-    const tokens = tokenize(probe);
-    if (!hasTopicAnchor(target, probe, tokens, tokenize)) {
-      return { donorId: donor.id, probe };
-    }
-  }
-  return null;
-}
-
-test("intro season question rejects unrelated polite location sentence", async () => {
+test("intro minimal on-topic answers outscore off-topic polite probes", async () => {
   const tokenizer = await warmNodeTokenizer();
   assert.ok(tokenizer);
   setTokenizer(tokenizer);
   try {
-    const question = questions.find((item) => item.id === "Q1-07");
-    const onTopic = gradeAnswer(attempt(question, "春です。", { elapsedMs: 4000 }));
-    const offTopic = gradeAnswer(attempt(question, "会社は駅の近くにあります。", { elapsedMs: 4000 }));
-    assert.equal(onTopic.validity, "ok");
-    assert.equal(offTopic.validity, "invalid");
-    assert.ok(onTopic.total > offTopic.total, `on-topic ${onTopic.total} should beat off-topic ${offTopic.total}`);
+    const cases = [
+      {
+        id: "Q1-07",
+        onTopic: "春です。",
+        offTopic: "会社は駅の近くにあります。",
+      },
+      {
+        id: "Q1-03",
+        onTopic: "趣味はサッカーです。",
+        offTopic: "春が一番好きです。",
+      },
+    ];
+    for (const { id, onTopic, offTopic } of cases) {
+      const question = questions.find((item) => item.id === id);
+      const good = gradeAnswer(attempt(question, onTopic, { elapsedMs: 4000 }));
+      const bad = gradeAnswer(attempt(question, offTopic, { elapsedMs: 4000 }));
+      assert.equal(good.validity, "ok", `${id} minimal on-topic`);
+      assert.equal(bad.validity, "invalid", `${id} off-topic probe`);
+      assert.ok(good.total > bad.total, `${id} on-topic ${good.total} should beat off-topic ${bad.total}`);
+    }
   } finally {
     setTokenizer(null);
   }
@@ -153,22 +150,31 @@ test("cross-question polite probes stay invalid", async () => {
   const tokenizer = await warmNodeTokenizer();
   assert.ok(tokenizer);
   setTokenizer(tokenizer);
-  const tokenize = (text) => tokenizer.tokenize(text);
   try {
+    const part1 = questions.filter((item) => item.part === 1);
     const falsePositives = [];
     let probed = 0;
     for (const target of questions) {
-      const picked = pickOffTopicProbe(target, questions, tokenize);
-      assert.ok(picked, `${target.id} needs an off-topic probe from another part`);
-      const grade = gradeAnswer(attempt(target, picked.probe, { elapsedMs: 8000 }));
-      probed += 1;
-      if (grade.validity === "ok") {
-        falsePositives.push({ id: target.id, donor: picked.donorId, probe: picked.probe });
+      for (const donor of part1) {
+        if (donor.id === target.id) continue;
+        const probe = firstSentence(donor.answers.standard.ja);
+        if (!probe) continue;
+        const grade = gradeAnswer(attempt(target, probe, { elapsedMs: 8000 }));
+        probed += 1;
+        if (grade.validity === "ok") {
+          falsePositives.push({ id: target.id, donor: donor.id, probe });
+        }
       }
     }
-    const rate = falsePositives.length / probed;
-    console.log(`validity false positives (${falsePositives.length}/${probed}):`, JSON.stringify(falsePositives));
-    assert.ok(rate <= 0.03, `off-topic probes must fail validity on at most 3% of items (${falsePositives.map((item) => item.id).join(", ")})`);
+    const rate = probed ? falsePositives.length / probed : 0;
+    console.log(
+      `validity false positives (${falsePositives.length}/${probed}, ${(rate * 100).toFixed(2)}%):`,
+      JSON.stringify(falsePositives.slice(0, 40)),
+    );
+    assert.ok(
+      rate <= 0.03,
+      `off-topic P1 probes must fail validity on at most 3% (${(rate * 100).toFixed(2)}%): ${falsePositives.map((item) => item.id).join(", ")}`,
+    );
   } finally {
     setTokenizer(null);
   }
