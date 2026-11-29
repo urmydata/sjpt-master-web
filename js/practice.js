@@ -76,7 +76,7 @@ export function createPracticeSession(question, options = {}) {
     elapsedMs: 0,
     recognitionError: "",
     part4Notice: "",
-    part4Marks: question.part === 4 ? { at6: false, at13: false } : null,
+    part4Marks: question.subtype === "three-questions" ? { at6: false, at13: false } : null,
     attempt: null,
   };
   const listeners = new Set();
@@ -198,7 +198,7 @@ export function createPracticeSession(question, options = {}) {
   }
 
   function applyEvents(events) {
-    if (question.part !== 4) return;
+    if (question.subtype !== "three-questions") return;
     let changed = false;
     for (const event of events ?? []) {
       if (event?.type !== "part4") continue;
@@ -213,8 +213,14 @@ export function createPracticeSession(question, options = {}) {
         deps.beep(MARK_HZ, 120);
       }
       if (changed) {
+        const prompts = Array.isArray(question.prompts) ? question.prompts : [];
         const segment = (question.segments ?? []).find((item) => item.start_sec === event.sec);
-        const guide = segment?.guide ? ` · ${segment.guide}` : "";
+        const promptIndex = event.sec === 6 ? 1 : event.sec === 13 ? 2 : -1;
+        const guide = segment?.guide
+          ? ` · ${segment.guide}`
+          : prompts[promptIndex]
+            ? ` · ${prompts[promptIndex]}`
+            : "";
         publish(
           { part4Marks: { ...marks }, part4Notice: `${event.sec}초${guide}` },
           { force: true },
@@ -344,7 +350,7 @@ export function createPracticeSession(question, options = {}) {
       silence,
       fillers: tally.list(),
       audio: blob ? { durationMs: Math.round(result?.elapsedMs ?? elapsedMs) } : null,
-      part4Marks: question.part === 4 ? { at6: Boolean(marks.at6), at13: Boolean(marks.at13) } : null,
+      part4Marks: question.subtype === "three-questions" ? { at6: Boolean(marks.at6), at13: Boolean(marks.at13) } : null,
     };
     publish(
       {
@@ -433,7 +439,7 @@ export function createPracticeSession(question, options = {}) {
       flowFinish = finish;
       countdown = deps.createCountdown({
         timing,
-        part4: question.part === 4,
+        part4: question.subtype === "three-questions",
         beep: deps.beep,
         now: deps.now,
         schedule: deps.schedule,
@@ -477,7 +483,7 @@ export function createPracticeSession(question, options = {}) {
         part4Notice: "",
         remainingMs: null,
         elapsedMs: 0,
-        part4Marks: question.part === 4 ? { at6: false, at13: false } : null,
+        part4Marks: question.subtype === "three-questions" ? { at6: false, at13: false } : null,
       },
       { force: true },
     );

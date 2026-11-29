@@ -12,18 +12,65 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { legacyPartFromId, partForLegacyId } from "../js/bank-map.js";
 
 export const LEVELS = ["초급", "중급", "상급"];
 
-/** Answer-phase timing. Parts 5–6 also have preparation time. */
+/** Official SJPT part clocks (seven parts). */
 export const PART_TIMING = {
   1: { prep_sec: 0, answer_sec: 10 },
-  2: { prep_sec: 0, answer_sec: 20 },
-  3: { prep_sec: 0, answer_sec: 20 },
-  4: { prep_sec: 0, answer_sec: 20 },
-  5: { prep_sec: 20, answer_sec: 40 },
-  6: { prep_sec: 20, answer_sec: 40 },
+  2: { prep_sec: 3, answer_sec: 6 },
+  3: { prep_sec: 2, answer_sec: 15 },
+  4: { prep_sec: 15, answer_sec: 25 },
+  5: { prep_sec: 30, answer_sec: 50 },
+  6: { prep_sec: 30, answer_sec: 40 },
+  7: { prep_sec: 30, answer_sec: 90 },
 };
+
+const LEGACY_ANSWER_SEC = { 1: 10, 2: 20, 3: 20, 4: 20, 5: 40, 6: 40 };
+
+const Q1_COLLAPSE = new Set(["Q1-15", "Q1-16", "Q1-17", "Q1-18", "Q1-19", "Q1-20"]);
+
+/**
+ * @param {number} answerSec
+ */
+export function syllableCap(answerSec) {
+  const cap = Math.round(answerSec * 5.5);
+  return { cap, tight: Math.floor(cap / 1.6) };
+}
+
+/**
+ * @param {number} min
+ * @param {number} max
+ * @param {number} oldSec
+ * @param {number} newSec
+ */
+export function rescaleSyllables(min, max, oldSec, newSec) {
+  const scale = newSec / oldSec;
+  let nextMin = Math.max(4, Math.round(min * scale));
+  let nextMax = Math.round(max * scale);
+  const { tight } = syllableCap(newSec);
+  nextMax = Math.min(tight, Math.max(nextMin + 4, nextMax));
+  if (nextMin > nextMax - 4) nextMin = nextMax - 4;
+  return { min: nextMin, max: nextMax };
+}
+
+/** @param {string} id @param {number|null} legacyPart */
+export function taskForQuestion(id, legacyPart) {
+  if (/^Q3N-\d{2}$/.test(id)) return "dialogue";
+  if (/^Q4N-\d{2}$/.test(id)) return "explain";
+  if (legacyPart == null) return null;
+  return (
+    {
+      1: "intro",
+      2: "picture-fact",
+      3: "situation",
+      4: "situation",
+      5: "story",
+      6: "opinion",
+    }[legacyPart] ?? null
+  );
+}
 
 /**
  * Open-class slots in keyword lists. The grader treats these as slots, not as
@@ -300,11 +347,91 @@ export function parseConnectors(text) {
 
 /**
  * @param {string} markdown
- * @returns {{ version: 1, questions: object[] }}
+ * @returns {{ version: 2, questions: object[] }}
  */
 export function buildDocument(markdown) {
-  const questions = parseQuestions(markdown);
-  return { version: 1, questions };
+  const questions = parseQuestions(markdown).map(finalizeQuestion);
+  return { version: 2, questions };
+}
+
+/**
+ * @param {object} question
+ */
+export function finalizeQuestion(question) {
+  const id = question.id;
+  const legacyPart = legacyPartFromId(id);
+  const officialPart = partForLegacyId(id);
+  if (officialPart == null) throw new Error(`${id} has no official part mapping`);
+  const task = taskForQuestion(id, legacyPart);
+  const timing = { ...PART_TIMING[officialPart] };
+  const next = {
+    ...question,
+    part: officialPart,
+    legacy_part: legacyPart,
+    task,
+    register: question.register || "polite",
+    timing,
+  };
+
+  if (legacyPart === 2) {
+    next.level = "초급";
+    next.grading = { ...next.grading, syllables: { min: 8, max: 18 } };
+    next.image = `assets/img/${id}.webp`;
+  } else if (officialPart === 7) {
+    next.image = `assets/img/${id}.webp`;
+  } else if (task === "dialogue") {
+    next.image = null;
+  } else if (officialPart === 2) {
+    next.image = `assets/img/${id}.webp`;
+  } else {
+    next.image = null;
+  }
+
+  if (Q1_COLLAPSE.has(id)) {
+    const min = question.level === "초급" ? 12 : 16;
+    const max = question.level === "초급" ? 28 : 34;
+    next.grading = { ...next.grading, syllables: { min, max } };
+  }
+
+  if (legacyPart === 3) {
+    next.subtype = "speech-act";
+    next.situation = null;
+    next.segments = null;
+  }
+  if (legacyPart === 4) {
+    next.subtype = "three-questions";
+    next.prompts = (question.segments || []).map((segment) => segment.guide);
+    next.segments = null;
+  }
+  if (task === "explain" || task === "dialogue") {
+    next.visual = null;
+    next.situation = task === "explain" ? null : next.situation;
+    next.panels = null;
+    next.connectors = null;
+  }
+  if (task === "story") {
+    next.situation = null;
+    next.segments = null;
+    next.prompts = null;
+    next.subtype = null;
+  }
+  if (task === "opinion") {
+    next.situation = null;
+    next.segments = null;
+    next.prompts = null;
+    next.panels = null;
+    next.connectors = null;
+    next.subtype = null;
+  }
+  if (task === "intro" || task === "picture-fact") {
+    next.subtype = null;
+    next.prompts = null;
+  }
+  if (task === "situation" && next.subtype === "speech-act") {
+    next.prompts = null;
+  }
+
+  return next;
 }
 
 export function toJson(doc) {
@@ -313,7 +440,7 @@ export function toJson(doc) {
 
 function parseQuestions(markdown) {
   const text = markdown.replace(/\r\n/g, "\n");
-  const blocks = text.split(/\n(?=## Q\d-\d\d\b)/);
+  const blocks = text.split(/\n(?=## Q(?:\dN?|\d)-\d\d\b)/);
   const questions = [];
   for (const block of blocks) {
     if (!block.startsWith("## Q")) continue;
@@ -326,11 +453,12 @@ function parseQuestions(markdown) {
 
 function parseQuestion(block) {
   const lines = block.split("\n");
-  const heading = lines[0].match(/^## (Q(\d)-(\d+))\.\s*(.*)$/);
+  const heading = lines[0].match(/^## (Q(?:\dN?|\d)-\d+)\.\s*(.*)$/);
   if (!heading) throw new Error(`Bad question heading: ${lines[0]}`);
   const id = heading[1];
-  const part = Number(heading[2]);
-  const titleInfo = levelFromTitle(heading[4].trim());
+  const legacyDigit = id.match(/^Q(\d)/)?.[1];
+  const part = legacyDigit === "3" && id.includes("N") ? 3 : legacyDigit === "4" && id.includes("N") ? 4 : Number(legacyDigit);
+  const titleInfo = levelFromTitle(heading[2].trim());
   const fields = parseFields(lines.slice(1));
   const field = (name) => fields.find((item) => item.name === name) ?? null;
 
@@ -348,7 +476,18 @@ function parseQuestion(block) {
   }
   if (!level) level = titleInfo.level;
   if (!level && part === 5) level = "중급";
+  if (!level && /^Q4N-/.test(id)) level = titleInfo.level;
   if (!LEVELS.includes(level)) throw new Error(`${id} missing or unknown level: ${level}`);
+
+  const interlocutorField = field("상대");
+  const registerField = field("경어");
+  const actField = field("화행");
+  let register = "polite";
+  if (registerField?.inline.trim()) {
+    const raw = registerField.inline.trim();
+    if (["casual", "polite", "honorific"].includes(raw)) register = raw;
+    else throw new Error(`${id} unknown register ${raw}`);
+  }
 
   const prompt = parsePrompt(requireField(fields, "질문 (일본어 / 후리가나 / 한국어)", id));
   const furigana = parseFurigana(prompt.ja);
@@ -369,13 +508,19 @@ function parseQuestion(block) {
   const panelField = field("각 컷별 상황 묘사");
   const connectorField = field("접속사 가이드");
 
+  const interlocutor = interlocutorField?.inline.trim() || null;
+  const expectedAct = actField?.inline.trim() || null;
+
   const question = {
     id,
     part,
     level,
     category,
     title: titleInfo.title,
-    timing: { ...PART_TIMING[part] },
+    timing: PART_TIMING[partForLegacyId(id) ?? part] ? { ...PART_TIMING[partForLegacyId(id) ?? part] } : { prep_sec: 0, answer_sec: 10 },
+    register,
+    interlocutor,
+    expected_act: expectedAct,
     image: part === 2 || part === 5 ? `assets/img/${id}.webp` : null,
     question: {
       ja,
@@ -400,7 +545,8 @@ function parseQuestion(block) {
     panels: panelField ? parsePanels(panelField) : null,
     connectors: connectorField?.inline.trim() ? parseConnectors(connectorField.inline.trim()) : null,
   };
-  if (!PART_TIMING[part]) throw new Error(`${id} unknown part ${part}`);
+  const official = partForLegacyId(id);
+  if (!official) throw new Error(`${id} unknown part mapping`);
   return question;
 }
 

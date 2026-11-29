@@ -15,28 +15,25 @@ const { createPracticeSession } = await import("./practice.js");
 
 const LIMITS = {
   1: { prep_sec: 0, answer_sec: 10 },
-  2: { prep_sec: 0, answer_sec: 20 },
-  3: { prep_sec: 0, answer_sec: 20 },
-  4: { prep_sec: 0, answer_sec: 20 },
-  5: { prep_sec: 20, answer_sec: 40 },
-  6: { prep_sec: 20, answer_sec: 40 },
+  2: { prep_sec: 3, answer_sec: 6 },
+  3: { prep_sec: 2, answer_sec: 15 },
+  4: { prep_sec: 15, answer_sec: 25 },
+  5: { prep_sec: 30, answer_sec: 50 },
+  6: { prep_sec: 30, answer_sec: 40 },
+  7: { prep_sec: 30, answer_sec: 90 },
 };
 
 function makeQuestion(part, extra = {}) {
+  const threeQuestions = extra.subtype === "three-questions" || extra.threeQuestions === true;
   return {
-    id: `Q${part}-01`,
+    id: extra.id ?? `Q${part}-01`,
     part,
+    task: extra.task ?? (threeQuestions ? "situation" : "intro"),
+    subtype: threeQuestions ? "three-questions" : extra.subtype ?? null,
     timing: LIMITS[part],
     question: { ja_tts: extra.ja_tts ?? "これはテストです。" },
-    situation: part === 4 ? "여행사에 전화했습니다." : null,
-    segments:
-      part === 4
-        ? [
-            { start_sec: 0, end_sec: 6, guide: "첫 질문" },
-            { start_sec: 6, end_sec: 13, guide: "둘째 질문" },
-            { start_sec: 13, end_sec: 20, guide: "셋째 질문" },
-          ]
-        : null,
+    situation: threeQuestions ? "여행사에 전화했습니다." : null,
+    prompts: threeQuestions ? ["첫 질문", "둘째 질문", "셋째 질문"] : null,
     connectors: extra.connectors ?? null,
   };
 }
@@ -148,7 +145,7 @@ test("subscribe reports the idle session immediately and unsubscribe stops updat
 });
 
 test("every part reaches an attempt with that part's answer limit", async () => {
-  for (const part of [1, 2, 3, 4, 5, 6]) {
+  for (const part of [1, 2, 3, 4, 5, 6, 7]) {
     const { session, clock, question } = harness(part, { warmup() {} });
     session.start();
     await settle();
@@ -162,15 +159,17 @@ test("every part reaches an attempt with that part's answer limit", async () => 
     assert.equal(attempt.elapsedMs, timing.answer_sec * 1000);
     assert.equal(attempt.transcript, "");
     assert.equal(attempt.audio.durationMs, 1000);
-    if (part === 4) assert.deepEqual(attempt.part4Marks, { at6: true, at13: true });
+    if (question.subtype === "three-questions") assert.deepEqual(attempt.part4Marks, { at6: true, at13: true });
     else assert.equal(attempt.part4Marks, null);
     session.dispose();
   }
 });
 
 test("part 4 alerts at 6s and 13s, then the answer beep ends the attempt", async () => {
-  const { session, clock, tones } = harness(4, { warmup() {} });
+  const { session, clock, tones } = harness(6, { threeQuestions: true, warmup() {} });
   session.start();
+  await settle();
+  clock.advance(LIMITS[6].prep_sec * 1000);
   await settle();
   assert.equal(session.getState().phase, "recording");
   assert.deepEqual(tones.map((tone) => tone.freq), [880]);
@@ -189,7 +188,7 @@ test("part 4 alerts at 6s and 13s, then the answer beep ends the attempt", async
     tones.map((tone) => tone.freq),
     [880, 1320, 1320],
   );
-  clock.advance(7000);
+  clock.advance(LIMITS[6].answer_sec * 1000 - 13000);
   await settle();
   assert.equal(session.getState().phase, "done");
   assert.deepEqual(
@@ -201,14 +200,16 @@ test("part 4 alerts at 6s and 13s, then the answer beep ends the attempt", async
 });
 
 test("early finish keeps the time actually used and skips later part 4 marks", async () => {
-  const { session, clock } = harness(4, { warmup() {} });
+  const { session, clock } = harness(6, { threeQuestions: true, warmup() {} });
   session.start();
+  await settle();
+  clock.advance(LIMITS[6].prep_sec * 1000);
   await settle();
   clock.advance(4000);
   await settle();
   const attempt = await session.stop();
   assert.equal(attempt.elapsedMs, 4000);
-  assert.equal(attempt.answerLimitSec, 20);
+  assert.equal(attempt.answerLimitSec, 40);
   assert.deepEqual(attempt.part4Marks, { at6: false, at13: false });
   assert.equal(session.finish(), attempt);
   assert.equal(session.getState().phase, "done");
@@ -238,32 +239,34 @@ test("stopping during prep or the prompt does not hand an attempt to the grader"
   listening.session.dispose();
 });
 
-test("parts 5 and 6 beep once into the 40s answer and once at the end", async () => {
-  const { session, clock, tones } = harness(6, { warmup() {} });
+test("parts 5 and 6 beep once into the answer and once at the end", async () => {
+  const { session, clock, tones } = harness(5, { warmup() {} });
   session.start();
   await settle();
   assert.equal(session.getState().phase, "preparing");
   assert.deepEqual(tones, []);
-  clock.advance(20000);
+  clock.advance(LIMITS[5].prep_sec * 1000);
   await settle();
   assert.equal(session.getState().phase, "recording");
-  assert.equal(session.getState().remainingMs, 40000);
+  assert.equal(session.getState().remainingMs, LIMITS[5].answer_sec * 1000);
   assert.deepEqual(tones.map((tone) => tone.freq), [880]);
-  clock.advance(40000);
+  clock.advance(LIMITS[5].answer_sec * 1000);
   await settle();
-  assert.equal(session.finish().elapsedMs, 40000);
+  assert.equal(session.finish().elapsedMs, LIMITS[5].answer_sec * 1000);
   assert.deepEqual(tones.map((tone) => tone.freq), [880, 880]);
   session.dispose();
 });
 
 test("skipping the prompt starts the answer without waiting for speech", async () => {
-  const { session, spoken, mics, held } = harness(2, { warmup() {}, holdSpeech: true, ttsRate: 0.75 });
+  const { session, spoken, mics, held, clock } = harness(2, { warmup() {}, holdSpeech: true, ttsRate: 0.75 });
   session.start();
   await settle();
   assert.equal(session.getState().phase, "listening");
   assert.equal(spoken[0].text, "これはテストです。");
   assert.equal(spoken[0].rate, 0.75);
   session.skipPrompt();
+  await settle();
+  clock.advance(LIMITS[2].prep_sec * 1000);
   await settle();
   assert.equal(session.getState().phase, "recording");
   assert.equal(mics.length, 1);
@@ -287,10 +290,13 @@ test("text mode records a typed answer without opening the microphone", async ()
   session.setInputMode("text");
   session.start();
   await settle();
+  clock.advance(LIMITS[2].prep_sec * 1000);
+  await settle();
   assert.equal(session.getState().phase, "recording");
   assert.equal(session.getState().inputMode, "text");
+  await settle();
   session.setTranscript("  図書館で本を読んでいます。  ");
-  clock.advance(20000);
+  clock.advance(LIMITS[2].answer_sec * 1000);
   await settle();
   const attempt = session.finish();
   assert.equal(attempt.transcript, "図書館で本を読んでいます。");
@@ -298,7 +304,7 @@ test("text mode records a typed answer without opening the microphone", async ()
   assert.equal(session.getState().recording, null);
   assert.deepEqual(attempt.silence, { longPauses: 0, pauseMs: [] });
   assert.deepEqual(attempt.fillers, []);
-  assert.equal(attempt.elapsedMs, 20000);
+  assert.equal(attempt.elapsedMs, LIMITS[2].answer_sec * 1000);
   assert.equal(mics.length, 0);
   session.dispose();
 });
@@ -325,7 +331,7 @@ test("a denied microphone explains the Chrome lock and falls back to text", asyn
 });
 
 test("a missing microphone uses the unavailable help, not the lock-icon steps", async () => {
-  const { session } = harness(3, {
+  const { session } = harness(1, {
     warmup() {},
     micError: Object.assign(new Error("none"), { name: "NotFoundError" }),
   });
@@ -360,9 +366,11 @@ test("a recognition network error keeps the recording and reports fillers and a 
   });
   session.start();
   await settle();
+  clock.advance(LIMITS[2].prep_sec * 1000);
+  await settle();
   assert.match(session.getState().recognitionError, /인터넷/);
   assert.match(session.getState().transcript, /図書館/);
-  clock.advance(20000);
+  clock.advance(LIMITS[2].answer_sec * 1000);
   await settle();
   const attempt = session.finish();
   assert.equal(attempt.transcript, "えーと、図書館です。");

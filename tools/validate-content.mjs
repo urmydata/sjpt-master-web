@@ -11,7 +11,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { LEVELS, PART_TIMING } from "./build-content.mjs";
+import { LEVELS, PART_TIMING, syllableCap } from "./build-content.mjs";
+import { legacyPartFromId, partForLegacyId } from "../js/bank-map.js";
+import { estimateMora } from "../js/grader-match.js";
 
 export const ALLOWED_LATIN = ["IT", "SNS", "AI", "QR", "SJPT"];
 
@@ -148,6 +150,13 @@ function structureErrors(question) {
   requireValue(question.answers?.standard?.ko, "answers.standard.ko", missing);
   requireValue(question.answers?.advanced?.ja, "answers.advanced.ja", missing);
   requireValue(question.answers?.advanced?.ko, "answers.advanced.ko", missing);
+  requireValue(question.task, "task", missing);
+  requireValue(question.register, "register", missing);
+
+  if (question.legacy_part === undefined) {
+    missing.push("legacy_part");
+  }
+
   for (const path of missing) {
     errors.push({ code: "missing-field", id, message: `missing ${path}` });
   }
@@ -167,10 +176,30 @@ function structureErrors(question) {
   if (question.level && !LEVELS.includes(question.level)) {
     errors.push({ code: "missing-field", id, message: `level must be 초급, 중급, or 상급` });
   }
-  if (typeof question.id === "string" && question.part) {
-    const match = question.id.match(/^Q(\d)-(\d{2})$/);
-    if (!match || Number(match[1]) !== question.part) {
-      errors.push({ code: "missing-field", id, message: "id must look like Q3-01 and match part" });
+  if (typeof question.id === "string") {
+    const legacy = legacyPartFromId(question.id);
+  const official = partForLegacyId(question.id);
+    const legacyMatch = question.id.match(/^Q([1-6])-(\d{2})$/);
+    const newMatch = question.id.match(/^Q([34])N-(\d{2})$/);
+    if (!legacyMatch && !newMatch) {
+      errors.push({ code: "missing-field", id, message: "id must be Q1-01…Q6-30 or Q3N-01 / Q4N-01" });
+    }
+    if (legacyMatch) {
+      if (Number(legacyMatch[1]) !== question.legacy_part) {
+        errors.push({ code: "missing-field", id, message: "legacy_part must match id digit" });
+      }
+      if (official !== question.part) {
+        errors.push({ code: "missing-field", id, message: `part ${question.part} != mapped ${official}` });
+      }
+    }
+    if (newMatch) {
+      if (question.legacy_part !== null) {
+        errors.push({ code: "missing-field", id, message: "Q3N/Q4N legacy_part must be null" });
+      }
+      const expectPart = newMatch[1] === "3" ? 3 : 4;
+      if (question.part !== expectPart) {
+        errors.push({ code: "missing-field", id, message: `part must be ${expectPart}` });
+      }
     }
   }
   if (question.question?.ja && Array.isArray(question.question.ja_furigana)) {
@@ -183,34 +212,69 @@ function structureErrors(question) {
       errors.push({ code: "missing-field", id, message: "ja_tts must be question.ja with readings and whitespace removed" });
     }
   }
-  if (question.part === 2) {
+  const task = question.task;
+  if (task === "picture-fact") {
     if (!question.visual?.elements?.length) {
-      errors.push({ code: "missing-field", id, message: "part 2 needs a visual description" });
+      errors.push({ code: "missing-field", id, message: "picture-fact needs visual.elements" });
     }
   } else if (question.visual) {
-    errors.push({ code: "missing-field", id, message: "visual is only for part 2" });
+    errors.push({ code: "missing-field", id, message: "visual is only for picture-fact" });
   }
-  if (question.part === 4) {
-    if (!question.situation) errors.push({ code: "missing-field", id, message: "part 4 needs a situation" });
-    if (!Array.isArray(question.segments) || question.segments.length !== 3) {
-      errors.push({ code: "missing-field", id, message: "part 4 needs a 3-step time guide" });
+  if (task === "dialogue") {
+    if (!question.interlocutor) errors.push({ code: "missing-field", id, message: "missing interlocutor" });
+    if (!question.expected_act) errors.push({ code: "missing-field", id, message: "missing expected_act" });
+    if (question.image != null && question.image !== "") {
+      errors.push({ code: "missing-image", id, message: "part 3 dialogue image must be null in this build" });
     }
-  } else if (question.situation || question.segments) {
-    errors.push({ code: "missing-field", id, message: "situation and segments are only for part 4" });
   }
-  if (question.part === 5) {
+  if (task === "situation" && question.subtype === "three-questions") {
+    if (!question.situation) errors.push({ code: "missing-field", id, message: "three-questions needs situation" });
+    if (!Array.isArray(question.prompts) || question.prompts.length !== 3) {
+      errors.push({ code: "missing-field", id, message: "three-questions needs prompts[3]" });
+    }
+    if (question.segments) {
+      errors.push({ code: "missing-field", id, message: "segments must not be present on remapped part 6" });
+    }
+  } else if (task === "situation" && question.subtype === "speech-act") {
+    if (question.situation || question.segments || question.prompts) {
+      errors.push({ code: "missing-field", id, message: "speech-act must not carry situation/segments/prompts" });
+    }
+  } else if (question.situation || question.segments || question.prompts) {
+    if (task !== "situation") {
+      errors.push({ code: "missing-field", id, message: "situation fields only on situation three-questions" });
+    }
+  }
+  if (task === "story") {
     if (!Array.isArray(question.panels) || question.panels.length !== 4) {
-      errors.push({ code: "missing-field", id, message: "part 5 needs four panel descriptions" });
+      errors.push({ code: "missing-field", id, message: "story needs four panel descriptions" });
     }
     if (!question.connectors?.text) {
-      errors.push({ code: "missing-field", id, message: "part 5 needs a connector guide" });
+      errors.push({ code: "missing-field", id, message: "story needs a connector guide" });
     }
   } else if (question.panels || question.connectors) {
-    errors.push({ code: "missing-field", id, message: "panels and connectors are only for part 5" });
+    errors.push({ code: "missing-field", id, message: "panels and connectors are only for story" });
   }
   const syllables = question.grading?.syllables;
   if (syllables && !(syllables.min > 0 && syllables.max > syllables.min)) {
     errors.push({ code: "missing-field", id, message: "syllable range must be a positive min < max" });
+  }
+  if (syllables && question.timing?.answer_sec) {
+    const { tight } = syllableCap(question.timing.answer_sec);
+    if (syllables.max > tight) {
+      errors.push({ code: "missing-field", id, message: `syllable max ${syllables.max} exceeds tight cap ${tight}` });
+    }
+    for (const tier of ["standard", "advanced"]) {
+      const ja = question.answers?.[tier]?.ja;
+      if (!ja) continue;
+      const mora = estimateMora(ja);
+      if (mora < syllables.min || mora > syllables.max) {
+        errors.push({
+          code: "mora-band",
+          id,
+          message: `${tier} model answer mora ${mora} outside ${syllables.min}-${syllables.max}`,
+        });
+      }
+    }
   }
   return errors;
 }
@@ -254,10 +318,10 @@ function japaneseScriptErrors(question) {
 
 function imageErrors(question, imageExists) {
   const id = question.id ?? "(no id)";
-  const needsImage = question.part === 2 || question.part === 5;
+  const needsImage = question.part === 2 || question.part === 7;
   if (needsImage) {
     if (typeof question.image !== "string" || !question.image) {
-      return [{ code: "missing-image", id, message: "part 2 and part 5 need an image path" }];
+      return [{ code: "missing-image", id, message: "part 2 and part 7 need an image path" }];
     }
     if (!imageExists(question.image)) {
       return [{ code: "missing-image", id, message: `image not found: ${question.image}` }];
@@ -265,7 +329,7 @@ function imageErrors(question, imageExists) {
     return [];
   }
   if (question.image) {
-    return [{ code: "missing-image", id, message: "image is only for part 2 and part 5" }];
+    return [{ code: "missing-image", id, message: "image is only for part 2 and part 7" }];
   }
   return [];
 }

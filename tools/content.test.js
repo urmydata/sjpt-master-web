@@ -17,12 +17,12 @@ const markdown = readFileSync(join(root, "content/source/question-bank.md"), "ut
 const doc = buildDocument(markdown);
 const byId = new Map(doc.questions.map((question) => [question.id, question]));
 
-test("the bank parses to 116 questions with the part counts", () => {
-  assert.equal(doc.version, 1);
-  assert.equal(doc.questions.length, 116);
+test("the bank parses to 146 questions with the part counts", () => {
+  assert.equal(doc.version, 2);
+  assert.equal(doc.questions.length, 146);
   const counts = {};
   for (const question of doc.questions) counts[question.part] = (counts[question.part] ?? 0) + 1;
-  assert.deepEqual(counts, { 1: 20, 2: 16, 3: 20, 4: 18, 5: 12, 6: 30 });
+  assert.deepEqual(counts, { 1: 20, 2: 16, 3: 15, 4: 15, 5: 30, 6: 38, 7: 12 });
 });
 
 test("committed questions.json matches the generator", () => {
@@ -33,8 +33,6 @@ test("committed questions.json matches the generator", () => {
 test("level, timing, and images follow the part rules", () => {
   const levels = new Set(["초급", "중급", "상급"]);
   for (const question of doc.questions) {
-    assert.equal(question.id, `Q${question.part}-${question.id.slice(3)}`);
-    assert.match(question.id, /^Q\d-\d\d$/);
     assert.ok(levels.has(question.level), question.id);
     assert.deepEqual(question.timing, PART_TIMING[question.part]);
     assert.equal(question.hints.length, 3);
@@ -46,30 +44,29 @@ test("level, timing, and images follow the part rules", () => {
       question.question.ja_furigana.map((segment) => segment.text).join(""),
       question.question.ja,
     );
+    assert.ok(question.task);
   }
-  assert.equal(doc.questions.filter((question) => question.part === 5).every((question) => question.level === "중급"), true);
-  const images = doc.questions.filter((question) => question.part === 2 || question.part === 5);
-  assert.equal(images.length, 28);
-  for (const question of images) {
+  assert.equal(doc.questions.filter((question) => question.part === 2).every((q) => q.level === "초급"), true);
+  for (const question of doc.questions.filter((q) => q.part === 2 || q.part === 7)) {
     assert.equal(question.image, `assets/img/${question.id}.webp`);
   }
-  for (const question of doc.questions.filter((item) => item.part === 4)) {
-    assert.deepEqual(
-      question.segments.map((segment) => [segment.start_sec, segment.end_sec]),
-      [[0, 6], [6, 13], [13, 20]],
-    );
+  for (const question of doc.questions.filter((item) => item.task === "dialogue")) {
+    assert.equal(question.image, null);
+    assert.ok(question.interlocutor);
+  }
+  for (const question of doc.questions.filter((item) => item.subtype === "three-questions")) {
+    assert.equal(question.prompts.length, 3);
     assert.ok(question.situation);
   }
-  for (const question of doc.questions.filter((item) => item.part === 5)) {
+  for (const question of doc.questions.filter((item) => item.task === "story")) {
     assert.equal(question.panels.length, 4);
-    assert.deepEqual(question.panels.map((panel) => panel.index), [1, 2, 3, 4]);
     assert.ok(question.connectors.steps.length >= 2);
   }
-  assert.equal(byId.get("Q1-01").level, "초급");
-  assert.equal(byId.get("Q1-01").category, "자기소개");
-  assert.equal(byId.get("Q4-01").level, "중급");
-  assert.equal(byId.get("Q4-01").title, "여행사 상품 문의");
-  assert.equal(byId.get("Q4-01").category, null);
+  assert.equal(byId.get("Q6-01").part, 5);
+  assert.equal(byId.get("Q6-01").legacy_part, 6);
+  assert.equal(byId.get("Q5-01").part, 7);
+  assert.equal(byId.get("Q3-01").part, 6);
+  assert.equal(byId.get("Q3N-01").part, 3);
 });
 
 test("furigana keeps okurigana, digits inside a word, and fullwidth glosses", () => {

@@ -6,7 +6,8 @@
   Doc id `1luXAZlkAFRUDpaU2OqUuVBqAY3LG8Zh4JcuU-9X80o0` (36 appended questions, IDs continue per part).
   96 questions: Part 1 ×20, Part 2 ×16, Part 3 ×20, Part 4 ×8, Part 5 ×12, Part 6 ×20.
   The Google Docs are the source of truth; edit content there, not here.
-- `../../assets/img/Q2-01.webp … Q2-16.webp, Q5-01.webp … Q5-12.webp` — Part 2 / Part 5 visuals,
+- `../../assets/img/Q2-01.webp … Q2-16.webp, Q5-01.webp … Q5-12.webp` — legacy Part 2 / story visuals.
+  New Part 3 items (`Q3N-01` … `Q3N-15`) may add `assets/img/Q3N-nn.webp` later; until then the bank ships with `image: null`.
   converted from the PNG originals in Drive folders "SJPT 문제 은행 시각 자료 (Part 2 & Part 5)"
   (id `1IOutP77tT0ipyZ15r9Uwkzs2Dgiv2HBL`) and "SJPT 실전 모의고사 문제 은행 Vol.2"
   (id `1z7j3hEkv63QkpZkooV5ti56t8T0uLhtm`). Originals stay in Drive only.

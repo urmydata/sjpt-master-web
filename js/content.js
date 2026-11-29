@@ -4,12 +4,13 @@
  */
 
 export const PART_META = {
-  1: { name: "기초 질문", prep_sec: 0, answer_sec: 10 },
-  2: { name: "그림 묘사", prep_sec: 0, answer_sec: 20 },
-  3: { name: "일상 대화 완성", prep_sec: 0, answer_sec: 20 },
-  4: { name: "질문하기", prep_sec: 0, answer_sec: 20 },
-  5: { name: "4컷 만화", prep_sec: 20, answer_sec: 40 },
-  6: { name: "의견 제시", prep_sec: 20, answer_sec: 40 },
+  1: { name: "자기소개", prep_sec: 0, answer_sec: 10 },
+  2: { name: "그림 보고 답하기", prep_sec: 3, answer_sec: 6 },
+  3: { name: "대화 완성", prep_sec: 2, answer_sec: 15 },
+  4: { name: "일상 화제에 대해 설명하기", prep_sec: 15, answer_sec: 25 },
+  5: { name: "의견 제시", prep_sec: 30, answer_sec: 50 },
+  6: { name: "상황 대응", prep_sec: 30, answer_sec: 40 },
+  7: { name: "스토리 구성", prep_sec: 30, answer_sec: 90 },
 };
 
 export const LEVELS = ["초급", "중급", "상급"];
@@ -32,7 +33,7 @@ export async function loadQuestions(url) {
  * @returns {{ part: number, name: string, prep_sec: number, answer_sec: number, questions: object[] }[]}
  */
 export function questionsByPart(questions) {
-  return [1, 2, 3, 4, 5, 6].map((part) => ({
+  return [1, 2, 3, 4, 5, 6, 7].map((part) => ({
     part,
     ...PART_META[part],
     questions: questions.filter((question) => question.part === part),

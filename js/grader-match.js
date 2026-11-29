@@ -516,7 +516,7 @@ export function scoreCompletion(question, transcript, mora = 0) {
     if (sentences >= 3) rich += 0.5;
     score += Math.min(9, rich);
   }
-  if (question?.part === 6 && ended && /ございます|いただけ|申し上げ/.test(trimmed)) score = 15;
+  if (question?.task === "opinion" && ended && /ございます|いただけ|申し上げ/.test(trimmed)) score = 15;
   return clamp(score, 0, 15);
 }
 
@@ -562,6 +562,13 @@ function opinionCovered(transcript) {
   return textHits(transcript, "賛成") || textHits(transcript, "反対");
 }
 
+function pictureFactElements(question, matched) {
+  const groups = question?.grading?.keyword_groups || [];
+  if (!groups.length) return { covered: [], missed: [] };
+  const hit = groups.some((group) => matched.has(group.source));
+  return hit ? { covered: ["사실"], missed: [] } : { covered: [], missed: ["사실"] };
+}
+
 function part2Elements(question, matched) {
   const visuals = question?.visual?.elements || [];
   if (!visuals.length) return { covered: [], missed: [] };
@@ -580,8 +587,55 @@ function part2Elements(question, matched) {
   return { covered, missed };
 }
 
+const ACT_PATTERNS = {
+  수락: [/いいですね/, /行きたい/, /いきましょう/, /お願いします/, /いいですよ/, /構いません/],
+  거절: [/ちょっと/, /できません/, /難しい/, /無理/, /厳しい/],
+  사과: [/すみません/, /ごめんなさい/, /申し訳/, /失礼/],
+  감사: [/ありがとう/, /感謝/, /お礼/],
+  정보: [],
+  요청: [/お願いします/, /ください/, /頂け/, /いただけ/],
+  제안: [/いかが/, /どうですか/, /しませんか/],
+  이유: [/から/, /ので/, /ため/, /理由/],
+};
+
+function dialogueElements(question, transcript, matched) {
+  const trimmed = String(transcript || "").trim();
+  const covered = [];
+  const missed = [];
+  const act = question?.expected_act;
+  const patterns = ACT_PATTERNS[act] || [];
+  const groups = question?.grading?.keyword_groups || [];
+  const actHit =
+    patterns.some((re) => re.test(transcript)) || groups.some((group) => matched.has(group.source));
+  (actHit ? covered : missed).push("화행");
+  const register = question?.register || "polite";
+  let politeHit = false;
+  if (register === "casual") {
+    politeHit = trimmed.length > 0 && !/(です|ます)/.test(transcript);
+  } else if (register === "honorific") {
+    politeHit = POLITE_STYLE.test(transcript) && HONORIFIC.test(transcript);
+  } else {
+    politeHit = POLITE_STYLE.test(transcript);
+  }
+  (politeHit ? covered : missed).push("대우");
+  return { covered, missed };
+}
+
+function explainElements(question, transcript, matched) {
+  const groups = question?.grading?.keyword_groups || [];
+  const topic = groups.length && groups.some((group) => matched.has(group.source));
+  const reason = /から|ので|ため|理由/.test(transcript);
+  const covered = [];
+  const missed = [];
+  (topic ? covered : missed).push("설명");
+  (reason ? covered : missed).push("이유");
+  return { covered, missed };
+}
+
 function part4Elements(question, transcript) {
-  const guides = (question?.segments || []).map((segment) => segment.guide).filter(Boolean);
+  const guides = Array.isArray(question?.prompts)
+    ? question.prompts.filter(Boolean)
+    : (question?.segments || []).map((segment) => segment.guide).filter(Boolean);
   const asked = questionCount(transcript);
   const coveredCount = Math.min(guides.length, asked);
   return {
@@ -633,11 +687,17 @@ function part6Elements(transcript) {
 
 export function scoreElements(question, transcript, matchedSources) {
   const matched = matchedSources instanceof Set ? matchedSources : new Set(matchedSources || []);
-  const part = question?.part;
-  if (part === 2) return part2Elements(question, matched);
-  if (part === 4) return part4Elements(question, transcript);
-  if (part === 5) return part5Elements(question, transcript, matched);
-  if (part === 6) return part6Elements(transcript);
+  const task = question?.task;
+  if (task === "picture-fact") return pictureFactElements(question, matched);
+  if (task === "dialogue") return dialogueElements(question, transcript, matched);
+  if (task === "explain") return explainElements(question, transcript, matched);
+  if (task === "situation" && question?.subtype === "three-questions") return part4Elements(question, transcript);
+  if (task === "story") return part5Elements(question, transcript, matched);
+  if (task === "opinion") return part6Elements(transcript);
+  if (question?.part === 2) return part2Elements(question, matched);
+  if (question?.part === 4) return part4Elements(question, transcript);
+  if (question?.part === 5) return part5Elements(question, transcript, matched);
+  if (question?.part === 6) return part6Elements(transcript);
   return { covered: [], missed: [] };
 }
 
