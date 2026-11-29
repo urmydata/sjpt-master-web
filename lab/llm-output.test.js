@@ -7,6 +7,7 @@ import {
   isFatalGenerationError,
   jsonObjectFormat,
   runJsonThenPlain,
+  stripRewriteLabel,
   userPrompt,
   validateHybrid,
 } from "./llm-output.js";
@@ -77,7 +78,11 @@ test("the prompt asks only for a rewrite and a score, with no example sentence",
   assert.match(prompt, /score/);
   assert.match(prompt, /予定います→予定があります/);
   assert.match(userPrompt("えーと", [{ span: "えーと", fix: "" }]), /えーと→削除/);
-  assert.doesNotMatch(prompt, /조사가 빠졌습니다|水を飲みます|説明は韓国語|explanations/);
+  assert.doesNotMatch(prompt, /조사가 빠졌습니다|水を飲みます|説明は韓国語|explanations|答え[:：]/);
+  assert.equal(stripRewriteLabel("答え：すみません。"), "すみません。");
+  assert.equal(stripRewriteLabel("答：すみません。"), "すみません。");
+  assert.equal(stripRewriteLabel("答弁：すみません。"), "すみません。");
+  assert.equal(stripRewriteLabel("修正文：大丈夫です。"), "大丈夫です。");
 });
 
 test("a rewrite that still contains a finding span falls back to the rule fix", () => {
@@ -103,6 +108,47 @@ test("a rewrite that still contains a finding span falls back to the rule fix", 
   assert.equal(stillWrong.rewriteSource, "rules");
   assert.match(stillWrong.rewrite, /予定があります/);
   assert.doesNotMatch(stillWrong.rewrite, /予定います/);
+});
+
+test("a meaning change is replaced even when the sentence is still Japanese", () => {
+  const moved = validateHybrid(
+    "すみません、週末のパーティーを行けません。先約があります。",
+    [{ kind: "particle", span: "パーティーを行けません", fix: "パーティーに行けません", message: "に가 맞습니다." }],
+    { ok: true, rewrite: "すみません、週末のパーティーは行えませんが、先約があります。", score: 4 },
+    applyRuleFixes,
+  );
+  assert.equal(moved.rewriteSource, "rules");
+  assert.match(moved.rewrite, /パーティーに行けません/);
+  assert.equal(moved.rewrite.includes("パーティーは行えませんが"), false);
+
+  const answer = "すみません、その日は行きますないので、パーティーに参加しますた。";
+  const findings = [
+    { kind: "conjugation", span: "行きますない", fix: "行きません", message: "ません으로 바꿉니다." },
+    { kind: "conjugation", span: "しますた", fix: "しました", message: "ました로 바꿉니다." },
+  ];
+  const flipped = validateHybrid(
+    answer,
+    findings,
+    { ok: true, rewrite: "その日は行かないので、パーティーに参加します。", score: 4 },
+    applyRuleFixes,
+  );
+  assert.equal(flipped.rewriteSource, "rules");
+  assert.equal(flipped.rewrite, applyRuleFixes(answer, findings));
+  assert.match(flipped.rewrite, /行きません/);
+  assert.match(flipped.rewrite, /参加しました/);
+});
+
+test("a leading 答え： is removed before the rewrite is judged", () => {
+  const answer = "すみません、週末は予定いますので、パーティーに行けません。";
+  const result = validateHybrid(
+    answer,
+    [{ kind: "iru", span: "予定います", fix: "予定があります", message: "ある를 씁니다." }],
+    { ok: true, rewrite: "答え：すみません、週末は予定がありますので、パーティーに行けません。", score: 3 },
+    applyRuleFixes,
+  );
+  assert.equal(result.rewriteSource, "llm");
+  assert.equal(result.rewrite.startsWith("答え"), false);
+  assert.match(result.rewrite, /^すみません、週末は予定があります/);
 });
 
 test("a fragment rewrite is replaced by the rule fix", () => {

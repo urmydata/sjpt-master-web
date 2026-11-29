@@ -37,7 +37,19 @@ export function userPrompt(answer, findings = []) {
     .filter((item) => item.span)
     .map((item) => `${item.span}→${item.fix || "削除"}`)
     .join(" ");
-  return fixes ? `答え:${answer}\n直し:${fixes}` : `答え:${answer}`;
+  const quoted = `「${answer}」`;
+  return fixes ? `${quoted}\n${fixes}` : quoted;
+}
+
+const LEADING_LABEL = /^(?:書き換え|答弁|回答|修正文|修正|答え|答|直し)\s*[:：]\s*/u;
+
+/** Drop an echoed prompt label such as 答え： or 答弁： from the start of a rewrite. */
+export function stripRewriteLabel(text) {
+  let value = String(text || "").trim();
+  for (let i = 0; i < 3 && LEADING_LABEL.test(value); i += 1) {
+    value = value.replace(LEADING_LABEL, "").trim();
+  }
+  return value;
 }
 
 function compact(text) {
@@ -119,6 +131,42 @@ function awkwardPolite(rewrite) {
   return /すみません[ねな]/.test(String(rewrite || ""));
 }
 
+const NEGATION = /ません|ない|ぬ|できない|できません|なかった/;
+
+function fixPieces(finding) {
+  const fix = typeof finding?.fix === "string" ? finding.fix.trim() : "";
+  if (!fix) return [];
+  if (fix.includes("·")) return fix.split("·").map((part) => part.trim()).filter(Boolean);
+  return [fix];
+}
+
+function acceptedFixes(piece) {
+  const options = [piece];
+  if (piece.includes("に")) options.push(piece.replace("に", "には"));
+  if (piece.includes("あります")) options.push(piece.replaceAll("あります", "ございます"));
+  if (piece.includes("ありません")) options.push(piece.replaceAll("ありません", "ございません"));
+  if (piece === "すみません") options.push("申し訳ありません");
+  return options;
+}
+
+/** A non-deletion fix must show up, or a small polite equivalent of that same fix. */
+export function missingRequiredFix(rewrite, findings) {
+  const text = compact(rewrite);
+  for (const finding of findings || []) {
+    for (const piece of fixPieces(finding)) {
+      if (!acceptedFixes(piece).some((option) => option && text.includes(compact(option)))) return piece;
+    }
+  }
+  return "";
+}
+
+/** A refusal that was negative must stay negative. */
+export function negationDropped(answer, rewrite) {
+  const source = String(answer || "");
+  if (!NEGATION.test(source)) return false;
+  return !NEGATION.test(String(rewrite || ""));
+}
+
 function ruleBase(findings) {
   if (!findings.length) return 5;
   const grammar = findings.filter((item) => GRAMMAR_KINDS.has(item.kind)).length;
@@ -152,7 +200,7 @@ export function validateHybrid(answer, findings, parsed, applyFixes) {
   const source = parsed?.ok ? parsed : null;
   if (!source) warnings.push("LLM JSON을 읽지 못했습니다.");
   if (source?.repairedJson) warnings.push("잘린 JSON을 이어서 읽었습니다.");
-  let rewrite = source?.rewrite || "";
+  let rewrite = stripRewriteLabel(source?.rewrite || "");
   let repairedRewrite = false;
   let rewriteSource = "llm";
   const same = compact(rewrite) === compact(answer);
@@ -160,12 +208,16 @@ export function validateHybrid(answer, findings, parsed, applyFixes) {
   const stuck = leftoverSpan(rewrite, list);
   const fragment = isFragmentRewrite(answer, rewrite);
   const polite = awkwardPolite(rewrite);
+  const missing = missingRequiredFix(rewrite, list);
+  const dropped = negationDropped(answer, rewrite);
   const apply = typeof applyFixes === "function" ? applyFixes : (text) => text;
-  const bad = !rewrite || !japanese || same || Boolean(stuck) || fragment || polite;
+  const bad = !rewrite || !japanese || same || Boolean(stuck) || fragment || polite || Boolean(missing) || dropped;
   if (bad) {
     if (!rewrite) warnings.push("고친 문장이 없습니다.");
     else if (!japanese || polite) warnings.push("고친 문장이 일본어가 아닙니다.");
     else if (stuck) warnings.push(`고친 문장에 틀린 부분이 남아 있습니다: ${stuck}`);
+    else if (missing) warnings.push(`규칙 수정이 문장에 없습니다: ${missing}`);
+    else if (dropped) warnings.push("거절의 부정 표현이 빠졌습니다.");
     else if (fragment) warnings.push("고친 문장이 너무 짧거나 원문과 다릅니다.");
     else warnings.push("고친 문장이 입력과 같습니다.");
     if (list.length) {
@@ -181,6 +233,7 @@ export function validateHybrid(answer, findings, parsed, applyFixes) {
   const settled = settleScore(source?.score ?? null, list);
   if (settled.scoreCapped) warnings.push(list.length ? "오류가 있어 점수를 3 이하로 맞췄습니다." : "맞는 문장이라 점수를 4 이상으로 맞췄습니다.");
   return {
+    findings: list,
     rewrite,
     score: settled.score,
     scoreCapped: settled.scoreCapped,

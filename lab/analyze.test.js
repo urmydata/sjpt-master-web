@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { analyzeJapanese, applyRuleFixes, josa, parseFeedback, repairTruncatedJson } from "./analyze.js";
+import { analyzeJapanese, applyRuleFixes, josa, parseFeedback, repairTruncatedJson, stripEmptyThink } from "./analyze.js";
 
 function tok(surface, pos, detail, form, basic) {
   return {
@@ -165,6 +165,12 @@ test("a truncated JSON object is closed and then parsed", () => {
   assert.equal(midString.explanations[0].id, "1");
   assert.match(midString.explanations[0].ko, /조사를 빠뜨/);
   assert.equal(JSON.parse(repairTruncatedJson('{"score":2,"rew')).score, 2);
+});
+
+test("empty think tags are removed from the raw text", () => {
+  assert.equal(stripEmptyThink("<think></think>\n{\"rewrite\":\"大丈夫です。\"}"), "{\"rewrite\":\"大丈夫です。\"}");
+  assert.equal(stripEmptyThink("<think>\n</think>{\"a\":1}"), "{\"a\":1}");
+  assert.match(stripEmptyThink("<think>secret</think>ok"), /secret/);
 });
 
 test("josa follows the final consonant, including Japanese ん", () => {
