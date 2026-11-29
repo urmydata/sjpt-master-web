@@ -62,3 +62,13 @@ Sizes are Hugging Face repo totals measured 2026-11-29, plus about 6MB of WASM. 
 - The rule baseline misses a lot (tense, most conjugation errors, word choice outside a short denylist) and can false-positive. Those spans are what the page explains. The model only rewrites the sentence.
 - Small models often rewrite in English, keep the broken span, or return only a short fragment. The page drops those and shows the rule fix, labeled 규칙 수정. A rewrite it keeps is labeled AI 다듬기. The lab is for speed and whether that rewrite is usable, not for production scoring.
 - Cache API storage can be evicted under pressure or in private mode. The page asks for persistent storage when a download starts; the browser may refuse.
+
+## Disclaimer
+
+This is an unofficial practice app. It is not affiliated with, endorsed by, or sponsored by the organizers of the SJPT (Spoken Japanese Proficiency Test). "SJPT" is a trademark of its respective owner. Questions, expressions, and model answers in this repository are original practice material, not actual exam questions.
+
+## License
+
+- Code is licensed under the [MIT License](LICENSE). Copyright (c) 2026 Jangryul Kim (urmydata).
+- Practice content (the question bank, expressions, model answers, and images) is licensed under [CC BY 4.0](CONTENT-LICENSE.md).
+- Third-party libraries and models keep their own licenses. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

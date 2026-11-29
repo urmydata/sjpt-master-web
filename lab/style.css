@@ -348,3 +348,22 @@ dialog::backdrop { background: rgba(28, 25, 21, 0.45); }
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto; }
 }
+
+.site-footer {
+  color: var(--muted);
+  margin-top: 2rem;
+  padding-bottom: 1rem;
+  max-width: 100%;
+}
+
+.site-footer p { margin: 0.2rem 0; }
+
+.site-footer .legal {
+  font-size: 0.85rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
+.site-footer .legal-sep { white-space: pre-wrap; }
+
