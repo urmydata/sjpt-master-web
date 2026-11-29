@@ -1,0 +1,427 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { registerHooks } from "node:module";
+import { MicDeniedError, recognitionNetworkHelp } from "./speech.js";
+
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    const query = specifier.indexOf("?");
+    if (query === -1) return nextResolve(specifier, context);
+    return nextResolve(specifier.slice(0, query), context);
+  },
+});
+
+const { createPracticeSession } = await import("./practice.js");
+
+const LIMITS = {
+  1: { prep_sec: 0, answer_sec: 10 },
+  2: { prep_sec: 0, answer_sec: 20 },
+  3: { prep_sec: 0, answer_sec: 20 },
+  4: { prep_sec: 0, answer_sec: 20 },
+  5: { prep_sec: 20, answer_sec: 40 },
+  6: { prep_sec: 20, answer_sec: 40 },
+};
+
+function makeQuestion(part, extra = {}) {
+  return {
+    id: `Q${part}-01`,
+    part,
+    timing: LIMITS[part],
+    question: { ja_tts: extra.ja_tts ?? "これはテストです。" },
+    situation: part === 4 ? "여행사에 전화했습니다." : null,
+    segments:
+      part === 4
+        ? [
+            { start_sec: 0, end_sec: 6, guide: "첫 질문" },
+            { start_sec: 6, end_sec: 13, guide: "둘째 질문" },
+            { start_sec: 13, end_sec: 20, guide: "셋째 질문" },
+          ]
+        : null,
+    connectors: extra.connectors ?? null,
+  };
+}
+
+function manualClock() {
+  let time = 0;
+  const queue = [];
+  const cancelled = new Set();
+  let seq = 1;
+  return {
+    now: () => time,
+    schedule(fn) {
+      const id = seq;
+      seq += 1;
+      queue.push({ id, fn });
+      return id;
+    },
+    cancel(id) {
+      cancelled.add(id);
+    },
+    advance(ms) {
+      time += ms;
+      const batch = queue.splice(0, queue.length);
+      for (const item of batch) {
+        if (!cancelled.has(item.id)) item.fn(time);
+      }
+    },
+  };
+}
+
+async function settle() {
+  for (let i = 0; i < 4; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
+function harness(part, overrides = {}) {
+  const clock = manualClock();
+  const tones = [];
+  const spoken = [];
+  const mics = [];
+  const held = { release: null };
+  let captures = 0;
+  const question = makeQuestion(part, overrides);
+  const options = {
+    mount: false,
+    now: clock.now,
+    schedule: clock.schedule,
+    cancel: clock.cancel,
+    beep: (freq = 880, duration = 180) => tones.push({ freq, duration }),
+    queryMicPermission: async () => overrides.permission ?? "granted",
+    speakJapanese(text, rate) {
+      spoken.push({ text, rate });
+      if (overrides.holdSpeech) {
+        return new Promise((resolve) => {
+          held.release = resolve;
+        });
+      }
+      return Promise.resolve();
+    },
+    stopSpeaking() {},
+    async openMicrophone() {
+      mics.push("open");
+      if (overrides.micError) throw overrides.micError;
+      return { getTracks: () => [{ stop() {} }] };
+    },
+    startCapture(captureOptions) {
+      captures += 1;
+      overrides.onCapture?.(captureOptions);
+      const result = overrides.captureResult ?? {
+        blob: new Blob(["audio"], { type: "audio/webm" }),
+        elapsedMs: 1000,
+        levels: [],
+      };
+      return { stop: async () => result };
+    },
+    async playBlob() {
+      options.played = true;
+    },
+  };
+  if ("ttsRate" in overrides) options.ttsRate = overrides.ttsRate;
+  if ("readProfile" in overrides) options.readProfile = overrides.readProfile;
+  if ("warmup" in overrides) options.warmup = overrides.warmup;
+  const session = createPracticeSession(question, options);
+  return {
+    session,
+    clock,
+    tones,
+    spoken,
+    mics,
+    question,
+    held,
+    captures: () => captures,
+    played: () => options.played === true,
+  };
+}
+
+test("subscribe reports the idle session immediately and unsubscribe stops updates", async () => {
+  const { session } = harness(1);
+  const seen = [];
+  const unsubscribe = session.subscribe((state) => seen.push(state.phase));
+  assert.deepEqual(seen, ["idle"]);
+  assert.equal(session.getState().questionId, "Q1-01");
+  assert.equal(session.finish(), null);
+  unsubscribe();
+  session.setInputMode("text");
+  assert.deepEqual(seen, ["idle"]);
+  session.dispose();
+});
+
+test("every part reaches an attempt with that part's answer limit", async () => {
+  for (const part of [1, 2, 3, 4, 5, 6]) {
+    const { session, clock, question } = harness(part, { warmup() {} });
+    session.start();
+    await settle();
+    const timing = LIMITS[part];
+    clock.advance((timing.prep_sec + timing.answer_sec) * 1000);
+    await settle();
+    const attempt = session.finish();
+    assert.equal(session.getState().phase, "done");
+    assert.equal(attempt.question, question);
+    assert.equal(attempt.answerLimitSec, timing.answer_sec);
+    assert.equal(attempt.elapsedMs, timing.answer_sec * 1000);
+    assert.equal(attempt.transcript, "");
+    assert.equal(attempt.audio.durationMs, 1000);
+    if (part === 4) assert.deepEqual(attempt.part4Marks, { at6: true, at13: true });
+    else assert.equal(attempt.part4Marks, null);
+    session.dispose();
+  }
+});
+
+test("part 4 alerts at 6s and 13s, then the answer beep ends the attempt", async () => {
+  const { session, clock, tones } = harness(4, { warmup() {} });
+  session.start();
+  await settle();
+  assert.equal(session.getState().phase, "recording");
+  assert.deepEqual(tones.map((tone) => tone.freq), [880]);
+  clock.advance(6000);
+  await settle();
+  assert.equal(session.getState().phase, "recording");
+  assert.match(session.getState().part4Notice, /6초/);
+  assert.match(session.getState().part4Notice, /둘째 질문/);
+  assert.equal(session.getState().part4Marks.at6, true);
+  assert.equal(session.getState().part4Marks.at13, false);
+  clock.advance(7000);
+  await settle();
+  assert.match(session.getState().part4Notice, /13초/);
+  assert.match(session.getState().part4Notice, /셋째 질문/);
+  assert.deepEqual(
+    tones.map((tone) => tone.freq),
+    [880, 1320, 1320],
+  );
+  clock.advance(7000);
+  await settle();
+  assert.equal(session.getState().phase, "done");
+  assert.deepEqual(
+    tones.map((tone) => tone.freq),
+    [880, 1320, 1320, 880],
+  );
+  assert.deepEqual(session.finish().part4Marks, { at6: true, at13: true });
+  session.dispose();
+});
+
+test("early finish keeps the time actually used and skips later part 4 marks", async () => {
+  const { session, clock } = harness(4, { warmup() {} });
+  session.start();
+  await settle();
+  clock.advance(4000);
+  await settle();
+  const attempt = await session.stop();
+  assert.equal(attempt.elapsedMs, 4000);
+  assert.equal(attempt.answerLimitSec, 20);
+  assert.deepEqual(attempt.part4Marks, { at6: false, at13: false });
+  assert.equal(session.finish(), attempt);
+  assert.equal(session.getState().phase, "done");
+  session.dispose();
+});
+
+test("stopping during prep or the prompt does not hand an attempt to the grader", async () => {
+  const prep = harness(5, { warmup() {} });
+  prep.session.start();
+  await settle();
+  assert.equal(prep.session.getState().phase, "preparing");
+  assert.equal(prep.mics.length, 0);
+  assert.equal(await prep.session.stop(), null);
+  assert.equal(prep.session.getState().phase, "idle");
+  assert.equal(prep.session.finish(), null);
+  prep.session.dispose();
+
+  const listening = harness(2, { warmup() {}, holdSpeech: true });
+  listening.session.start();
+  await settle();
+  assert.equal(listening.session.getState().phase, "listening");
+  assert.equal(await listening.session.stop(), null);
+  assert.equal(listening.session.finish(), null);
+  listening.held.release?.();
+  await settle();
+  assert.equal(listening.session.getState().phase, "idle");
+  listening.session.dispose();
+});
+
+test("parts 5 and 6 beep once into the 40s answer and once at the end", async () => {
+  const { session, clock, tones } = harness(6, { warmup() {} });
+  session.start();
+  await settle();
+  assert.equal(session.getState().phase, "preparing");
+  assert.deepEqual(tones, []);
+  clock.advance(20000);
+  await settle();
+  assert.equal(session.getState().phase, "recording");
+  assert.equal(session.getState().remainingMs, 40000);
+  assert.deepEqual(tones.map((tone) => tone.freq), [880]);
+  clock.advance(40000);
+  await settle();
+  assert.equal(session.finish().elapsedMs, 40000);
+  assert.deepEqual(tones.map((tone) => tone.freq), [880, 880]);
+  session.dispose();
+});
+
+test("skipping the prompt starts the answer without waiting for speech", async () => {
+  const { session, spoken, mics, held } = harness(2, { warmup() {}, holdSpeech: true, ttsRate: 0.75 });
+  session.start();
+  await settle();
+  assert.equal(session.getState().phase, "listening");
+  assert.equal(spoken[0].text, "これはテストです。");
+  assert.equal(spoken[0].rate, 0.75);
+  session.skipPrompt();
+  await settle();
+  assert.equal(session.getState().phase, "recording");
+  assert.equal(mics.length, 1);
+  held.release?.();
+  session.dispose();
+});
+
+test("profile rate is read when the caller does not pass one", async () => {
+  const { session, spoken } = harness(1, {
+    warmup() {},
+    readProfile: () => ({ tts_rate: 1.2 }),
+  });
+  session.start();
+  await settle();
+  assert.equal(spoken[0].rate, 1.2);
+  session.dispose();
+});
+
+test("text mode records a typed answer without opening the microphone", async () => {
+  const { session, clock, mics } = harness(2, { warmup() {} });
+  session.setInputMode("text");
+  session.start();
+  await settle();
+  assert.equal(session.getState().phase, "recording");
+  assert.equal(session.getState().inputMode, "text");
+  session.setTranscript("  図書館で本を読んでいます。  ");
+  clock.advance(20000);
+  await settle();
+  const attempt = session.finish();
+  assert.equal(attempt.transcript, "図書館で本を読んでいます。");
+  assert.equal(attempt.audio, null);
+  assert.equal(session.getState().recording, null);
+  assert.deepEqual(attempt.silence, { longPauses: 0, pauseMs: [] });
+  assert.deepEqual(attempt.fillers, []);
+  assert.equal(attempt.elapsedMs, 20000);
+  assert.equal(mics.length, 0);
+  session.dispose();
+});
+
+test("a denied microphone explains the Chrome lock and falls back to text", async () => {
+  const { session, clock } = harness(1, {
+    warmup() {},
+    permission: "prompt",
+    micError: new MicDeniedError(),
+  });
+  session.start();
+  await settle();
+  assert.equal(session.getState().mic, "denied");
+  assert.match(session.getState().micHelp, /자물쇠/);
+  assert.match(session.getState().micHelp, /새로고침/);
+  assert.equal(session.getState().inputMode, "text");
+  session.setTranscript("私は学生です。");
+  clock.advance(10000);
+  await settle();
+  const attempt = session.finish();
+  assert.equal(attempt.transcript, "私は学生です。");
+  assert.equal(attempt.audio, null);
+  session.dispose();
+});
+
+test("a missing microphone uses the unavailable help, not the lock-icon steps", async () => {
+  const { session } = harness(3, {
+    warmup() {},
+    micError: Object.assign(new Error("none"), { name: "NotFoundError" }),
+  });
+  session.start();
+  await settle();
+  assert.equal(session.getState().mic, "unsupported");
+  assert.match(session.getState().micHelp, /마이크가 연결/);
+  assert.equal(session.getState().micHelp.includes("자물쇠"), false);
+  assert.equal(session.getState().inputMode, "text");
+  session.dispose();
+});
+
+test("a recognition network error keeps the recording and reports fillers and a long pause", async () => {
+  const levels = [
+    { rms: 0.2, at: 0 },
+    { rms: 0, at: 100 },
+    { rms: 0, at: 2800 },
+    { rms: 0.3, at: 3000 },
+  ];
+  const { session, clock } = harness(2, {
+    warmup() {},
+    onCapture({ onError, onTranscript }) {
+      onError({ type: "network", message: recognitionNetworkHelp() });
+      onTranscript({ text: "えーと、あのー", interim: true });
+      onTranscript({ text: "えーと、図書館です。", interim: false });
+    },
+    captureResult: {
+      blob: new Blob(["audio"], { type: "audio/webm" }),
+      elapsedMs: 4200,
+      levels,
+    },
+  });
+  session.start();
+  await settle();
+  assert.match(session.getState().recognitionError, /인터넷/);
+  assert.match(session.getState().transcript, /図書館/);
+  clock.advance(20000);
+  await settle();
+  const attempt = session.finish();
+  assert.equal(attempt.transcript, "えーと、図書館です。");
+  assert.deepEqual(attempt.fillers, ["あのー", "えーと"]);
+  assert.equal(attempt.silence.longPauses, 1);
+  assert.ok(attempt.silence.pauseMs[0] >= 2500);
+  assert.equal(attempt.audio.durationMs, 4200);
+  assert.equal(attempt.part4Marks, null);
+  assert.equal(session.getState().recording instanceof Blob, true);
+  await session.playRecording();
+  session.dispose();
+});
+
+test("warmup runs during prep and a failure never blocks the timer", async () => {
+  let seen = null;
+  const hanging = harness(5, {
+    warmup(ctx) {
+      seen = ctx.question;
+      return new Promise(() => {});
+    },
+  });
+  hanging.session.start();
+  await settle();
+  assert.equal(seen.id, "Q5-01");
+  assert.equal(hanging.session.getState().phase, "preparing");
+  hanging.session.dispose();
+
+  const failing = harness(5, {
+    warmup() {
+      return Promise.reject(new Error("model missing"));
+    },
+  });
+  failing.session.start();
+  await settle();
+  assert.equal(failing.session.getState().phase, "preparing");
+  failing.session.dispose();
+
+  const throwing = harness(1, {
+    warmup() {
+      throw new Error("boom");
+    },
+  });
+  throwing.session.start();
+  await settle();
+  assert.equal(throwing.session.getState().phase, "recording");
+  throwing.session.dispose();
+});
+
+test("dispose drops listeners and ignores later controls", async () => {
+  const { session } = harness(1, { warmup() {} });
+  let calls = 0;
+  session.subscribe(() => {
+    calls += 1;
+  });
+  const baseline = calls;
+  session.dispose();
+  session.setInputMode("text");
+  session.skipPrompt();
+  assert.equal(await session.stop(), null);
+  assert.equal(session.finish(), null);
+  assert.equal(calls, baseline);
+});
