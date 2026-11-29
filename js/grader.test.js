@@ -1,12 +1,34 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import test from "node:test";
-import { commentOnAnswer } from "./ai.js";
+import { fileURLToPath } from "node:url";
 import {
   SCORE_WEIGHTS,
   emptyGrade,
   expectedLevel,
   gradeAnswer,
 } from "./grader.js";
+import { estimateMora, textHits } from "./grader-match.js?v=__BUILD_SHA__";
+import { setTokenizer } from "./grader-tokenize.js?v=__BUILD_SHA__";
+
+const questions = JSON.parse(
+  readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../data/questions.json"), "utf8"),
+).questions;
+
+function attempt(question, transcript, extra = {}) {
+  return {
+    question,
+    transcript,
+    elapsedMs: extra.elapsedMs ?? 0,
+    answerLimitSec: question?.timing?.answer_sec ?? 0,
+    silence: extra.silence ?? { longPauses: 0, pauseMs: [] },
+    fillers: extra.fillers ?? [],
+    audio: null,
+    part4Marks: null,
+    tokens: extra.tokens,
+  };
+}
 
 test("score weights add to 100", () => {
   const sum = Object.values(SCORE_WEIGHTS).reduce((total, value) => total + value, 0);
@@ -41,7 +63,164 @@ test("grade shape carries a rules source and the level", () => {
   assert.deepEqual(grade.elements, { covered: [], missed: [] });
 });
 
-test("scoring and commentary are not implemented yet", async () => {
-  assert.throws(() => gradeAnswer({}), /gradeAnswer/);
-  await assert.rejects(() => commentOnAnswer({}), /commentOnAnswer/);
+test("mora count ignores small kana, digits, and punctuation", () => {
+  assert.equal(estimateMora("キャット"), 3);
+  assert.equal(estimateMora("あー"), 2);
+  assert.equal(estimateMora("本"), 1.8);
+  assert.equal(estimateMora("7 時、A"), 1.8);
+});
+
+test("amount is the syllable window and the clock does not change it", () => {
+  const question = {
+    part: 1,
+    timing: { answer_sec: 10 },
+    grading: { keyword_groups: [], patterns: { alternatives: [] }, syllables: { min: 4, max: 8 } },
+  };
+  const inside = gradeAnswer(attempt(question, "ああああ"));
+  assert.equal(inside.breakdown.amount, 30);
+  const below = gradeAnswer(attempt(question, "ああ"));
+  assert.equal(below.breakdown.amount, 15);
+  const above = gradeAnswer(attempt(question, "ああああああああああああ"));
+  assert.equal(above.breakdown.amount, 20);
+  const timed = gradeAnswer(attempt(question, "ああああああああああああ", { elapsedMs: 10000 }));
+  assert.equal(timed.breakdown.amount, above.breakdown.amount);
+  assert.equal(timed.total, above.total);
+  assert.equal(timed.pace.inBand, false);
+  assert.ok(timed.pace.moraPerSec > 0);
+});
+
+test("keywords use stems, conjugations, paraphrases, and empty slots stay empty", () => {
+  const question = {
+    part: 1,
+    grading: {
+      keyword_groups: [
+        { source: "曲がる", matchers: [{ kind: "text", value: "曲がる" }] },
+        { source: "住んでいます", matchers: [{ kind: "text", value: "住んでいます" }] },
+        { source: "場所名", matchers: [{ kind: "@place" }] },
+      ],
+      patterns: { alternatives: [{ text: "です", regex: "です" }] },
+      syllables: { min: 1, max: 40 },
+    },
+  };
+  const grade = gradeAnswer(attempt(question, "角を右折して、ソウルに住んでおります。"));
+  assert.deepEqual(grade.keywords.missed, []);
+  assert.equal(textHits("角を曲がってください。", "曲がる"), true);
+  assert.equal(textHits("喫茶店です。", "カフェ"), true);
+  const empty = gradeAnswer(attempt(question, ""));
+  assert.deepEqual(empty.keywords.matched, []);
+  assert.equal(empty.keywords.missed.length, 3);
+});
+
+test("kuromoji lemmas match a conjugation the stem rule does not spell", () => {
+  setTokenizer({
+    tokenize(text) {
+      if (text.includes("拝読")) return [{ surface_form: "拝読", pos: "名詞", basic_form: "拝読" }];
+      if (text === "読む") return [{ surface_form: "読む", pos: "動詞", basic_form: "読む" }];
+      return [{ surface_form: "拝読し", pos: "動詞", basic_form: "読む" }];
+    },
+  });
+  try {
+    const question = {
+      part: 1,
+      grading: {
+        keyword_groups: [{ source: "読む", matchers: [{ kind: "text", value: "読む" }] }],
+        patterns: { alternatives: [] },
+        syllables: { min: 1, max: 20 },
+      },
+    };
+    const grade = gradeAnswer(attempt(question, "昨日それを拝読しました。", {
+      tokens: [{ surface_form: "拝読し", pos: "動詞", basic_form: "読む" }],
+    }));
+    assert.deepEqual(grade.keywords.matched, ["読む"]);
+  } finally {
+    setTokenizer(null);
+  }
+});
+
+test("fluency penalizes long pauses and fillers after the second", () => {
+  const question = { part: 1, grading: { keyword_groups: [], patterns: { alternatives: [] }, syllables: { min: 1, max: 10 } } };
+  const grade = gradeAnswer(attempt(question, "はいです。", {
+    silence: { longPauses: 2, pauseMs: [2500, 3000] },
+    fillers: ["えーと", "あのー", "まあ", "そのー"],
+  }));
+  assert.equal(grade.breakdown.fluency, 5);
+  const clean = gradeAnswer(attempt(question, "はいです。", { fillers: ["えーと", "あの"] }));
+  assert.equal(clean.breakdown.fluency, 15);
+});
+
+test("completion checks the ending, a final particle, and part 6 honorifics", () => {
+  const base = { grading: { keyword_groups: [], patterns: { alternatives: [] }, syllables: { min: 1, max: 30 } } };
+  assert.equal(gradeAnswer(attempt({ ...base, part: 3 }, "明日行きます。")).breakdown.completion, 15);
+  assert.equal(gradeAnswer(attempt({ ...base, part: 3 }, "明日行く")).breakdown.completion, 10);
+  assert.equal(gradeAnswer(attempt({ ...base, part: 3 }, "学校を")).breakdown.completion, 5);
+  assert.equal(gradeAnswer(attempt({ ...base, part: 6 }, "申し上げます。")).breakdown.completion, 15);
+  const sum = gradeAnswer(attempt({ ...base, part: 3 }, "明日行きます。"));
+  const parts = Object.values(sum.breakdown).reduce((total, value) => total + value, 0);
+  assert.equal(sum.total, parts);
+  assert.equal(sum.source, "rules");
+  assert.equal(sum.expected_level.label, "예상 등급 (참고용)");
+});
+
+test("part checks cover the picture, three questions, panels, and the opinion shape", () => {
+  const part2 = gradeAnswer(attempt(questions.find((item) => item.id === "Q2-01"), questions.find((item) => item.id === "Q2-01").answers.standard.ja));
+  assert.ok(part2.elements.covered.includes("배경"));
+  assert.ok(part2.elements.covered.includes("인물"));
+
+  const part4q = questions.find((item) => item.id === "Q4-01");
+  const part4 = gradeAnswer(attempt(part4q, part4q.answers.standard.ja));
+  assert.equal(part4.elements.missed.length, 0);
+  assert.equal(part4.elements.covered.length, 3);
+  const oneQuestion = gradeAnswer(attempt(part4q, "費用はいくらですか。"));
+  assert.equal(oneQuestion.elements.covered.length, 1);
+  assert.equal(oneQuestion.elements.missed.length, 2);
+
+  const part5q = questions.find((item) => item.id === "Q5-01");
+  const part5 = gradeAnswer(attempt(part5q, part5q.answers.standard.ja));
+  assert.ok(part5.elements.covered.includes("1컷"));
+  assert.ok(part5.elements.covered.includes("そこで"));
+
+  const part6q = questions.find((item) => item.id === "Q6-01");
+  const part6 = gradeAnswer(attempt(part6q, "私は賛成だと思いません。まず時間が惜しいです。次に効率が落ちます。したがって反対です。"));
+  assert.deepEqual(part6.elements.covered, ["주장", "이유 1", "이유 2", "결론"]);
+
+  const part1 = gradeAnswer(attempt(questions.find((item) => item.id === "Q1-01"), "私はキムです。"));
+  assert.deepEqual(part1.elements, { covered: [], missed: [] });
+});
+
+test("model-answer calibration stays near the labelled bands", () => {
+  const bands = ["Lv1–2", "Lv3–4", "Lv5–6", "Lv7–8", "Lv9–10"];
+  const tally = { standard: Object.fromEntries(bands.map((band) => [band, 0])), advanced: Object.fromEntries(bands.map((band) => [band, 0])) };
+  const totals = { standard: [], advanced: [] };
+  for (const question of questions) {
+    for (const kind of ["standard", "advanced"]) {
+      const grade = gradeAnswer(attempt(question, question.answers[kind].ja, {
+        elapsedMs: question.timing.answer_sec * 1000,
+      }));
+      assert.equal(grade.source, "rules");
+      assert.equal(grade.expected_level.label, "예상 등급 (참고용)");
+      assert.ok(Math.abs(grade.total - Object.values(grade.breakdown).reduce((sum, value) => sum + value, 0)) < 1e-6);
+      const empty = gradeAnswer(attempt(question, ""));
+      assert.ok(grade.total > empty.total);
+      tally[kind][grade.expected_level.band] += 1;
+      totals[kind].push(grade.total);
+    }
+  }
+  const median = (values) => [...values].sort((a, b) => a - b)[29];
+  const summary = {
+    standard: { median: Number(median(totals.standard).toFixed(1)), bands: tally.standard },
+    advanced: { median: Number(median(totals.advanced).toFixed(1)), bands: tally.advanced },
+  };
+  console.log(`CALIBRATION ${JSON.stringify(summary)}`);
+  // The bank labels standard samples Lv.5–6 and advanced samples Lv.8+.
+  // Keyword coverage on the standard samples is high, so many land in Lv7–8.
+  // Advanced samples run past the syllable cap, so 30 * max / mora holds them
+  // near the top of Lv5–6 and the floor of Lv7–8. Tolerance is that spread.
+  assert.equal(totals.standard.length, 60);
+  assert.ok(Math.min(...totals.standard) >= 65);
+  assert.ok(tally.standard["Lv5–6"] >= 12);
+  assert.ok(tally.standard["Lv5–6"] + tally.standard["Lv7–8"] >= 50);
+  assert.ok(summary.standard.median >= 75 && summary.standard.median < 92);
+  assert.ok(summary.advanced.median >= 70);
+  assert.ok(tally.advanced["Lv7–8"] + tally.advanced["Lv9–10"] >= 15);
+  assert.equal(tally.advanced["Lv1–2"], 0);
 });

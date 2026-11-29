@@ -1,0 +1,432 @@
+{
+  "version": 1,
+  "note": "Fixed SJPT answers with one planted error each. The browser harness tokenizes with kuromoji; these tokens let node tests check the rules without a dictionary.",
+  "cases": [
+    {
+      "id": "p3-iru",
+      "part": 3,
+      "questionId": "Q3-01",
+      "transcript": "すみません、週末は予定いますので、パーティーに行けません。",
+      "expectKinds": ["iru"],
+      "tokens": [
+        {"surface": "すみません", "pos": "感動詞", "detail": "*", "form": "*", "basic": "すみません"},
+        {"surface": "、", "pos": "記号", "detail": "読点", "form": "*", "basic": "、"},
+        {"surface": "週末", "pos": "名詞", "detail": "一般", "form": "*", "basic": "週末"},
+        {"surface": "は", "pos": "助詞", "detail": "係助詞", "form": "*", "basic": "は"},
+        {"surface": "予定", "pos": "名詞", "detail": "サ変接続", "form": "*", "basic": "予定"},
+        {"surface": "い", "pos": "動詞", "detail": "非自立", "form": "連用形", "basic": "いる"},
+        {"surface": "ます", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "ます"},
+        {"surface": "ので", "pos": "助詞", "detail": "接続助詞", "form": "*", "basic": "ので"},
+        {"surface": "、", "pos": "記号", "detail": "読点", "form": "*", "basic": "、"},
+        {"surface": "パーティー", "pos": "名詞", "detail": "一般", "form": "*", "basic": "パーティー"},
+        {"surface": "に", "pos": "助詞", "detail": "格助詞", "form": "*", "basic": "に"},
+        {"surface": "行け", "pos": "動詞", "detail": "自立", "form": "連用形", "basic": "行ける"},
+        {"surface": "ませ", "pos": "助動詞", "detail": "*", "form": "未然形", "basic": "ます"},
+        {"surface": "ん", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "ん"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"}
+      ]
+    },
+    {
+      "id": "p3-conjugation",
+      "part": 3,
+      "questionId": "Q3-01",
+      "transcript": "すみません、その日は行きますないので、パーティーに参加しますた。",
+      "expectKinds": ["conjugation"],
+      "tokens": [
+        {"surface": "すみません", "pos": "感動詞", "detail": "*", "form": "*", "basic": "すみません"},
+        {"surface": "、", "pos": "記号", "detail": "読点", "form": "*", "basic": "、"},
+        {"surface": "その", "pos": "連体詞", "detail": "*", "form": "*", "basic": "その"},
+        {"surface": "日", "pos": "名詞", "detail": "一般", "form": "*", "basic": "日"},
+        {"surface": "は", "pos": "助詞", "detail": "係助詞", "form": "*", "basic": "は"},
+        {"surface": "行き", "pos": "動詞", "detail": "自立", "form": "連用形", "basic": "行く"},
+        {"surface": "ます", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "ます"},
+        {"surface": "ない", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "ない"},
+        {"surface": "ので", "pos": "助詞", "detail": "接続助詞", "form": "*", "basic": "ので"},
+        {"surface": "、", "pos": "記号", "detail": "読点", "form": "*", "basic": "、"},
+        {"surface": "パーティー", "pos": "名詞", "detail": "一般", "form": "*", "basic": "パーティー"},
+        {"surface": "に", "pos": "助詞", "detail": "格助詞", "form": "*", "basic": "に"},
+        {"surface": "参加", "pos": "名詞", "detail": "サ変接続", "form": "*", "basic": "参加"},
+        {"surface": "し", "pos": "動詞", "detail": "自立", "form": "連用形", "basic": "する"},
+        {"surface": "ます", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "ます"},
+        {"surface": "た", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "た"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"}
+      ]
+    },
+    {
+      "id": "p3-mixed",
+      "part": 3,
+      "questionId": "Q3-01",
+      "transcript": "えーと、その日はちょっと無理だ。ごめんね。でも行けません。",
+      "expectKinds": ["politeness", "filler"],
+      "tokens": [
+        {"surface": "えーと", "pos": "フィラー", "detail": "*", "form": "*", "basic": "えーと"},
+        {"surface": "、", "pos": "記号", "detail": "読点", "form": "*", "basic": "、"},
+        {"surface": "その", "pos": "連体詞", "detail": "*", "form": "*", "basic": "その"},
+        {"surface": "日", "pos": "名詞", "detail": "一般", "form": "*", "basic": "日"},
+        {"surface": "は", "pos": "助詞", "detail": "係助詞", "form": "*", "basic": "は"},
+        {"surface": "ちょっと", "pos": "副詞", "detail": "助詞類接続", "form": "*", "basic": "ちょっと"},
+        {"surface": "無理", "pos": "名詞", "detail": "形容動詞語幹", "form": "*", "basic": "無理"},
+        {"surface": "だ", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "だ"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"},
+        {"surface": "ごめん", "pos": "感動詞", "detail": "*", "form": "*", "basic": "ごめん"},
+        {"surface": "ね", "pos": "助詞", "detail": "終助詞", "form": "*", "basic": "ね"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"},
+        {"surface": "でも", "pos": "接続詞", "detail": "*", "form": "*", "basic": "でも"},
+        {"surface": "行け", "pos": "動詞", "detail": "自立", "form": "連用形", "basic": "行ける"},
+        {"surface": "ませ", "pos": "助動詞", "detail": "*", "form": "未然形", "basic": "ます"},
+        {"surface": "ん", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "ん"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"}
+      ]
+    },
+    {
+      "id": "p3-wo-motion",
+      "part": 3,
+      "questionId": "Q3-11",
+      "transcript": "すみません、週末のパーティーを行けません。先約があります。",
+      "expectKinds": ["particle"],
+      "tokens": [
+        {"surface": "すみません", "pos": "感動詞", "detail": "*", "form": "*", "basic": "すみません"},
+        {"surface": "、", "pos": "記号", "detail": "読点", "form": "*", "basic": "、"},
+        {"surface": "週末", "pos": "名詞", "detail": "一般", "form": "*", "basic": "週末"},
+        {"surface": "の", "pos": "助詞", "detail": "連体化", "form": "*", "basic": "の"},
+        {"surface": "パーティー", "pos": "名詞", "detail": "一般", "form": "*", "basic": "パーティー"},
+        {"surface": "を", "pos": "助詞", "detail": "格助詞", "form": "*", "basic": "を"},
+        {"surface": "行け", "pos": "動詞", "detail": "自立", "form": "連用形", "basic": "行ける"},
+        {"surface": "ませ", "pos": "助動詞", "detail": "*", "form": "未然形", "basic": "ます"},
+        {"surface": "ん", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "ん"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"},
+        {"surface": "先約", "pos": "名詞", "detail": "一般", "form": "*", "basic": "先約"},
+        {"surface": "が", "pos": "助詞", "detail": "格助詞", "form": "*", "basic": "が"},
+        {"surface": "あり", "pos": "動詞", "detail": "自立", "form": "連用形", "basic": "ある"},
+        {"surface": "ます", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "ます"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"}
+      ]
+    },
+    {
+      "id": "p1-ni-object",
+      "part": 1,
+      "questionId": "Q1-10",
+      "transcript": "すみません、その映画に見ません。予定がありますので。",
+      "expectKinds": ["particle"],
+      "tokens": [
+        {"surface": "すみません", "pos": "感動詞", "detail": "*", "form": "*", "basic": "すみません"},
+        {"surface": "、", "pos": "記号", "detail": "読点", "form": "*", "basic": "、"},
+        {"surface": "その", "pos": "連体詞", "detail": "*", "form": "*", "basic": "その"},
+        {"surface": "映画", "pos": "名詞", "detail": "一般", "form": "*", "basic": "映画"},
+        {"surface": "に", "pos": "助詞", "detail": "格助詞", "form": "*", "basic": "に"},
+        {"surface": "見", "pos": "動詞", "detail": "自立", "form": "連用形", "basic": "見る"},
+        {"surface": "ませ", "pos": "助動詞", "detail": "*", "form": "未然形", "basic": "ます"},
+        {"surface": "ん", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "ん"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"},
+        {"surface": "予定", "pos": "名詞", "detail": "一般", "form": "*", "basic": "予定"},
+        {"surface": "が", "pos": "助詞", "detail": "格助詞", "form": "*", "basic": "が"},
+        {"surface": "あり", "pos": "動詞", "detail": "自立", "form": "連用形", "basic": "ある"},
+        {"surface": "ます", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "ます"},
+        {"surface": "ので", "pos": "助詞", "detail": "接続助詞", "form": "*", "basic": "ので"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"}
+      ]
+    },
+    {
+      "id": "p3-loan",
+      "part": 3,
+      "questionId": "Q3-01",
+      "transcript": "すみません、その日は私のスケジュールがビジーなので、パーティーにアテンドできません。",
+      "expectKinds": ["loanword"],
+      "tokens": [
+        {"surface": "すみません", "pos": "感動詞", "detail": "*", "form": "*", "basic": "すみません"},
+        {"surface": "スケジュール", "pos": "名詞", "detail": "一般", "form": "*", "basic": "スケジュール"},
+        {"surface": "が", "pos": "助詞", "detail": "格助詞", "form": "*", "basic": "が"},
+        {"surface": "ビジー", "pos": "名詞", "detail": "一般", "form": "*", "basic": "ビジー"},
+        {"surface": "な", "pos": "助動詞", "detail": "*", "form": "体言接続", "basic": "だ"},
+        {"surface": "ので", "pos": "助詞", "detail": "接続助詞", "form": "*", "basic": "ので"},
+        {"surface": "パーティー", "pos": "名詞", "detail": "一般", "form": "*", "basic": "パーティー"},
+        {"surface": "に", "pos": "助詞", "detail": "格助詞", "form": "*", "basic": "に"},
+        {"surface": "アテンド", "pos": "名詞", "detail": "一般", "form": "*", "basic": "アテンド"},
+        {"surface": "でき", "pos": "動詞", "detail": "自立", "form": "連用形", "basic": "できる"},
+        {"surface": "ませ", "pos": "助動詞", "detail": "*", "form": "未然形", "basic": "ます"},
+        {"surface": "ん", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "ん"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"}
+      ]
+    },
+    {
+      "id": "p1-plain",
+      "part": 1,
+      "questionId": "Q1-01",
+      "transcript": "ごめん、その日は無理だ。",
+      "expectKinds": ["politeness"],
+      "tokens": [
+        {"surface": "ごめん", "pos": "感動詞", "detail": "*", "form": "*", "basic": "ごめん"},
+        {"surface": "、", "pos": "記号", "detail": "読点", "form": "*", "basic": "、"},
+        {"surface": "その", "pos": "連体詞", "detail": "*", "form": "*", "basic": "その"},
+        {"surface": "日", "pos": "名詞", "detail": "一般", "form": "*", "basic": "日"},
+        {"surface": "は", "pos": "助詞", "detail": "係助詞", "form": "*", "basic": "は"},
+        {"surface": "無理", "pos": "名詞", "detail": "形容動詞語幹", "form": "*", "basic": "無理"},
+        {"surface": "だ", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "だ"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"}
+      ]
+    },
+    {
+      "id": "p1-filler",
+      "part": 1,
+      "questionId": "Q1-03",
+      "transcript": "えーと、趣味は音楽です。",
+      "expectKinds": ["filler"],
+      "tokens": [
+        {"surface": "えーと", "pos": "フィラー", "detail": "*", "form": "*", "basic": "えーと"},
+        {"surface": "、", "pos": "記号", "detail": "読点", "form": "*", "basic": "、"},
+        {"surface": "趣味", "pos": "名詞", "detail": "一般", "form": "*", "basic": "趣味"},
+        {"surface": "は", "pos": "助詞", "detail": "係助詞", "form": "*", "basic": "は"},
+        {"surface": "音楽", "pos": "名詞", "detail": "一般", "form": "*", "basic": "音楽"},
+        {"surface": "です", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "です"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"}
+      ]
+    },
+    {
+      "id": "p2-missing-particle",
+      "part": 2,
+      "questionId": "Q2-01",
+      "transcript": "図書館行きます。本を読みます。",
+      "expectKinds": ["particle"],
+      "tokens": [
+        {"surface": "図書館", "pos": "名詞", "detail": "一般", "form": "*", "basic": "図書館"},
+        {"surface": "行き", "pos": "動詞", "detail": "自立", "form": "連用形", "basic": "行く"},
+        {"surface": "ます", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "ます"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"},
+        {"surface": "本", "pos": "名詞", "detail": "一般", "form": "*", "basic": "本"},
+        {"surface": "を", "pos": "助詞", "detail": "格助詞", "form": "*", "basic": "を"},
+        {"surface": "読み", "pos": "動詞", "detail": "自立", "form": "連用形", "basic": "読む"},
+        {"surface": "ます", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "ます"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"}
+      ]
+    },
+    {
+      "id": "p2-double-particle",
+      "part": 2,
+      "questionId": "Q2-03",
+      "transcript": "交差点をに曲がります。",
+      "expectKinds": ["particle"],
+      "tokens": [
+        {"surface": "交差点", "pos": "名詞", "detail": "一般", "form": "*", "basic": "交差点"},
+        {"surface": "を", "pos": "助詞", "detail": "格助詞", "form": "*", "basic": "を"},
+        {"surface": "に", "pos": "助詞", "detail": "格助詞", "form": "*", "basic": "に"},
+        {"surface": "曲がり", "pos": "動詞", "detail": "自立", "form": "連用形", "basic": "曲がる"},
+        {"surface": "ます", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "ます"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"}
+      ]
+    },
+    {
+      "id": "p4-masu-ta",
+      "part": 4,
+      "questionId": "Q4-02",
+      "transcript": "時給はいくらですか。履歴書を持っていきますた。面接はいつですか。",
+      "expectKinds": ["conjugation"],
+      "tokens": [
+        {"surface": "時給", "pos": "名詞", "detail": "一般", "form": "*", "basic": "時給"},
+        {"surface": "は", "pos": "助詞", "detail": "係助詞", "form": "*", "basic": "は"},
+        {"surface": "いくら", "pos": "名詞", "detail": "一般", "form": "*", "basic": "いくら"},
+        {"surface": "です", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "です"},
+        {"surface": "か", "pos": "助詞", "detail": "終助詞", "form": "*", "basic": "か"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"},
+        {"surface": "履歴書", "pos": "名詞", "detail": "一般", "form": "*", "basic": "履歴書"},
+        {"surface": "を", "pos": "助詞", "detail": "格助詞", "form": "*", "basic": "を"},
+        {"surface": "持っ", "pos": "動詞", "detail": "自立", "form": "連用形", "basic": "持つ"},
+        {"surface": "て", "pos": "助詞", "detail": "接続助詞", "form": "*", "basic": "て"},
+        {"surface": "いき", "pos": "動詞", "detail": "非自立", "form": "連用形", "basic": "いく"},
+        {"surface": "ます", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "ます"},
+        {"surface": "た", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "た"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"},
+        {"surface": "面接", "pos": "名詞", "detail": "サ変接続", "form": "*", "basic": "面接"},
+        {"surface": "は", "pos": "助詞", "detail": "係助詞", "form": "*", "basic": "は"},
+        {"surface": "いつ", "pos": "名詞", "detail": "代名詞", "form": "*", "basic": "いつ"},
+        {"surface": "です", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "です"},
+        {"surface": "か", "pos": "助詞", "detail": "終助詞", "form": "*", "basic": "か"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"}
+      ]
+    },
+    {
+      "id": "p4-filler",
+      "part": 4,
+      "questionId": "Q4-01",
+      "transcript": "あのー、費用はいくらですか。食事は含まれますか。予約はどうですか。",
+      "expectKinds": ["filler"],
+      "tokens": [
+        {"surface": "あのー", "pos": "フィラー", "detail": "*", "form": "*", "basic": "あのー"},
+        {"surface": "、", "pos": "記号", "detail": "読点", "form": "*", "basic": "、"},
+        {"surface": "費用", "pos": "名詞", "detail": "一般", "form": "*", "basic": "費用"},
+        {"surface": "は", "pos": "助詞", "detail": "係助詞", "form": "*", "basic": "は"},
+        {"surface": "いくら", "pos": "名詞", "detail": "一般", "form": "*", "basic": "いくら"},
+        {"surface": "です", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "です"},
+        {"surface": "か", "pos": "助詞", "detail": "終助詞", "form": "*", "basic": "か"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"}
+      ]
+    },
+    {
+      "id": "p5-iru-time",
+      "part": 5,
+      "questionId": "Q5-04",
+      "transcript": "朝、時間いますので、急いで駅まで走りました。",
+      "expectKinds": ["iru"],
+      "tokens": [
+        {"surface": "朝", "pos": "名詞", "detail": "副詞可能", "form": "*", "basic": "朝"},
+        {"surface": "、", "pos": "記号", "detail": "読点", "form": "*", "basic": "、"},
+        {"surface": "時間", "pos": "名詞", "detail": "一般", "form": "*", "basic": "時間"},
+        {"surface": "い", "pos": "動詞", "detail": "非自立", "form": "連用形", "basic": "いる"},
+        {"surface": "ます", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "ます"},
+        {"surface": "ので", "pos": "助詞", "detail": "接続助詞", "form": "*", "basic": "ので"},
+        {"surface": "、", "pos": "記号", "detail": "読点", "form": "*", "basic": "、"},
+        {"surface": "急い", "pos": "動詞", "detail": "自立", "form": "連用形", "basic": "急ぐ"},
+        {"surface": "で", "pos": "助詞", "detail": "接続助詞", "form": "*", "basic": "で"},
+        {"surface": "駅", "pos": "名詞", "detail": "一般", "form": "*", "basic": "駅"},
+        {"surface": "まで", "pos": "助詞", "detail": "副助詞", "form": "*", "basic": "まで"},
+        {"surface": "走り", "pos": "動詞", "detail": "自立", "form": "連用形", "basic": "走る"},
+        {"surface": "まし", "pos": "助動詞", "detail": "*", "form": "連用形", "basic": "ます"},
+        {"surface": "た", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "た"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"}
+      ]
+    },
+    {
+      "id": "p5-eat-masu",
+      "part": 5,
+      "questionId": "Q5-05",
+      "transcript": "ピザを食べますた。とてもおいしかったです。",
+      "expectKinds": ["conjugation"],
+      "tokens": [
+        {"surface": "ピザ", "pos": "名詞", "detail": "一般", "form": "*", "basic": "ピザ"},
+        {"surface": "を", "pos": "助詞", "detail": "格助詞", "form": "*", "basic": "を"},
+        {"surface": "食べ", "pos": "動詞", "detail": "自立", "form": "連用形", "basic": "食べる"},
+        {"surface": "ます", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "ます"},
+        {"surface": "た", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "た"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"},
+        {"surface": "とても", "pos": "副詞", "detail": "*", "form": "*", "basic": "とても"},
+        {"surface": "おいしかっ", "pos": "形容詞", "detail": "自立", "form": "連用タ接続", "basic": "おいしい"},
+        {"surface": "た", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "た"},
+        {"surface": "です", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "です"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"}
+      ]
+    },
+    {
+      "id": "p6-plain",
+      "part": 6,
+      "questionId": "Q6-01",
+      "transcript": "在宅勤務に賛成だ。まず時間が減る。",
+      "expectKinds": ["politeness"],
+      "tokens": [
+        {"surface": "在宅", "pos": "名詞", "detail": "一般", "form": "*", "basic": "在宅"},
+        {"surface": "勤務", "pos": "名詞", "detail": "サ変接続", "form": "*", "basic": "勤務"},
+        {"surface": "に", "pos": "助詞", "detail": "格助詞", "form": "*", "basic": "に"},
+        {"surface": "賛成", "pos": "名詞", "detail": "サ変接続", "form": "*", "basic": "賛成"},
+        {"surface": "だ", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "だ"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"},
+        {"surface": "まず", "pos": "副詞", "detail": "一般", "form": "*", "basic": "まず"},
+        {"surface": "時間", "pos": "名詞", "detail": "一般", "form": "*", "basic": "時間"},
+        {"surface": "が", "pos": "助詞", "detail": "格助詞", "form": "*", "basic": "が"},
+        {"surface": "減る", "pos": "動詞", "detail": "自立", "form": "基本形", "basic": "減る"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"}
+      ]
+    },
+    {
+      "id": "p6-loan",
+      "part": 6,
+      "questionId": "Q6-06",
+      "transcript": "生成AIのアテンドは便利ですが、確認が必要です。",
+      "expectKinds": ["loanword"],
+      "tokens": [
+        {"surface": "生成", "pos": "名詞", "detail": "サ変接続", "form": "*", "basic": "生成"},
+        {"surface": "AI", "pos": "名詞", "detail": "一般", "form": "*", "basic": "AI"},
+        {"surface": "の", "pos": "助詞", "detail": "連体化", "form": "*", "basic": "の"},
+        {"surface": "アテンド", "pos": "名詞", "detail": "一般", "form": "*", "basic": "アテンド"},
+        {"surface": "は", "pos": "助詞", "detail": "係助詞", "form": "*", "basic": "は"},
+        {"surface": "便利", "pos": "名詞", "detail": "形容動詞語幹", "form": "*", "basic": "便利"},
+        {"surface": "です", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "です"},
+        {"surface": "が", "pos": "助詞", "detail": "接続助詞", "form": "*", "basic": "が"},
+        {"surface": "、", "pos": "記号", "detail": "読点", "form": "*", "basic": "、"},
+        {"surface": "確認", "pos": "名詞", "detail": "サ変接続", "form": "*", "basic": "確認"},
+        {"surface": "が", "pos": "助詞", "detail": "格助詞", "form": "*", "basic": "が"},
+        {"surface": "必要", "pos": "名詞", "detail": "形容動詞語幹", "form": "*", "basic": "必要"},
+        {"surface": "です", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "です"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"}
+      ]
+    },
+    {
+      "id": "p6-motion",
+      "part": 6,
+      "questionId": "Q6-01",
+      "transcript": "会社を行けません。したがって在宅に賛成です。",
+      "expectKinds": ["particle"],
+      "tokens": [
+        {"surface": "会社", "pos": "名詞", "detail": "一般", "form": "*", "basic": "会社"},
+        {"surface": "を", "pos": "助詞", "detail": "格助詞", "form": "*", "basic": "を"},
+        {"surface": "行け", "pos": "動詞", "detail": "自立", "form": "連用形", "basic": "行ける"},
+        {"surface": "ませ", "pos": "助動詞", "detail": "*", "form": "未然形", "basic": "ます"},
+        {"surface": "ん", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "ん"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"},
+        {"surface": "したがって", "pos": "接続詞", "detail": "*", "form": "*", "basic": "したがって"},
+        {"surface": "在宅", "pos": "名詞", "detail": "一般", "form": "*", "basic": "在宅"},
+        {"surface": "に", "pos": "助詞", "detail": "格助詞", "form": "*", "basic": "に"},
+        {"surface": "賛成", "pos": "名詞", "detail": "サ変接続", "form": "*", "basic": "賛成"},
+        {"surface": "です", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "です"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"}
+      ]
+    },
+    {
+      "id": "p2-busy",
+      "part": 2,
+      "questionId": "Q2-07",
+      "transcript": "会議室でみんなのスケジュールがビジーです。",
+      "expectKinds": ["loanword"],
+      "tokens": [
+        {"surface": "会議室", "pos": "名詞", "detail": "一般", "form": "*", "basic": "会議室"},
+        {"surface": "で", "pos": "助詞", "detail": "格助詞", "form": "*", "basic": "で"},
+        {"surface": "みんな", "pos": "名詞", "detail": "一般", "form": "*", "basic": "みんな"},
+        {"surface": "の", "pos": "助詞", "detail": "連体化", "form": "*", "basic": "の"},
+        {"surface": "スケジュール", "pos": "名詞", "detail": "一般", "form": "*", "basic": "スケジュール"},
+        {"surface": "が", "pos": "助詞", "detail": "格助詞", "form": "*", "basic": "が"},
+        {"surface": "ビジー", "pos": "名詞", "detail": "一般", "form": "*", "basic": "ビジー"},
+        {"surface": "です", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "です"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"}
+      ]
+    },
+    {
+      "id": "p5-ano",
+      "part": 5,
+      "questionId": "Q5-06",
+      "transcript": "あのー、道に迷っている観光客を案内しました。",
+      "expectKinds": ["filler"],
+      "tokens": [
+        {"surface": "あのー", "pos": "フィラー", "detail": "*", "form": "*", "basic": "あのー"},
+        {"surface": "、", "pos": "記号", "detail": "読点", "form": "*", "basic": "、"},
+        {"surface": "道", "pos": "名詞", "detail": "一般", "form": "*", "basic": "道"},
+        {"surface": "に", "pos": "助詞", "detail": "格助詞", "form": "*", "basic": "に"},
+        {"surface": "迷っ", "pos": "動詞", "detail": "自立", "form": "連用形", "basic": "迷う"},
+        {"surface": "て", "pos": "助詞", "detail": "接続助詞", "form": "*", "basic": "て"},
+        {"surface": "いる", "pos": "動詞", "detail": "非自立", "form": "基本形", "basic": "いる"},
+        {"surface": "観光客", "pos": "名詞", "detail": "一般", "form": "*", "basic": "観光客"},
+        {"surface": "を", "pos": "助詞", "detail": "格助詞", "form": "*", "basic": "を"},
+        {"surface": "案内", "pos": "名詞", "detail": "サ変接続", "form": "*", "basic": "案内"},
+        {"surface": "し", "pos": "動詞", "detail": "自立", "form": "連用形", "basic": "する"},
+        {"surface": "まし", "pos": "助動詞", "detail": "*", "form": "連用形", "basic": "ます"},
+        {"surface": "た", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "た"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"}
+      ]
+    },
+    {
+      "id": "p1-impossible",
+      "part": 1,
+      "questionId": "Q1-14",
+      "transcript": "目標はインポッシブルです。毎日練習します。",
+      "expectKinds": ["loanword"],
+      "tokens": [
+        {"surface": "目標", "pos": "名詞", "detail": "一般", "form": "*", "basic": "目標"},
+        {"surface": "は", "pos": "助詞", "detail": "係助詞", "form": "*", "basic": "は"},
+        {"surface": "インポッシブル", "pos": "名詞", "detail": "一般", "form": "*", "basic": "インポッシブル"},
+        {"surface": "です", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "です"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"},
+        {"surface": "毎日", "pos": "名詞", "detail": "副詞可能", "form": "*", "basic": "毎日"},
+        {"surface": "練習", "pos": "名詞", "detail": "サ変接続", "form": "*", "basic": "練習"},
+        {"surface": "し", "pos": "動詞", "detail": "自立", "form": "連用形", "basic": "する"},
+        {"surface": "ます", "pos": "助動詞", "detail": "*", "form": "基本形", "basic": "ます"},
+        {"surface": "。", "pos": "記号", "detail": "句点", "form": "*", "basic": "。"}
+      ]
+    }
+  ]
+}

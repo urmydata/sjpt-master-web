@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SJPT AI 검사</title>
+    <style>
+      body { font-family: sans-serif; margin: 24px; line-height: 1.5; color: #1c1b1a; }
+      button { margin-right: 8px; }
+      #progress, #status { min-height: 1.4em; }
+      pre { white-space: pre-wrap; background: #f4f1ea; padding: 12px; }
+    </style>
+  </head>
+  <body>
+    <h1>AI 다듬기 검사</h1>
+    <p>심어 둔 오류 20문항입니다. 점수는 바뀌지 않고, 규칙이 오류를 잡은 뒤 모델의 정중체 재작성이 검증을 통과하는지만 봅니다. 모델은 받기 버튼을 눌러야 내려받습니다.</p>
+    <p>
+      <button id="cap" type="button">능력 확인</button>
+      <button id="prep" type="button">모델 준비</button>
+      <button id="warm" type="button">워밍업</button>
+      <button id="drop" type="button">모델 삭제</button>
+      <button id="run" type="button">20문항 검사</button>
+    </p>
+    <p id="status"></p>
+    <p id="progress"></p>
+    <pre id="output">아직 실행하지 않았습니다.</pre>
+    <script type="module" src="./ai-check.js?v=__BUILD_SHA__"></script>
+  </body>
+</html>
