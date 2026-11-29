@@ -41,7 +41,7 @@ The shell is a hash router in `js/ui.js`.
 
 | Hash | Screen |
 | --- | --- |
-| `#/` | Home. All 60 questions, grouped by part and then by level |
+| `#/` | Home. All 96 questions, grouped by part and then by level |
 | `#/browse/:part/:level` | Same list filtered. `all` is allowed for either piece |
 | `#/select` | Part and level choices. Choosing a level stores `profile.selected_level` |
 | `#/q/:id` | Question view: Japanese, furigana, Korean, image |

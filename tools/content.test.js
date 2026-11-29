@@ -17,12 +17,12 @@ const markdown = readFileSync(join(root, "content/source/question-bank.md"), "ut
 const doc = buildDocument(markdown);
 const byId = new Map(doc.questions.map((question) => [question.id, question]));
 
-test("the bank parses to 60 questions with the part counts", () => {
+test("the bank parses to 96 questions with the part counts", () => {
   assert.equal(doc.version, 1);
-  assert.equal(doc.questions.length, 60);
+  assert.equal(doc.questions.length, 96);
   const counts = {};
   for (const question of doc.questions) counts[question.part] = (counts[question.part] ?? 0) + 1;
-  assert.deepEqual(counts, { 1: 14, 2: 10, 3: 14, 4: 8, 5: 6, 6: 8 });
+  assert.deepEqual(counts, { 1: 20, 2: 16, 3: 20, 4: 8, 5: 12, 6: 20 });
 });
 
 test("committed questions.json matches the generator", () => {
@@ -49,7 +49,7 @@ test("level, timing, and images follow the part rules", () => {
   }
   assert.equal(doc.questions.filter((question) => question.part === 5).every((question) => question.level === "중급"), true);
   const images = doc.questions.filter((question) => question.part === 2 || question.part === 5);
-  assert.equal(images.length, 16);
+  assert.equal(images.length, 28);
   for (const question of images) {
     assert.equal(question.image, `assets/img/${question.id}.webp`);
   }

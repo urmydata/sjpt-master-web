@@ -1,6 +1,6 @@
 # SJPT Master Web
 
-Static site for a serverless Japanese speaking-test practice app. The root page lists the 60-question bank. `lab/` is a phone-and-desktop experiment that checks whether an in-browser model can comment on a learner's Japanese with no server and no API key.
+Static site for a serverless Japanese speaking-test practice app. The root page lists the 96-question bank. `lab/` is a phone-and-desktop experiment that checks whether an in-browser model can comment on a learner's Japanese with no server and no API key.
 
 After this is merged to `main`, GitHub Actions publishes the site to:
 
