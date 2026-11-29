@@ -23,7 +23,7 @@ const fixture = JSON.parse(
 
 const IRU = "すみません、週末は予定いますので、パーティーに行けません。";
 const IRU_TOKENS = tokensFromCase(fixture.cases.find((item) => item.id === "p3-iru"));
-const GOOD = "すみません、週末は予定がありますので、パーティーに行けません。";
+const GOOD = "申し訳ございませんが、週末は予定がありますので、パーティーに行けません。";
 
 test("a rules-only comment leaves the grade untouched", async () => {
   const grade = emptyGrade(70);
@@ -128,8 +128,21 @@ test("validation pass rate counts accepted rewrites", () => {
     findings: item.expectKinds.map((kind) => ({ kind })),
     modelRan: true,
     accepted: index < 16,
-    source: index < 16 ? "llm" : "rules",
+    source: index < 16 ? "llm" : index < 18 ? "llm-unchanged" : "rules",
   }));
   assert.ok(passRate(outcomes) >= 0.8);
   assert.equal(passRate(outcomes), 16 / fixture.cases.length);
+});
+
+test("echoing the repaired draft validates as llm-unchanged without AI label", async () => {
+  const repaired = "すみません、週末は予定がありますので、パーティーに行けません。";
+  const result = await commentOnAnswer(
+    { transcript: IRU, tokens: IRU_TOKENS, question: { id: "Q3-01" } },
+    { generate: async () => ({ raw: JSON.stringify({ rewrite: repaired, score: 3 }) }) },
+  );
+  assert.equal(result.accepted, true);
+  assert.equal(result.source, "llm-unchanged");
+  assert.equal(result.label, null);
+  assert.equal(result.rewrite, null);
+  assert.match(result.repair, /予定があります/);
 });

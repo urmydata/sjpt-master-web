@@ -27,18 +27,28 @@ export function jsonObjectFormat() {
   return { type: "json_object", schema: FEEDBACK_SCHEMA };
 }
 
-/** Rules own the explanation. The model only rewrites the whole answer. */
+/** Rules own the explanation. The model only polishes an already-repaired draft. */
 export const TASK = "친구의 주말 파티 초대를 정중하게 거절하기";
 
-export const SYSTEM_PROMPT = `JSONのみ。キーはrewriteとscoreだけ。rewriteは日本語の丁寧体の全文。scoreは1から5。`;
+export const SYSTEM_PROMPT = `あなたは日本語の文章を少し自然に整える助手です。入力の文法修正は済んでいます。意味と直した箇所は変えず、丁寧体のままつながりや言い回しだけ整えてください。
+出力はJSONのみ。キーはrewriteとscore。rewriteは整えた全文だけ。scoreは1から5の整数。説明や前置きは書かない。
 
-export function userPrompt(answer, findings = []) {
-  const fixes = (findings || [])
-    .filter((item) => item.span)
-    .map((item) => `${item.span}→${item.fix || "削除"}`)
-    .join(" ");
-  const quoted = `「${answer}」`;
-  return fixes ? `${quoted}\n${fixes}` : quoted;
+例1
+入力:「すみません、週末は予定がありますので、パーティーに行けません。」
+{"rewrite":"申し訳ございませんが、週末は予定がありますので、パーティーには行けません。","score":4}
+
+例2
+入力:「図書館に行きます。」
+{"rewrite":"図書館へ行きます。","score":4}
+
+例3
+入力:「すみません、先約があります。」
+{"rewrite":"すみません、先約がございます。","score":4}`;
+
+/** Primary input is the rule-repaired sentence; the raw transcript stays out of the prompt. */
+export function userPrompt(repaired, findings = []) {
+  void findings;
+  return `入力:「${String(repaired || "").trim()}」`;
 }
 
 const LEADING_LABEL = /^(?:書き換え|答弁|回答|修正文|修正|答え|答|直し)\s*[:：]\s*/u;
@@ -55,6 +65,8 @@ export function stripRewriteLabel(text) {
 function compact(text) {
   return String(text || "").replace(/\s+/g, "").trim();
 }
+
+const ALLOWED_LATIN = new Set(["ai", "ok", "ng"]);
 
 export function hangulRatio(text) {
   const chars = [...String(text || "")].filter((char) => /\S/u.test(char));
@@ -82,11 +94,29 @@ export function scriptCounts(text) {
   return { jp, hangul, latin, letters: jp + hangul + latin };
 }
 
+function countedLatin(text) {
+  const raw = String(text || "");
+  let latin = 0;
+  let allowed = 0;
+  const tokens = raw.match(/[A-Za-z]+/g) || [];
+  for (const token of tokens) {
+    if (ALLOWED_LATIN.has(token.toLowerCase())) {
+      allowed += token.length;
+    } else {
+      latin += token.length;
+    }
+  }
+  return { latin, allowed };
+}
+
 /** A rewrite must be mostly kana/kanji, with no Hangul and little Latin. */
 export function japaneseEnough(text) {
-  const { jp, hangul, latin, letters } = scriptCounts(text);
+  const { jp, hangul, letters } = scriptCounts(text);
+  const { latin } = countedLatin(text);
   if (letters < 4 || hangul > 0) return false;
-  if (latin / letters > 0.2) return false;
+  const lettersNoLatinAllow = letters - countedLatin(text).allowed;
+  const latinDenom = Math.max(lettersNoLatinAllow, 1);
+  if (latin / latinDenom > 0.2) return false;
   return jp / letters >= 0.7;
 }
 
@@ -107,21 +137,26 @@ export function overlapRatio(left, right) {
   return shared / Math.max(a.length, b.length);
 }
 
-/** A rewrite that is much shorter than the answer, or shares little of it, is a fragment. */
-export function isFragmentRewrite(answer, rewrite) {
-  const left = compact(answer);
+/** A rewrite that is much shorter than the baseline, or shares little of it, is a fragment. */
+export function isFragmentRewrite(baseline, rewrite) {
+  const left = compact(baseline);
   const right = compact(rewrite);
   if (!left || !right) return true;
   if (right.length < left.length * 0.6) return true;
   return overlapRatio(left, right) < 0.4;
 }
 
-export function leftoverSpan(rewrite, findings) {
+/** A span counts only when the repair removed it and the polish brought it back. */
+export function leftoverSpan(rewrite, findings, answer, repaired) {
   const text = String(rewrite || "");
+  const source = String(answer || "");
+  const base = String(repaired ?? answer ?? "");
   for (const finding of findings || []) {
     for (const part of String(finding.span || "").split("·")) {
       const piece = part.trim();
-      if (piece && text.includes(piece)) return piece;
+      if (!piece || !text.includes(piece)) continue;
+      if (!source.includes(piece)) continue;
+      if (!base.includes(piece)) return piece;
     }
   }
   return "";
@@ -145,24 +180,37 @@ function acceptedFixes(piece) {
   if (piece.includes("に")) options.push(piece.replace("に", "には"));
   if (piece.includes("あります")) options.push(piece.replaceAll("あります", "ございます"));
   if (piece.includes("ありません")) options.push(piece.replaceAll("ありません", "ございません"));
-  if (piece === "すみません") options.push("申し訳ありません");
+  if (piece === "すみません") {
+    options.push("申し訳ありません", "申し訳ございません", "申し訳ございませんが");
+  }
   return options;
 }
 
-/** A non-deletion fix must show up, or a small polite equivalent of that same fix. */
-export function missingRequiredFix(rewrite, findings) {
+/**
+ * Corrections already present in the repaired baseline must not disappear in the polish.
+ * A close rephrase of the baseline still passes.
+ */
+export function missingRequiredFix(rewrite, findings, repaired) {
   const text = compact(rewrite);
+  const base = compact(repaired);
   for (const finding of findings || []) {
     for (const piece of fixPieces(finding)) {
-      if (!acceptedFixes(piece).some((option) => option && text.includes(compact(option)))) return piece;
+      if (!piece || !base.includes(compact(piece))) continue;
+      if (acceptedFixes(piece).some((option) => option && text.includes(compact(option)))) continue;
+      if (overlapRatio(text, base) >= 0.72) continue;
+      return piece;
     }
+    const span = String(finding.span || "").split("·")[0]?.trim();
+    if (!span) continue;
+    if (base.includes(span)) continue;
+    if (text.includes(span)) return span;
   }
   return "";
 }
 
 /** A refusal that was negative must stay negative. */
-export function negationDropped(answer, rewrite) {
-  const source = String(answer || "");
+export function negationDropped(baseline, rewrite) {
+  const source = String(baseline || "");
   if (!NEGATION.test(source)) return false;
   return !NEGATION.test(String(rewrite || ""));
 }
@@ -190,9 +238,22 @@ export function settleScore(modelScore, findings) {
   return { score, scoreCapped: modelScore != null && score !== modelScore };
 }
 
+function judgeRewrite(rewrite, answer, baseline, findings) {
+  return {
+    japanese: japaneseEnough(rewrite),
+    stuck: leftoverSpan(rewrite, findings, answer, baseline),
+    fragment: isFragmentRewrite(baseline || answer, rewrite),
+    polite: awkwardPolite(rewrite),
+    missing: findings.length ? missingRequiredFix(rewrite, findings, baseline) : "",
+    dropped: negationDropped(baseline || answer, rewrite),
+    sameBaseline: compact(rewrite) === compact(baseline),
+    echoedAnswer: compact(rewrite) === compact(answer) && compact(baseline) !== compact(answer),
+  };
+}
+
 /**
- * Accept a Japanese rewrite only when it is long enough, keeps the answer,
- * and no longer contains a rule span. Otherwise use the rule fixes.
+ * Accept a Japanese polish only when it keeps the rule repair and does not
+ * reintroduce a finding span. Otherwise use the rule fixes.
  */
 export function validateHybrid(answer, findings, parsed, applyFixes) {
   const warnings = [];
@@ -200,36 +261,70 @@ export function validateHybrid(answer, findings, parsed, applyFixes) {
   const source = parsed?.ok ? parsed : null;
   if (!source) warnings.push("LLM JSON을 읽지 못했습니다.");
   if (source?.repairedJson) warnings.push("잘린 JSON을 이어서 읽었습니다.");
+  const apply = typeof applyFixes === "function" ? applyFixes : (text) => text;
+  const baseline = list.length ? apply(answer, list) : answer;
   let rewrite = stripRewriteLabel(source?.rewrite || "");
   let repairedRewrite = false;
   let rewriteSource = "llm";
-  const same = compact(rewrite) === compact(answer);
-  const japanese = japaneseEnough(rewrite);
-  const stuck = leftoverSpan(rewrite, list);
-  const fragment = isFragmentRewrite(answer, rewrite);
-  const polite = awkwardPolite(rewrite);
-  const missing = missingRequiredFix(rewrite, list);
-  const dropped = negationDropped(answer, rewrite);
-  const apply = typeof applyFixes === "function" ? applyFixes : (text) => text;
-  const bad = !rewrite || !japanese || same || Boolean(stuck) || fragment || polite || Boolean(missing) || dropped;
-  if (bad) {
+
+  const fail = (reason, checks) => {
     if (!rewrite) warnings.push("고친 문장이 없습니다.");
-    else if (!japanese || polite) warnings.push("고친 문장이 일본어가 아닙니다.");
-    else if (stuck) warnings.push(`고친 문장에 틀린 부분이 남아 있습니다: ${stuck}`);
-    else if (missing) warnings.push(`규칙 수정이 문장에 없습니다: ${missing}`);
-    else if (dropped) warnings.push("거절의 부정 표현이 빠졌습니다.");
-    else if (fragment) warnings.push("고친 문장이 너무 짧거나 원문과 다릅니다.");
-    else warnings.push("고친 문장이 입력과 같습니다.");
+    else if (!checks.japanese || checks.polite) warnings.push("고친 문장이 일본어가 아닙니다.");
+    else if (checks.stuck) warnings.push(`고친 문장에 틀린 부분이 남아 있습니다: ${checks.stuck}`);
+    else if (checks.missing) warnings.push(`규칙 수정이 문장에 없습니다: ${checks.missing}`);
+    else if (checks.dropped) warnings.push("거절의 부정 표현이 빠졌습니다.");
+    else if (checks.fragment) warnings.push("고친 문장이 너무 짧거나 원문과 다릅니다.");
+    else if (checks.echoedAnswer) warnings.push("고친 문장에 오류가 그대로 남았습니다.");
+  };
+
+  let checks = judgeRewrite(rewrite, answer, baseline, list);
+  let bad =
+    !rewrite ||
+    !checks.japanese ||
+    checks.stuck ||
+    checks.fragment ||
+    checks.polite ||
+    Boolean(checks.missing) ||
+    checks.dropped ||
+    checks.echoedAnswer;
+
+  if (!bad && checks.sameBaseline) {
+    rewriteSource = "llm-unchanged";
+  }
+
+  if (bad && rewrite && (checks.stuck || checks.missing) && list.length) {
+    const refixed = apply(rewrite, list);
+    const retry = judgeRewrite(refixed, answer, baseline, list);
+    const retryBad =
+      !refixed ||
+      !retry.japanese ||
+      retry.stuck ||
+      retry.fragment ||
+      retry.polite ||
+      Boolean(retry.missing) ||
+      retry.dropped ||
+      retry.echoedAnswer;
+    if (!retryBad) {
+      rewrite = refixed;
+      checks = retry;
+      bad = false;
+      repairedRewrite = true;
+      rewriteSource = retry.sameBaseline ? "llm-unchanged" : "llm";
+    }
+  }
+
+  if (bad) {
+    fail("", checks);
     if (list.length) {
-      const repaired = apply(answer, list);
-      rewrite = compact(repaired) === compact(answer) ? answer : repaired;
-      rewriteSource = compact(rewrite) === compact(answer) ? "original" : "rules";
+      rewrite = compact(baseline) === compact(answer) ? answer : baseline;
+      rewriteSource = compact(baseline) === compact(answer) ? "original" : "rules";
     } else {
       rewrite = answer;
       rewriteSource = "original";
     }
     repairedRewrite = true;
   }
+
   const settled = settleScore(source?.score ?? null, list);
   if (settled.scoreCapped) warnings.push(list.length ? "오류가 있어 점수를 3 이하로 맞췄습니다." : "맞는 문장이라 점수를 4 이상으로 맞췄습니다.");
   return {
@@ -240,6 +335,7 @@ export function validateHybrid(answer, findings, parsed, applyFixes) {
     warnings,
     repairedRewrite,
     rewriteSource,
+    baseline,
   };
 }
 
@@ -273,4 +369,10 @@ export async function runJsonThenPlain(run, request, format) {
     const result = await run(plain);
     return { result, outputPath: "plain", jsonModeError: errorText(error) };
   }
+}
+
+/** Rough token budget for polish: short outputs relative to the repaired draft. */
+export function polishMaxTokens(repaired) {
+  const len = String(repaired || "").length;
+  return Math.min(220, Math.max(48, Math.ceil(len * 1.35)));
 }

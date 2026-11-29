@@ -10,6 +10,7 @@ import {
   warmTokenizer,
   warmUp,
 } from "../js/ai.js?v=__BUILD_SHA__";
+import { modelRequest, ruleFindings } from "../js/ai-comment.js?v=__BUILD_SHA__";
 
 const statusNode = document.querySelector("#status");
 const progressNode = document.querySelector("#progress");
@@ -72,9 +73,12 @@ document.querySelector("#run").addEventListener("click", async () => {
   }
   const lines = [];
   const verdicts = [];
+  const comments = [];
   const modelReady = Boolean(getAiState().modelId);
   for (const item of cases) {
     const tokens = tokenizer ? tokenizer.tokenize(item.transcript) : tokensFromCase(item);
+    const findings = ruleFindings(item.transcript, tokens);
+    const llmIn = modelRequest(item.transcript, findings).messages[1]?.content || "";
     const started = performance.now();
     const comment = await commentOnAnswer({
       transcript: item.transcript,
@@ -85,14 +89,23 @@ document.querySelector("#run").addEventListener("click", async () => {
     const ms = performance.now() - started;
     const verdict = judgeAiCase(item, { ...comment, modelRan: modelReady });
     verdicts.push(verdict);
+    comments.push(comment);
     lines.push(
       `${item.id}\t${ms.toFixed(0)}ms\t${verdict.pass ? "통과" : "실패"}\t규칙 ${verdict.rulesOk ? "예" : "아니오"}\t${comment.label || "없음"}\t${comment.source}`,
     );
+    if (modelReady) {
+      lines.push(`  LLM入力: ${comment.llmUserPrompt || llmIn}`);
+      lines.push(`  LLM生出力: ${comment.llmRaw ?? "—"}`);
+    }
   }
   const passed = verdicts.filter((item) => item.pass).length;
   const rate = passRate(verdicts);
+  const polishPass = comments.filter((comment, index) => verdicts[index].pass && comment.source === "llm").length;
+  const unchangedPass = comments.filter(
+    (comment, index) => verdicts[index].pass && comment.source === "llm-unchanged",
+  ).length;
   const header = modelReady
-    ? `검증 통과율 ${(rate * 100).toFixed(1)}% (${passed}/${verdicts.length}). 목표 80%.`
+    ? `검증 통과율 ${(rate * 100).toFixed(1)}% (합계 ${passed}/${verdicts.length}, AI 다듬기 ${polishPass}, 규칙 수정·그대로 ${unchangedPass}). 목표 80%.`
     : `모델이 없어 규칙 검출만 집계했습니다. ${(rate * 100).toFixed(1)}% (${passed}/${verdicts.length}). GPU가 있는 PC에서 모델 준비 후 다시 실행하면 재작성 검증 통과율이 나옵니다.`;
   write([header, "", ...lines].join("\n"));
   statusNode.textContent = header;
