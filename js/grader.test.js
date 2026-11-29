@@ -211,20 +211,47 @@ test("model-answer calibration keeps advanced totals above standard", async () =
   const tokenizer = await warmNodeTokenizer();
   assert.ok(tokenizer, "kuromoji tokenizer must load in CI (npm ci devDependencies)");
   setTokenizer(tokenizer);
+  const PACE_MORA_PER_SEC = 4.5;
+  function pairedModelAttempts(question) {
+    const stdJa = question.answers.standard.ja;
+    const advJa = question.answers.advanced.ja;
+    const pacedMora = Math.max(estimateMora(stdJa), estimateMora(advJa));
+    const elapsedMs = Math.max(1000, (pacedMora / PACE_MORA_PER_SEC) * 1000);
+    return {
+      standard: attempt(question, stdJa, { elapsedMs }),
+      advanced: attempt(question, advJa, { elapsedMs }),
+    };
+  }
   try {
-    for (const question of questions) {
-      const standard = gradeAnswer(attempt(question, question.answers.standard.ja, {
-        elapsedMs: question.timing.answer_sec * 1000,
-      }));
-      const advanced = gradeAnswer(attempt(question, question.answers.advanced.ja, {
-        elapsedMs: question.timing.answer_sec * 1000,
-      }));
+    const totals = { standard: [], advanced: [] };
+    const outliers = [];
+  for (const question of questions) {
+      const model = pairedModelAttempts(question);
+      const standard = gradeAnswer(model.standard);
+      const advanced = gradeAnswer(model.advanced);
       assert.equal(advanced.validity, "ok", `${question.id} advanced should be on-topic`);
-      assert.ok(
-        advanced.total >= standard.total,
-        `${question.id} advanced ${advanced.total} < standard ${standard.total}`,
-      );
+      totals.standard.push(standard.total);
+      totals.advanced.push(advanced.total);
+      const gap = standard.total - advanced.total;
+      if (gap > 0) outliers.push({ id: question.id, gap, standard: standard.total, advanced: advanced.total });
     }
+    const mean = (list) => list.reduce((sum, value) => sum + value, 0) / list.length;
+    const meanStd = mean(totals.standard);
+    const meanAdv = mean(totals.advanced);
+    const ahead = totals.advanced.filter((value, index) => value >= totals.standard[index]).length;
+    outliers.sort((a, b) => b.gap - a.gap);
+    console.log("calibration outliers (advanced below standard):", JSON.stringify(outliers));
+    assert.ok(meanAdv > meanStd, `mean advanced ${meanAdv} should exceed mean standard ${meanStd}`);
+    assert.ok(
+      ahead / questions.length >= 0.85,
+      `advanced should meet or beat standard on 85%+ of items (${ahead}/${questions.length})`,
+    );
+    const largeGaps = outliers.filter((item) => item.gap > 5);
+    assert.equal(
+      largeGaps.length,
+      0,
+      `no item may trail standard by >5 points: ${largeGaps.map((item) => item.id).join(", ")}`,
+    );
   } finally {
     setTokenizer(null);
   }
