@@ -28,6 +28,11 @@ export function matchRoute(hash) {
   if (head === "result") return { name: "result", parts };
   if (head === "review") return { name: "review", parts };
   if (head === "settings") return { name: "settings", parts };
+  if (head === "exam") {
+    if (arg === "run") return { name: "exam-run", parts };
+    if (arg === "report") return { name: "exam-report", id: extra || "", parts };
+    return { name: "exam", parts };
+  }
   return { name: "missing", parts };
 }
 

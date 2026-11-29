@@ -295,9 +295,6 @@ export async function loadRecording(id) {
 }
 
 /**
- * @returns {Promise<boolean>}
- */
-/**
  * @param {string} id
  * @returns {Promise<boolean>}
  */

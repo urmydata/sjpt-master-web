@@ -31,6 +31,8 @@ export function createExamRecord(input) {
     cursor: Number(input.cursor) || 0,
     items: Array.isArray(input.items) ? input.items.map(cloneExamItem) : [],
     summary: input.summary ?? null,
+    bank_version: input.bank_version ?? 2,
+    draw_report: input.draw_report ?? null,
   };
 }
 
@@ -72,6 +74,7 @@ export function createExamRun(exam, questionsById, deps = {}) {
   const schedule = deps.schedule ?? ((fn, ms = 0) => setTimeout(fn, ms));
   const cancel = deps.cancel ?? clearTimeout;
   const onExamChange = deps.onExamChange ?? (() => {});
+  const onPhase = deps.onPhase ?? (() => {});
   const isHidden = deps.isHidden ?? (() => false);
 
   let current = createExamRecord(exam);
@@ -160,7 +163,17 @@ export function createExamRun(exam, questionsById, deps = {}) {
     }
   }
 
-  function waitPartIntro() {
+  function publishPhase(phase, extra = {}) {
+    try {
+      onPhase({ phase, exam: current, ...extra });
+    } catch {
+      /* a view error must not stop the sitting */
+    }
+  }
+
+  function waitPartIntro(index) {
+    const question = questionAt(index);
+    publishPhase("part-intro", { index, question, part: question?.part ?? null });
     return new Promise((resolve) => {
       introTimer = schedule(() => {
         introTimer = null;
@@ -233,7 +246,7 @@ export function createExamRun(exam, questionsById, deps = {}) {
         if (!question) continue;
 
         if (isFirstInPart(index)) {
-          await waitPartIntro();
+          await waitPartIntro(index);
           if (abandonRequested) break;
         }
 
@@ -254,8 +267,15 @@ export function createExamRun(exam, questionsById, deps = {}) {
         });
 
         let sawHidden = isHidden();
-        const unsub = session.subscribe(() => {
+        const unsub = session.subscribe((sessionState) => {
           if (isHidden()) sawHidden = true;
+          const phase = sessionState?.phase || "listening";
+          publishPhase(phase, {
+            index,
+            question,
+            sessionState,
+            live: phase === "preparing" || phase === "recording" || phase === "listening",
+          });
         });
 
         const attempt = await session.start();

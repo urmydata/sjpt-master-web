@@ -106,7 +106,7 @@ test("smoke blueprint end-to-end through store", async () => {
   });
 
   const promise = run.runFromCursor();
-  for (let n = 0; n < 60; n += 1) {
+  for (let n = 0; n < 120; n += 1) {
     clock.advance(5000);
     await settle();
     if (run.exam.status === "completed") break;
@@ -115,8 +115,10 @@ test("smoke blueprint end-to-end through store", async () => {
 
   const saved = loadState(storage).exams[0];
   assert.equal(saved.status, "completed");
-  assert.equal(saved.items.length, 3);
-  assert.equal(saved.items.filter((row) => row.grade).length, 3);
-  assert.equal(saved.items.filter((row) => row.audio_id).length, 3);
+  assert.equal(saved.items.length, 7);
+  assert.equal(saved.items.filter((row) => row.grade).length, 7);
+  assert.equal(saved.items.filter((row) => row.audio_id).length, 7);
+  assert.ok(saved.items.every((row) => row.grade?.grade_version === 2));
+  assert.equal(saved.summary?.expected_level?.label, "예상 레벨");
   assert.ok(saved.summary?.overall >= 0);
 });

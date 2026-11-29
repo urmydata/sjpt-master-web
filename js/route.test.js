@@ -21,6 +21,11 @@ test("screen names stay stable and queries are ignored", () => {
   assert.equal(matchRoute("#/result").name, "result");
   assert.equal(matchRoute("#/review").name, "review");
   assert.equal(matchRoute("#/settings").name, "settings");
+  assert.equal(matchRoute("#/exam").name, "exam");
+  assert.equal(matchRoute("#/exam/run").name, "exam-run");
+  const report = matchRoute("#/exam/report/exam-1");
+  assert.equal(report.name, "exam-report");
+  assert.equal(report.id, "exam-1");
   assert.equal(matchRoute("#/nope").name, "missing");
   assert.deepEqual(parseRoute("#/q/%").parts, ["q", "%"]);
 });

@@ -2,9 +2,11 @@
 
 Planning only. This file is the spec for a later implementation. It does not change the app.
 
-Written against `main` at `b5cb511`. M1 contracts still say there is no mock exam. The implementation replaces that sentence. See [CONTRACTS edits](#contracts-edits).
+Written against `main` at `b5cb511`. The sitting ceremony in this file still holds. The part list, clocks, draw counts, and score math are the official 7-part paper in `docs/SEVEN_PART_PLAN.md` (updated in the mock exam PR on top of `14c361c`).
 
-The learner picks questions from the existing 60-question bank and sits a continuous test: mic check, then prompts, prep, and answers that advance on the timer. Scoring stays `gradeAnswer`. The on-device model stays off until the report, and only if the learner asks.
+`standard` is 4/4/5/5/4/3/1 (26 items). Part 6 draws 2 `speech-act` and 1 `three-questions`. Each item uses its own `timing`: part 1 is 0/10, part 2 is 3/6, part 3 is 2/15, part 4 is 15/25, part 5 is 30/50, part 6 is 30/40, part 7 is 30/90. The countdown sum is 1011 seconds (16분 51초). Prompt audio is extra. `full` draws the whole bank and shows that duration. `manual` stays at most 40. `smoke` is one item from each part. The headline is `예상 레벨` from `examLevel` in `js/exam-score.js` (1–10), with `앱 연습 배점` as the mean. It does not use the version-1 `Lv9–10` bands. Pronunciation on the report is `측정 불가`.
+
+The learner sits a continuous test: mic check, then prompts, prep, and answers that advance on the timer. Scoring stays `gradeAnswer`. The on-device model stays off until the report, and only if the learner asks.
 
 ## Sources
 
@@ -69,6 +71,8 @@ The closest official analogue, used only to choose how many items to draw:
 ## 1. Exam blueprint
 
 `EXAM_BLUEPRINTS` lives in `js/exam-blueprint.js`. Counts are how many items to draw. Seconds always come from the question's own `timing`, which is the part's `PART_META`.
+
+The tables under this heading were the 6-part draft. The current paper is the official 7-part layout in the introduction and in `docs/SEVEN_PART_PLAN.md` section 4: `standard` is `{ 1: 4, 2: 4, 3: 5, 4: 5, 5: 4, 6: 3, 7: 1 }` with part 6 split `{ "speech-act": 2, "three-questions": 1 }`. `full` is the live bank size. `smoke` is one item from each of the seven parts.
 
 ### `standard` (the default sitting)
 
@@ -222,8 +226,8 @@ Empty speech is a normal attempt. The existing fluency rule starts at 15 and onl
 
 - Item score: `grade.total`.
 - Part average: arithmetic mean of that part's graded totals. A part with no graded item is `{ average: 0, attempts: 0, empty: true }`.
-- Overall: arithmetic mean of every graded item, including interrupted empties and abandoned partials that were graded. Round half up to one decimal for display. Pass `Math.round(overall)` to `expectedLevel`.
-- Band: `expectedLevel` as it stands. 92+ `Lv9–10`, 80–91 `Lv7–8`, 65–79 `Lv5–6`, 50–64 `Lv3–4`, under 50 `Lv1–2`. The label string is `예상 등급 (참고용)`, from `EXPECTED_LEVEL_LABEL`. Do not invent a new scale.
+- Overall: arithmetic mean of every graded item's practice score, including interrupted empties and abandoned partials that were graded. Round half up to one decimal. Label `앱 연습 배점`.
+- Level: `examLevel` in `js/exam-score.js`, the steps in `docs/SEVEN_PART_PLAN.md` section 3. Label `예상 레벨`, band `Lv` plus the integer 1–10. Do not pass the mean through version-1 `expectedLevel`. Version-1 history rows on the practice result screen still use `예상 등급 (참고용)`.
 
 Copy next to the band:
 
