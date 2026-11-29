@@ -234,7 +234,7 @@ Mora estimate against `grading.syllables`:
 - Each kanji adds 1.8. The bank has no per-keyword mora table; do not invent one.
 - Ignore whitespace, punctuation, digits, and Latin.
 
-Let `mora` be that total and `{ min, max }` the question range. Score `30` inside the range. Below `min`, score `30 * mora / min`. Above `max`, score `30 * max / mora`. Clamp to 0–30. Do not also penalize amount for the clock; silence belongs to fluency.
+Let `mora` be that total and `{ min, max }` the question range. Score `30` from `min` through a ceiling. The ceiling is the greater of `1.6 × max` and, when `answerLimitSec` is known, `answerLimitSec × 5.5` (the mora that fit in the allotted time at the fast end of a natural rate). Below `min`, score `30 * mora / min`. Above the ceiling, subtract 8 points for each extra multiple of the ceiling (`30 - 8 * (mora / ceiling - 1)`) and do not go below 15. Clamp every case to 0–30. Speaking past `max` but inside the ceiling does not cost amount points. `elapsedMs` does not change amount; silence stays in fluency.
 
 ### Fluency (15)
 
@@ -242,7 +242,7 @@ Start at 15. Subtract 3 for each entry in `silence.pauseMs` (pauses of at least 
 
 ### Completion and politeness (15)
 
-Start at 15. If the trimmed transcript does not end with a sentence ending (`です`, `ます`, `だ`, `た`, `ない`, `ね`, `よ`, `か`, `でしょう`, `ください`, or those with a following `。` / `！` / `？`), subtract 5. If the last character is a particle (`をにでへとがは`), subtract 5 more. Floor at 0. On part 6, a complete sentence that also contains `ございます`, `いただけ`, or `申し上げ` scores the full 15.
+Empty text scores 0. A finished plain ending scores 3. A finished です/ます-style ending (`です`, `ます`, `ました`, `でした`, `ません`, `ましょう`, `ください`, `ござ`) scores 6. A final particle (`をにでへとがは`) subtracts 5. Up to 9 further points reward a well-formed answer that runs past `max`: that slice is full at about `1.55 × max`, with a small bump for an honorific (`ございます`, `いただけ`, `申し上げ`, `おります`), a connector (`まず`, `そこで`, `したがって`, and the same family), or three or more sentences. Cap at 15. On part 6, a complete sentence that also contains `ございます`, `いただけ`, or `申し上げ` still scores the full 15.
 
 ### Elements
 

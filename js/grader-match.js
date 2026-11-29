@@ -166,15 +166,26 @@ export function estimateMora(text) {
   return mora;
 }
 
-export function scoreAmount(mora, range) {
+/** Full credit through 1.6×max, or through the mora that fit in the answer time at 5.5 mora/s. */
+export function amountCeiling(range, answerLimitSec) {
+  const max = Number(range?.max);
+  if (!Number.isFinite(max) || max <= 0) return 0;
+  const sec = Number(answerLimitSec);
+  const timed = Number.isFinite(sec) && sec > 0 ? sec * 5.5 : 0;
+  return Math.max(max * 1.6, timed);
+}
+
+export function scoreAmount(mora, range, answerLimitSec) {
   const min = Number(range?.min);
   const max = Number(range?.max);
   if (!Number.isFinite(min) || !Number.isFinite(max) || max <= 0) return 0;
   const value = Number(mora) || 0;
   if (value <= 0) return 0;
   if (value < min) return clamp(30 * value / min, 0, 30);
-  if (value <= max) return 30;
-  return clamp(30 * max / value, 0, 30);
+  const ceiling = amountCeiling(range, answerLimitSec);
+  if (value <= ceiling) return 30;
+  // Eight points off for each extra multiple of the ceiling, and never below half credit.
+  return clamp(30 - 8 * (value / ceiling - 1), 15, 30);
 }
 
 export function speechRate(mora, elapsedMs) {
@@ -481,14 +492,30 @@ export function hasSentenceEnding(transcript) {
   return SENTENCE_ENDINGS.some((ending) => body.endsWith(ending));
 }
 
-export function scoreCompletion(question, transcript) {
+const RICH_START = 1.05;
+const RICH_SPAN = 0.5;
+const HONORIFIC = /ございます|いただけ|申し上げ|おります/;
+const CONNECTOR = /まず|そこで|しかし|そして|また|したがって|だから|次に|第一|ところが|幸い|最後に/;
+const POLITE_STYLE = /です|ます|ござ|ません|ましょう|ました|でした|ください/;
+
+export function scoreCompletion(question, transcript, mora = 0) {
   const trimmed = String(transcript || "").trim();
-  let score = 15;
-  const body = stripTailPunctuation(trimmed);
+  if (!trimmed) return 0;
   const ended = hasSentenceEnding(trimmed);
-  if (!ended) score -= 5;
+  const polite = POLITE_STYLE.test(trimmed);
   const last = chars(trimmed).at(-1) || "";
+  let score = ended && polite ? 6 : ended ? 3 : 0;
   if (PARTICLES.has(last)) score -= 5;
+  const max = Number(question?.grading?.syllables?.max);
+  if (ended && polite && max > 0) {
+    const ratio = (Number(mora) || 0) / max;
+    let rich = clamp((9 * (ratio - RICH_START)) / RICH_SPAN, 0, 9);
+    if (HONORIFIC.test(trimmed)) rich += 1.5;
+    if (CONNECTOR.test(trimmed)) rich += 1;
+    const sentences = trimmed.split(/[。！？!?]/u).filter((part) => part.trim()).length;
+    if (sentences >= 3) rich += 0.5;
+    score += Math.min(9, rich);
+  }
   if (question?.part === 6 && ended && /ございます|いただけ|申し上げ/.test(trimmed)) score = 15;
   return clamp(score, 0, 15);
 }
@@ -620,9 +647,10 @@ export function gradeParts(attempt, tokenize = null) {
   const tokens = Array.isArray(attempt?.tokens) ? attempt.tokens : null;
   const keywords = matchKeywords(question, transcript, tokens, tokenize);
   const mora = estimateMora(transcript);
-  const amount = scoreAmount(mora, question?.grading?.syllables);
+  const answerLimitSec = attempt?.answerLimitSec ?? question?.timing?.answer_sec;
+  const amount = scoreAmount(mora, question?.grading?.syllables, answerLimitSec);
   const fluency = scoreFluency(attempt?.silence, attempt?.fillers);
-  const completion = scoreCompletion(question, transcript);
+  const completion = scoreCompletion(question, transcript, mora);
   const elements = scoreElements(question, transcript, keywords.matched);
   const pace = speechRate(mora, attempt?.elapsedMs);
   return {

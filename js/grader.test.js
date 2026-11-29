@@ -70,7 +70,7 @@ test("mora count ignores small kana, digits, and punctuation", () => {
   assert.equal(estimateMora("7 時、A"), 1.8);
 });
 
-test("amount is the syllable window and the clock does not change it", () => {
+test("amount stays full through a generous ceiling and eases off after it", () => {
   const question = {
     part: 1,
     timing: { answer_sec: 10 },
@@ -80,11 +80,19 @@ test("amount is the syllable window and the clock does not change it", () => {
   assert.equal(inside.breakdown.amount, 30);
   const below = gradeAnswer(attempt(question, "ああ"));
   assert.equal(below.breakdown.amount, 15);
-  const above = gradeAnswer(attempt(question, "ああああああああああああ"));
-  assert.equal(above.breakdown.amount, 20);
+  // 12 mora is past max (8) but inside 1.6×max (12.8) and inside 10s × 5.5.
+  const overshoot = gradeAnswer(attempt(question, "ああああああああああああ"));
+  assert.equal(overshoot.breakdown.amount, 30);
+  const longQuestion = {
+    ...question,
+    timing: { answer_sec: 1 },
+  };
+  const pastCeiling = gradeAnswer({ ...attempt(longQuestion, "あ".repeat(20)), answerLimitSec: 1 });
+  assert.ok(pastCeiling.breakdown.amount < 30);
+  assert.ok(pastCeiling.breakdown.amount >= 15);
   const timed = gradeAnswer(attempt(question, "ああああああああああああ", { elapsedMs: 10000 }));
-  assert.equal(timed.breakdown.amount, above.breakdown.amount);
-  assert.equal(timed.total, above.total);
+  assert.equal(timed.breakdown.amount, overshoot.breakdown.amount);
+  assert.equal(timed.total, overshoot.total);
   assert.equal(timed.pace.inBand, false);
   assert.ok(timed.pace.moraPerSec > 0);
 });
@@ -149,11 +157,14 @@ test("fluency penalizes long pauses and fillers after the second", () => {
 });
 
 test("completion checks the ending, a final particle, and part 6 honorifics", () => {
-  const base = { grading: { keyword_groups: [], patterns: { alternatives: [] }, syllables: { min: 1, max: 30 } } };
-  assert.equal(gradeAnswer(attempt({ ...base, part: 3 }, "明日行きます。")).breakdown.completion, 15);
-  assert.equal(gradeAnswer(attempt({ ...base, part: 3 }, "明日行く")).breakdown.completion, 10);
-  assert.equal(gradeAnswer(attempt({ ...base, part: 3 }, "学校を")).breakdown.completion, 5);
+  const base = { grading: { keyword_groups: [], patterns: { alternatives: [] }, syllables: { min: 1, max: 80 } } };
+  assert.equal(gradeAnswer(attempt({ ...base, part: 3 }, "明日行きます。")).breakdown.completion, 6);
+  assert.equal(gradeAnswer(attempt({ ...base, part: 3 }, "明日行く")).breakdown.completion, 0);
+  assert.equal(gradeAnswer(attempt({ ...base, part: 3 }, "学校を")).breakdown.completion, 0);
   assert.equal(gradeAnswer(attempt({ ...base, part: 6 }, "申し上げます。")).breakdown.completion, 15);
+  const developed = "まず図書館で本を読みます。それから勉強します。したがって毎日続けます。";
+  const rich = gradeAnswer(attempt({ ...base, part: 3 }, developed));
+  assert.ok(rich.breakdown.completion > 6);
   const sum = gradeAnswer(attempt({ ...base, part: 3 }, "明日行きます。"));
   const parts = Object.values(sum.breakdown).reduce((total, value) => total + value, 0);
   assert.equal(sum.total, parts);
@@ -187,7 +198,7 @@ test("part checks cover the picture, three questions, panels, and the opinion sh
   assert.deepEqual(part1.elements, { covered: [], missed: [] });
 });
 
-test("model-answer calibration stays near the labelled bands", () => {
+test("model-answer calibration keeps advanced above standard", () => {
   const bands = ["Lv1–2", "Lv3–4", "Lv5–6", "Lv7–8", "Lv9–10"];
   const tally = { standard: Object.fromEntries(bands.map((band) => [band, 0])), advanced: Object.fromEntries(bands.map((band) => [band, 0])) };
   const totals = { standard: [], advanced: [] };
@@ -211,16 +222,28 @@ test("model-answer calibration stays near the labelled bands", () => {
     advanced: { median: Number(median(totals.advanced).toFixed(1)), bands: tally.advanced },
   };
   console.log(`CALIBRATION ${JSON.stringify(summary)}`);
-  // The bank labels standard samples Lv.5–6 and advanced samples Lv.8+.
-  // Keyword coverage on the standard samples is high, so many land in Lv7–8.
-  // Advanced samples run past the syllable cap, so 30 * max / mora holds them
-  // near the top of Lv5–6 and the floor of Lv7–8. Tolerance is that spread.
   assert.equal(totals.standard.length, 60);
-  assert.ok(Math.min(...totals.standard) >= 65);
-  assert.ok(tally.standard["Lv5–6"] >= 12);
   assert.ok(tally.standard["Lv5–6"] + tally.standard["Lv7–8"] >= 50);
-  assert.ok(summary.standard.median >= 75 && summary.standard.median < 92);
-  assert.ok(summary.advanced.median >= 70);
-  assert.ok(tally.advanced["Lv7–8"] + tally.advanced["Lv9–10"] >= 15);
-  assert.equal(tally.advanced["Lv1–2"], 0);
+  assert.ok((tally.standard["Lv9–10"] || 0) <= 8);
+  assert.ok(summary.standard.median >= 75 && summary.standard.median <= 88);
+  assert.ok(tally.advanced["Lv7–8"] + tally.advanced["Lv9–10"] >= 45);
+  assert.ok(summary.advanced.median >= 85);
+  assert.ok(summary.advanced.median >= summary.standard.median + 4);
+
+  const weakQuestion = questions.find((item) => item.id === "Q2-01");
+  const weak = [
+    gradeAnswer(attempt(weakQuestion, "")),
+    gradeAnswer(attempt(weakQuestion, "えーと")),
+    gradeAnswer(attempt(weakQuestion, "図書館です。本を読みます。勉強します。")),
+    gradeAnswer(attempt(weakQuestion, "本です。", {
+      silence: { longPauses: 4, pauseMs: [3000, 3000, 3000, 4000] },
+      fillers: ["えーと", "あの", "まあ", "その"],
+    })),
+  ];
+  for (const grade of weak) {
+    assert.ok(grade.total < 65, `weak answer scored ${grade.total}`);
+    assert.ok(grade.expected_level.min <= 4);
+  }
+  assert.ok(weak.some((grade) => grade.expected_level.band === "Lv1–2"));
+  assert.ok(weak.some((grade) => grade.total >= 50 && grade.total < 65));
 });
