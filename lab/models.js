@@ -22,6 +22,19 @@ export const MODELS = [
       "기본 선택입니다. 갤럭시 S24(8GB) 크롬에서 가장 무난하게 올라갑니다. 일본어가 학습에 포함되어 있지만 0.5B라 문법 설명은 짧고 틀릴 수 있습니다.",
   },
   {
+    id: "gemma3-1b-it-q4f16_1-MLC",
+    name: "Gemma 3 1B",
+    downloadMB: 602,
+    wasmMB: 7,
+    vramMB: 711,
+    tier: "s24",
+    group: "S24급에서 여유 있게 (8GB)",
+    qwen3: false,
+    shaderF16: false,
+    blurb:
+      "S24급에서 더 가벼운 실행 메모리(약 0.7GB)를 보는 후보입니다. 받는 크기는 약 600MB로 0.5B보다 큽니다. 일본어 특화 모델은 아닙니다.",
+  },
+  {
     id: "Qwen3-0.6B-q4f16_1-MLC",
     name: "Qwen3 0.6B",
     downloadMB: 350,
@@ -59,6 +72,32 @@ export const MODELS = [
     shaderF16: true,
     blurb:
       "일본어로 추가 학습된 Gemma 2 2B입니다. shader-f16이 필요하고 약 1.5GB를 받습니다. 품질 비교용이며 S24에는 권하지 않습니다.",
+  },
+  {
+    id: "gemma-4-E2B-it-q4f16_1-MLC",
+    name: "Gemma 4 E2B",
+    downloadMB: 2831,
+    wasmMB: 12,
+    vramMB: 3387,
+    tier: "s26",
+    group: "플래그십 폰 (S26 Ultra) · PC",
+    qwen3: false,
+    shaderF16: true,
+    blurb:
+      "shader-f16이 있을 때의 Gemma 4 E2B입니다. 플래그십 폰이나 PC용. 가중치 약 2.8GB(텍스트+오디오)이고 예상 GPU 메모리는 약 3.4GB입니다. 이 페이지는 텍스트만 보냅니다. S26 Ultra의 maxBuffer 2048MB보다 커서 실패할 수 있지만, 막아 두지는 않습니다.",
+  },
+  {
+    id: "gemma-4-E2B-it-q4f32_1-MLC",
+    name: "Gemma 4 E2B f32",
+    downloadMB: 2831,
+    wasmMB: 12,
+    vramMB: 3863,
+    tier: "s26",
+    group: "플래그십 폰 (S26 Ultra) · PC",
+    qwen3: false,
+    shaderF16: false,
+    blurb:
+      "shader-f16이 없는 GPU용 Gemma 4 E2B입니다. 다운로드는 f16과 같이 약 2.8GB이고, 예상 GPU 메모리는 약 3.9GB입니다. 텍스트만 사용합니다.",
   },
   {
     id: "Qwen3-1.7B-q4f16_1-MLC",
@@ -107,6 +146,7 @@ const TIER_LABEL = {
   s24: "S24급 권장",
   "s24-tight": "S24급 주의",
   flagship: "플래그십·PC",
+  s26: "S26·PC",
   desktop: "데스크톱",
   "desktop-high": "고사양 PC",
 };
@@ -129,6 +169,22 @@ export function formatSizeMB(mb) {
 
 export function isDesktopTier(tier) {
   return tier === "desktop" || tier === "desktop-high";
+}
+
+/** Notes when a model is larger than what the browser reported. Empty means no extra warning. */
+export function limitNotes(model, limits) {
+  const notes = [];
+  const maxBufferMB = limits?.maxBufferMB;
+  const deviceMemoryGB = limits?.deviceMemoryGB;
+  if (maxBufferMB && model.vramMB > maxBufferMB) {
+    notes.push(
+      `예상 GPU 메모리 ${Math.round(model.vramMB)}MB가 이 기기의 maxBuffer ${maxBufferMB}MB보다 큽니다.`,
+    );
+  }
+  if (deviceMemoryGB && model.vramMB > deviceMemoryGB * 1024 * 0.45) {
+    notes.push(`deviceMemory ${deviceMemoryGB}GB에 비해 모델이 큽니다.`);
+  }
+  return notes;
 }
 
 /**

@@ -10,7 +10,7 @@
       name="description"
       content="서버 없이 브라우저 안에서 일본어 답안의 문법과 자연스러움을 시험하는 SJPT 실험 페이지입니다."
     />
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="style.css?v=__BUILD_SHA__" />
   </head>
   <body>
     <header class="site-header">
@@ -28,6 +28,12 @@
           <h2 id="capability-title">이 기기</h2>
           <p id="cap-status" class="status">확인하는 중…</p>
         </div>
+        <p id="build-stamp" class="hint"></p>
+        <div class="cache-actions">
+          <button type="button" id="btn-reload" class="ghost">새 버전 불러오기 / 앱 캐시 지우기</button>
+          <button type="button" id="btn-delete-models" class="danger">받은 모델 삭제</button>
+        </div>
+        <p class="hint">새 버전 불러오기는 페이지 스크립트 캐시만 지웁니다. 받아 둔 모델 가중치는 남습니다.</p>
         <dl class="facts" id="cap-facts">
           <div>
             <dt>WebGPU</dt>
@@ -137,13 +143,13 @@
         <p id="download-dialog-text"></p>
         <div class="row dialog-actions">
           <button type="submit" value="cancel" class="ghost">취소</button>
-          <button type="submit" value="ok" class="primary">받기</button>
+          <button type="submit" id="dialog-ok" value="ok" class="primary">받기</button>
         </div>
       </form>
     </dialog>
 
     <p id="copy-status" class="sr-only" aria-live="polite"></p>
-    <script type="module" src="app.js"></script>
+    <script type="module" src="app.js?v=__BUILD_SHA__"></script>
     <noscript>
       <p>이 실험 페이지는 JavaScript가 필요합니다.</p>
     </noscript>
