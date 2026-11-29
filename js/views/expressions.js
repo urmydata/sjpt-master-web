@@ -93,7 +93,7 @@ async function renderExprList() {
         h("a", { href: `#/expr/${expr.id}` }, [
           h("span", { class: "q-title" }, [
             renderJaInline(expr.ja_furigana, expr.ja, showFuri),
-            h("span", { class: "muted" }, [` · ${expr.ko} · ${meta}`]),
+            h("span", { class: "muted" }, [`${expr.ko} · ${meta}`]),
           ]),
           fail ? h("span", { class: "badge weak" }, ["다시"]) : h("span", { class: "badge" }, [expr.level]),
         ]),
@@ -241,7 +241,7 @@ async function renderExprDetail(id) {
       h("h3", {}, ["예문"]),
       ...examples,
     ]),
-    fluency,
+    ...(fluency ? [fluency] : []),
     h("section", { class: "card" }, [
       h("h3", {}, ["관련 문항"]),
       questions,
@@ -469,7 +469,7 @@ async function renderExprReview() {
       h("a", { href: `#/expr/${expr.id}` }, [
         h("span", { class: "q-title" }, [
           renderJaInline(expr.ja_furigana, expr.ja, showFuri),
-          h("span", { class: "muted" }, [` · ${expr.ko}`]),
+          h("span", { class: "muted" }, [expr.ko]),
         ]),
         h("span", { class: "badge weak" }, [`${card.box ?? 1}상자`]),
       ]),

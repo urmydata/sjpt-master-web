@@ -41,3 +41,16 @@ test("build and validate pass", async () => {
   const result = validateExpressions(doc.expressions, questions);
   assert.equal(result.ok, true, result.errors?.map((e) => e.message).join("; "));
 });
+test("expression furigana: counters, fixed readings, okurigana outside ruby", async () => {
+  const { readFileSync } = await import("node:fs");
+  const data = JSON.parse(readFileSync(new URL("../data/expressions.json", import.meta.url), "utf8"));
+  const list = data.expressions ?? data;
+  const flat = (segs) => segs.map((s) => (s.reading ? `${s.text}(${s.reading})` : s.text)).join("");
+  const all = list.flatMap((e) => [flat(e.ja_furigana), ...e.examples.map((x) => flat(x.ja_furigana))]).join("\n");
+  for (const want of ["年目(ねんめ)", "時(じ)です", "十時(じゅうじ)", "二時間(にじかん)", "四日(よっか)", "日本語(にほんご)", "日本(にほん)の", "申(もう)します", "お願(ねが)い", "降(ふ)りました", "飛(と)び乗(の)り", "バス停(てい)"]) {
+    assert.ok(all.includes(want), `missing ${want}`);
+  }
+  for (const bad of ["年(とし)目", "時(とき)", "降(お)り", "語(かたり)", "申し(もうし)"]) {
+    assert.ok(!all.includes(bad), `unexpected ${bad}`);
+  }
+});
