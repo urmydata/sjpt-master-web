@@ -1,4 +1,4 @@
-import { analyzeJapanese, FINDING_LABELS, applyRuleFixes, parseFeedback } from "./analyze.js?v=__BUILD_SHA__";
+import { analyzeJapanese, FINDING_LABELS, applyRuleFixes, parseFeedback, stripEmptyThink } from "./analyze.js?v=__BUILD_SHA__";
 import { BUILD_SHA, BUILD_TIME, buildLabel } from "./build.js?v=__BUILD_SHA__";
 import { describeBrowser, isModelWeightCache } from "./browser.js?v=__BUILD_SHA__";
 import {
@@ -928,6 +928,8 @@ async function readStream(request) {
     }
     if (chunk?.usage) usage = chunk.usage;
   }
+  raw = stripEmptyThink(raw);
+  streamNode.textContent = raw;
   return { ttftMs, totalMs: performance.now() - started, usage, raw };
 }
 
@@ -1005,6 +1007,14 @@ function renderLlm(result) {
   strong.textContent = hybrid.score === null || hybrid.score === undefined ? "—" : String(hybrid.score);
   score.append(strong, document.createTextNode(" / 5 자연스러움"));
   wrap.append(score);
+  for (const item of hybrid.findings || []) {
+    const card = document.createElement("div");
+    card.className = "error-item";
+    const fix = item.fix ? item.fix : item.span ? "삭제" : "—";
+    card.append(line("틀린 부분", item.span ? `「${item.span}」 → ${fix}` : "—"));
+    card.append(line("설명", item.message || "—"));
+    wrap.append(card);
+  }
   const rewrite = document.createElement("div");
   rewrite.className = "rewrite";
   rewrite.append(line("더 자연스러운 문장", hybrid.rewrite || "—"));
@@ -1125,6 +1135,13 @@ function buildReportText() {
     lines.push(`score: ${hybrid?.score ?? llm.parsed.score ?? "none"}`);
     lines.push(`scoreCapped: ${hybrid?.scoreCapped === true}`);
     lines.push(`rewrite: ${hybrid?.rewrite || llm.parsed.rewrite || "none"}`);
+    lines.push("llmRuleFindings:");
+    const findings = hybrid?.findings || [];
+    if (findings.length === 0) lines.push("- none");
+    for (const item of findings) {
+      lines.push(`- span: ${item.span || "none"} → ${item.fix || "삭제"}`);
+      lines.push(`  message: ${item.message || "none"}`);
+    }
     lines.push(`rewriteSource: ${hybrid?.rewriteSource || "none"}`);
     lines.push(`rewriteSourceLabel: ${rewriteSourceLabel(hybrid?.rewriteSource)}`);
     lines.push(`repairedRewrite: ${hybrid?.repairedRewrite === true}`);

@@ -78,6 +78,11 @@ export function repairTruncatedJson(fragment) {
   return body;
 }
 
+/** Empty think tags are not part of the answer. Non-empty think text stays visible. */
+export function stripEmptyThink(raw) {
+  return String(raw || "").replace(/<think>\s*<\/think>/gi, "").trim();
+}
+
 export function parseFeedback(raw) {
   const original = typeof raw === "string" ? raw : "";
   let text = original.replace(/<think>[\s\S]*?<\/think>/gi, " ");
