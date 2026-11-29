@@ -17,12 +17,12 @@ const markdown = readFileSync(join(root, "content/source/question-bank.md"), "ut
 const doc = buildDocument(markdown);
 const byId = new Map(doc.questions.map((question) => [question.id, question]));
 
-test("the bank parses to 96 questions with the part counts", () => {
+test("the bank parses to 116 questions with the part counts", () => {
   assert.equal(doc.version, 1);
-  assert.equal(doc.questions.length, 96);
+  assert.equal(doc.questions.length, 116);
   const counts = {};
   for (const question of doc.questions) counts[question.part] = (counts[question.part] ?? 0) + 1;
-  assert.deepEqual(counts, { 1: 20, 2: 16, 3: 20, 4: 8, 5: 12, 6: 20 });
+  assert.deepEqual(counts, { 1: 20, 2: 16, 3: 20, 4: 18, 5: 12, 6: 30 });
 });
 
 test("committed questions.json matches the generator", () => {
