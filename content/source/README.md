@@ -1,12 +1,15 @@
 # Content source (M0)
 
-- `question-bank.md` — Markdown export of the owner's Google Doc
-  **"SJPT 문제 은행 (초급·중급·상급 파트별 실전 문항집)"**, Doc id `1A8bbeB9SZUys0U6okltwNg1DgmFpIA4FVtuUm1yYiug`.
-  60 questions: Part 1 ×14, Part 2 ×10, Part 3 ×14, Part 4 ×8, Part 5 ×6, Part 6 ×8.
-  The Google Doc is the source of truth; edit content there, not here.
-- `../../assets/img/Q2-01.webp … Q2-10.webp, Q5-01.webp … Q5-06.webp` — Part 2 / Part 5 visuals,
-  converted from the PNG originals in Drive folder "SJPT 문제 은행 시각 자료 (Part 2 & Part 5)"
-  (id `1IOutP77tT0ipyZ15r9Uwkzs2Dgiv2HBL`). Originals stay in Drive only.
+- `question-bank.md` — Markdown export of the owner's Google Docs
+  **"SJPT 문제 은행 (초급·중급·상급 파트별 실전 문항집)"**, Doc id `1A8bbeB9SZUys0U6okltwNg1DgmFpIA4FVtuUm1yYiug`
+  (original 60 questions), plus **"SJPT 실전 모의고사 문제 은행 Vol.2 (신규 파트별 문항집)"**,
+  Doc id `1luXAZlkAFRUDpaU2OqUuVBqAY3LG8Zh4JcuU-9X80o0` (36 appended questions, IDs continue per part).
+  96 questions: Part 1 ×20, Part 2 ×16, Part 3 ×20, Part 4 ×8, Part 5 ×12, Part 6 ×20.
+  The Google Docs are the source of truth; edit content there, not here.
+- `../../assets/img/Q2-01.webp … Q2-16.webp, Q5-01.webp … Q5-12.webp` — Part 2 / Part 5 visuals,
+  converted from the PNG originals in Drive folders "SJPT 문제 은행 시각 자료 (Part 2 & Part 5)"
+  (id `1IOutP77tT0ipyZ15r9Uwkzs2Dgiv2HBL`) and "SJPT 실전 모의고사 문제 은행 Vol.2"
+  (id `1z7j3hEkv63QkpZkooV5ti56t8T0uLhtm`). Originals stay in Drive only.
 
 ## Level field
 Each question has an editable level: Parts 1–3 in the `난이도 / 카테고리: <level> / <category>` line,
