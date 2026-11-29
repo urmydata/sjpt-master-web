@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { advanceTimer, createCountdown, initialTimer, PART4_MARKS_SEC, playBeep } from "./timer.js";
+import { PART_META } from "./content.js";
+import { advanceTimer, createCountdown, initialTimer, playBeep } from "./timer.js";
+
+test("official part clocks match PART_META", () => {
+  assert.deepEqual(PART_META[1], { name: "자기소개", prep_sec: 0, answer_sec: 10 });
+  assert.deepEqual(PART_META[2], { name: "그림 보고 답하기", prep_sec: 3, answer_sec: 6 });
+  assert.deepEqual(PART_META[7], { name: "스토리 구성", prep_sec: 30, answer_sec: 90 });
+});
 
 test("a part with no prep counts down the answer and beeps at the end", () => {
   const timing = { prep_sec: 0, answer_sec: 10 };
@@ -27,23 +34,16 @@ test("prep time beeps into the answer, then the answer beeps at the end", () => 
   assert.deepEqual(done.events, [{ type: "beep" }]);
 });
 
-test("part 4 marks fire when answer time crosses 6s and 13s", () => {
-  const timing = { prep_sec: 0, answer_sec: 20 };
-  const started = initialTimer(timing, { part4: true });
-  assert.deepEqual(PART4_MARKS_SEC, [6, 13]);
-  const jumped = advanceTimer(started, 20000, timing);
-  assert.equal(jumped.state.phase, "done");
-  assert.deepEqual(
-    jumped.events.filter((event) => event.type === "part4").map((event) => event.sec),
-    [6, 13],
-  );
-  assert.equal(jumped.events.filter((event) => event.type === "beep").length, 1);
-
-  const atSix = advanceTimer(started, 6000, timing);
-  assert.deepEqual(atSix.state.part4MarksSec, [6]);
-  const atThirteen = advanceTimer(atSix.state, 7000, timing);
-  assert.deepEqual(atThirteen.state.part4MarksSec, [6, 13]);
-  assert.equal(atThirteen.state.phase, "recording");
+test("a long answer emits boundary beeps only", () => {
+  const timing = { prep_sec: 15, answer_sec: 25 };
+  const started = initialTimer(timing);
+  const prepDone = advanceTimer(started, 15000, timing);
+  assert.deepEqual(prepDone.events, [{ type: "beep" }]);
+  const mid = advanceTimer(prepDone.state, 12000, timing);
+  assert.deepEqual(mid.events, []);
+  const done = advanceTimer(mid.state, 13000, timing);
+  assert.deepEqual(done.events, [{ type: "beep" }]);
+  assert.equal(done.state.phase, "done");
 });
 
 function manualClock() {
@@ -120,30 +120,6 @@ test("prep beeps into the answer, and stopping cancels the rest", () => {
   clock.advance(40000);
   assert.equal(timer.getState().phase, "recording");
   assert.deepEqual(tones, ["beep"]);
-});
-
-test("part 4 countdown reports the 6s and 13s marks to the listener", () => {
-  const clock = manualClock();
-  const marks = [];
-  const timer = createCountdown({
-    timing: { prep_sec: 0, answer_sec: 20 },
-    part4: true,
-    beep: () => {},
-    now: clock.now,
-    schedule: clock.schedule,
-    cancel: clock.cancel,
-    onChange(_state, events) {
-      for (const event of events) {
-        if (event.type === "part4") marks.push(event.sec);
-      }
-    },
-  });
-  timer.start();
-  clock.advance(6000);
-  assert.deepEqual(marks, [6]);
-  clock.advance(7000);
-  assert.deepEqual(marks, [6, 13]);
-  assert.equal(timer.getState().phase, "recording");
 });
 
 test("playBeep resumes a suspended context before the tone", async () => {

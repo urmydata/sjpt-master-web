@@ -11,7 +11,7 @@ registerHooks({
   },
 });
 
-const { createPracticeSession } = await import("./practice.js");
+const { buildTaskBrief, createPracticeSession } = await import("./practice.js");
 
 const LIMITS = {
   1: { prep_sec: 0, answer_sec: 10 },
@@ -28,12 +28,12 @@ function makeQuestion(part, extra = {}) {
   return {
     id: extra.id ?? `Q${part}-01`,
     part,
-    task: extra.task ?? (threeQuestions ? "situation" : "intro"),
+    task: extra.task ?? (threeQuestions ? "situation" : part === 7 ? "story" : part === 4 ? "explain" : "intro"),
     subtype: threeQuestions ? "three-questions" : extra.subtype ?? null,
     timing: LIMITS[part],
     question: { ja_tts: extra.ja_tts ?? "これはテストです。" },
     situation: threeQuestions ? "여행사에 전화했습니다." : null,
-    prompts: threeQuestions ? ["첫 질문", "둘째 질문", "셋째 질문"] : null,
+    prompts: threeQuestions ? ["첫 질문", "둘째 질문", "셋째 질문"] : extra.prompts ?? null,
     connectors: extra.connectors ?? null,
   };
 }
@@ -131,6 +131,55 @@ function harness(part, overrides = {}) {
   };
 }
 
+test("buildTaskBrief lists guides without clock prefixes and skips connector keys", () => {
+  class FakeElement {
+    constructor() {
+      this.childNodes = [];
+      this.className = "";
+      this.textContent = "";
+    }
+    append(node) {
+      this.childNodes.push(node);
+      if (node?.textContent) this.textContent += node.textContent;
+    }
+    querySelectorAll(selector) {
+      const items = [];
+      const walk = (node) => {
+        for (const child of node.childNodes ?? []) {
+          if (child.className === "question-guides") {
+            for (const li of child.childNodes ?? []) {
+              if (selector === ".question-guides li") items.push(li);
+            }
+          }
+          walk(child);
+        }
+      };
+      walk(this);
+      return items;
+    }
+  }
+  const previous = globalThis.document;
+  globalThis.document = { createElement: () => new FakeElement() };
+  try {
+    const brief = buildTaskBrief({
+      situation: "여행 상담",
+      prompts: ["첫 질문", "둘째 질문", "셋째 질문"],
+      connectors: {
+        steps: [{ options: [{ ja: "そこで", ko: "그래서" }] }],
+      },
+    });
+    const text = brief.textContent || "";
+    assert.match(text, /여행 상담/);
+    assert.match(text, /첫 질문/);
+    assert.equal(text.includes("そこで"), false);
+    assert.equal(text.includes("6초"), false);
+    assert.equal(text.includes("0–"), false);
+    assert.equal(brief.querySelectorAll(".question-guides li").length, 3);
+  } finally {
+    globalThis.document = previous;
+  }
+});
+
 test("subscribe reports the idle session immediately and unsubscribe stops updates", async () => {
   const { session } = harness(1);
   const seen = [];
@@ -159,47 +208,33 @@ test("every part reaches an attempt with that part's answer limit", async () => 
     assert.equal(attempt.elapsedMs, timing.answer_sec * 1000);
     assert.equal(attempt.transcript, "");
     assert.equal(attempt.audio.durationMs, 1000);
-    if (question.subtype === "three-questions") assert.deepEqual(attempt.part4Marks, { at6: true, at13: true });
-    else assert.equal(attempt.part4Marks, null);
+    assert.equal(attempt.part4Marks, null);
     session.dispose();
   }
 });
 
-test("part 4 alerts at 6s and 13s, then the answer beep ends the attempt", async () => {
-  const { session, clock, tones } = harness(6, { threeQuestions: true, warmup() {} });
-  session.start();
-  await settle();
-  clock.advance(LIMITS[6].prep_sec * 1000);
-  await settle();
-  assert.equal(session.getState().phase, "recording");
-  assert.deepEqual(tones.map((tone) => tone.freq), [880]);
-  clock.advance(6000);
-  await settle();
-  assert.equal(session.getState().phase, "recording");
-  assert.match(session.getState().part4Notice, /6초/);
-  assert.match(session.getState().part4Notice, /둘째 질문/);
-  assert.equal(session.getState().part4Marks.at6, true);
-  assert.equal(session.getState().part4Marks.at13, false);
-  clock.advance(7000);
-  await settle();
-  assert.match(session.getState().part4Notice, /13초/);
-  assert.match(session.getState().part4Notice, /셋째 질문/);
-  assert.deepEqual(
-    tones.map((tone) => tone.freq),
-    [880, 1320, 1320],
-  );
-  clock.advance(LIMITS[6].answer_sec * 1000 - 13000);
-  await settle();
-  assert.equal(session.getState().phase, "done");
-  assert.deepEqual(
-    tones.map((tone) => tone.freq),
-    [880, 1320, 1320, 880],
-  );
-  assert.deepEqual(session.finish().part4Marks, { at6: true, at13: true });
-  session.dispose();
+test("part 4 explain and part 6 three-questions emit only 880Hz boundary beeps", async () => {
+  for (const part of [4, 6]) {
+    const extra = part === 6 ? { threeQuestions: true } : {};
+    const { session, clock, tones } = harness(part, { warmup() {}, ...extra });
+    session.start();
+    await settle();
+    clock.advance(LIMITS[part].prep_sec * 1000);
+    await settle();
+    assert.equal(session.getState().phase, "recording");
+    const startBeeps = tones.filter((tone) => tone.freq === 880).length;
+    assert.ok(startBeeps >= 1, `part ${part} should beep into recording`);
+    clock.advance(LIMITS[part].answer_sec * 1000);
+    await settle();
+    assert.equal(session.getState().phase, "done");
+    assert.equal(tones.some((tone) => tone.freq === 1320), false, `part ${part} must not use mark beeps`);
+    assert.equal(tones.every((tone) => tone.freq === 880), true);
+    assert.equal(session.finish().part4Marks, null);
+    session.dispose();
+  }
 });
 
-test("early finish keeps the time actually used and skips later part 4 marks", async () => {
+test("early finish on three-questions leaves part4Marks null", async () => {
   const { session, clock } = harness(6, { threeQuestions: true, warmup() {} });
   session.start();
   await settle();
@@ -210,7 +245,7 @@ test("early finish keeps the time actually used and skips later part 4 marks", a
   const attempt = await session.stop();
   assert.equal(attempt.elapsedMs, 4000);
   assert.equal(attempt.answerLimitSec, 40);
-  assert.deepEqual(attempt.part4Marks, { at6: false, at13: false });
+  assert.equal(attempt.part4Marks, null);
   assert.equal(session.finish(), attempt);
   assert.equal(session.getState().phase, "done");
   session.dispose();

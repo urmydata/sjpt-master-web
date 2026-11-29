@@ -201,6 +201,13 @@ h4 { font-size: 0.98rem; margin: 0.8rem 0 0.25rem; }
 
 .part-nav a:hover { border-color: var(--accent); }
 
+.question-guides {
+  margin: 0.35rem 0 0.6rem;
+  padding-left: 1.25rem;
+}
+
+.question-guides li { margin: 0.2rem 0; }
+
 .choices {
   display: flex;
   flex-wrap: wrap;

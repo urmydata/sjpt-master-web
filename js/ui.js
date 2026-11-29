@@ -6,7 +6,7 @@
  * See docs/CONTRACTS.md.
  *
  * Optional fields read when Agent A or B add them, ignored when absent:
- * - session.remainingMs, session.part4Marks { at6, at13 }
+ * - session.remainingMs
  * - comment findings[].message / repair / label, and ai.prepareModel / ai.deleteModel
  */
 
@@ -268,7 +268,7 @@ function stat(value, label) {
 
 function renderPartNav(bank, scores) {
   return h("nav", { class: "part-nav", "aria-label": "파트" }, [
-    [1, 2, 3, 4, 5, 6].map((part) => {
+    [1, 2, 3, 4, 5, 6, 7].map((part) => {
       const items = bank.filter((question) => question.part === part);
       const done = items.filter((question) => scores.has(question.id)).length;
       return h("a", { href: `#/browse/${part}/all` }, [
@@ -325,7 +325,7 @@ function renderSelect(bank) {
     h("p", { class: "muted" }, [
       "난이도를 고르면 그 묶음만 홈에 보이고, 고른 난이도가 저장됩니다. 배지는 최근 점수입니다.",
     ]),
-    ...[1, 2, 3, 4, 5, 6].map((part) => {
+    ...[1, 2, 3, 4, 5, 6, 7].map((part) => {
       const items = bank.filter((question) => question.part === part);
       const done = items.filter((question) => scores.has(question.id)).length;
       return h("section", { class: "card" }, [
@@ -441,7 +441,73 @@ function questionBody(question, profile, showKo) {
   if (question.question.ko_pron) nodes.push(h("p", { class: "pron", lang: "ko" }, [question.question.ko_pron]));
   if (showKo) nodes.push(h("p", { class: "ko" }, [question.question.ko]));
   if (question.image) nodes.push(zoomFigure(question.image, `${question.title} 그림`));
+  const guides = questionGuidesList(question);
+  if (guides) nodes.push(guides);
   return nodes;
+}
+
+const REGISTER_LABEL = {
+  polite: "です・ます",
+  casual: "반말",
+  honorific: "경어",
+};
+
+const SUBTYPE_LABEL = {
+  "speech-act": "화행 응답",
+  "three-questions": "질문 3개",
+};
+
+function questionGuidesList(question) {
+  const guides = Array.isArray(question.prompts) ? question.prompts : null;
+  if (!guides?.length) return null;
+  return h("ol", { class: "question-guides" }, guides.map((text) => h("li", {}, [text])));
+}
+
+function renderAnswerReference(question) {
+  const blocks = [];
+  if (Array.isArray(question.panels) && question.panels.length) {
+    blocks.push(
+      h("section", { class: "card" }, [
+        h("h3", {}, ["만화 컷"]),
+        h("ul", { class: "panel-list" }, question.panels.map((panel) =>
+          h("li", {}, [h("strong", {}, [panel.label || `${panel.index}컷`]), " ", panel.text || ""]),
+        )),
+      ]),
+    );
+  }
+  const steps = question.connectors?.steps;
+  if (Array.isArray(steps) && steps.length) {
+    const line = steps
+      .map((step) => (step.options ?? []).map((option) => `${option.ja} (${option.ko})`).join(" / "))
+      .join(" → ");
+    blocks.push(
+      h("section", { class: "card" }, [
+        h("h3", {}, ["이야기 접속 표현"]),
+        h("p", { class: "ja", lang: "ja" }, [line]),
+        question.connectors?.text ? h("p", { class: "muted" }, [question.connectors.text]) : null,
+      ]),
+    );
+  }
+  if (question.situation && Array.isArray(question.prompts) && question.prompts.length) {
+    blocks.push(
+      h("section", { class: "card" }, [
+        h("h3", {}, ["질문 가이드"]),
+        h("p", {}, [question.situation]),
+        h("ol", { class: "question-guides" }, question.prompts.map((text) => h("li", {}, [text]))),
+      ]),
+    );
+  }
+  if (Array.isArray(question.visual?.elements) && question.visual.elements.length) {
+    blocks.push(
+      h("section", { class: "card" }, [
+        h("h3", {}, ["그림 메모 (채점 안 함)"]),
+        h("ul", {}, question.visual.elements.map((item) =>
+          h("li", {}, [`${item.label}: ${item.text}`]),
+        )),
+      ]),
+    );
+  }
+  return blocks.length ? blocks : null;
 }
 
 function zoomFigure(src, alt) {
@@ -491,12 +557,6 @@ function mountSession(session, question, profile) {
   caption.setAttribute("aria-live", "polite");
   const clock = h("strong", { class: "timer-clock" }, ["–"]);
   const budget = h("p", { class: "muted timer-budget" }, [""]);
-  const marks = question.part === 4
-    ? h("ol", { class: "part4-marks" }, [
-        h("li", { "data-mark": "6" }, ["6초"]),
-        h("li", { "data-mark": "13" }, ["13초"]),
-      ])
-    : null;
   const transcript = h("p", { class: "transcript", lang: "ja" }, ["아직 받아쓴 문장이 없습니다."]);
   const mic = h("div", { class: "mic-box" });
   const startBtn = h("button", { type: "button", onclick: () => void session.start() }, ["시작"]);
@@ -510,13 +570,6 @@ function mountSession(session, question, profile) {
     clock.textContent = model.clock;
     clock.classList.toggle("is-static", !model.counting);
     budget.textContent = model.budget;
-    if (marks) {
-      for (const item of marks.querySelectorAll("[data-mark]")) {
-        const sec = item.getAttribute("data-mark");
-        const on = sec === "6" ? state.part4Marks?.at6 : state.part4Marks?.at13;
-        item.classList.toggle("hit", Boolean(on));
-      }
-    }
     const said = String(state.transcript || "").trim();
     transcript.textContent = said || "아직 받아쓴 문장이 없습니다.";
     const micKey = `${state.mic}\n${state.micHelp}`;
@@ -531,7 +584,7 @@ function mountSession(session, question, profile) {
   const node = h("div", { class: "card session-card" }, [
     h("h3", {}, ["연습"]),
     h("p", { class: "muted" }, ["시작을 누르면 질문 듣기, 준비, 답변이 이어집니다."]),
-    h("div", { class: "timer" }, [caption, clock, budget, marks]),
+    h("div", { class: "timer" }, [caption, clock, budget]),
     h("h3", {}, ["받아쓰기"]),
     transcript,
     mic,
@@ -685,6 +738,7 @@ function renderResult(bank) {
   const profile = loadState().profile;
   const presentation = aiPresentation(item.ai);
   const findings = presentation.findings || [];
+  const reference = question ? renderAnswerReference(question) : null;
   return h("section", { "data-screen": "result" }, [
     h("p", { class: "back" }, [h("a", { href: "#/" }, ["문제로 돌아가기"])]),
     h("h2", {}, ["결과"]),
@@ -708,6 +762,7 @@ function renderResult(bank) {
     ]),
     h("p", { class: "source-note" }, ["점수는 규칙으로 계산했습니다. AI 코멘트는 이 숫자를 바꾸지 않습니다."]),
     question?.image ? zoomFigure(question.image, `${question.title} 그림`) : null,
+    ...(reference ?? []),
     h("div", { class: "pair" }, [
       renderKeywordCard(item.keywords),
       renderElementCard(item.elements),
@@ -1295,7 +1350,16 @@ function renderJapanese(question, furiganaOn) {
 function metaLine(question) {
   const category = question.category ? ` · ${question.category}` : "";
   const name = PART_META[question.part]?.name;
-  return `Part ${question.part}${name ? ` ${name}` : ""} · ${question.level}${category} · ${timingLine(question.timing)}`;
+  const notes = [];
+  if (question.part === 3) {
+    if (question.interlocutor) notes.push(`상대 ${question.interlocutor}`);
+    if (question.register && REGISTER_LABEL[question.register]) notes.push(REGISTER_LABEL[question.register]);
+  }
+  if (question.part === 6 && question.subtype && SUBTYPE_LABEL[question.subtype]) {
+    notes.push(SUBTYPE_LABEL[question.subtype]);
+  }
+  const noteText = notes.length ? ` · ${notes.join(" · ")}` : "";
+  return `Part ${question.part}${name ? ` ${name}` : ""} · ${question.level}${category}${noteText} · ${timingLine(question.timing)}`;
 }
 
 function timingLine(timing) {
