@@ -111,6 +111,28 @@ test("fluent off-topic opinion is invalid with task zero and capped fluency mark
   assert.notEqual(grade.skills.fluency.mark, "상");
 });
 
+test("broad matchers still fail minimal and off-topic answers", async () => {
+  const tokenizer = await warmNodeTokenizer();
+  assert.ok(tokenizer);
+  setTokenizer(tokenizer);
+  try {
+    const part1 = questions.find((item) => item.id === "Q1-01");
+    const minimal = gradeAnswer(attempt(part1, "はい。", { elapsedMs: 2000 }));
+    assert.equal(minimal.validity, "invalid");
+    assert.ok(minimal.total < 35, `minimal intro should stay low (${minimal.total})`);
+
+    const part3 = questions.find((item) => item.id === "Q3-01");
+    const gibberish = gradeAnswer(attempt(part3, "昨日映画を見ました。おいしかったです。", {
+      elapsedMs: part3.timing.answer_sec * 1000,
+    }));
+    assert.equal(gibberish.validity, "invalid");
+    assert.ok(gibberish.total < 45, `off-topic dialogue should stay low (${gibberish.total})`);
+    assert.ok(gibberish.expected_level.level <= 3);
+  } finally {
+    setTokenizer(null);
+  }
+});
+
 test("perfect 초급 part 1 cannot exceed level 4", () => {
   const question = questions.find((item) => item.id === "Q1-01");
   const grade = gradeAnswer(attempt(question, question.answers.advanced.ja, {

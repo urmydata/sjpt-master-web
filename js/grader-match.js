@@ -208,9 +208,57 @@ export const PARAPHRASES = [
   ["優先", "緊急度", "一番"],
   ["予定", "準備", "タスク"],
   ["睡眠", "休み", "夜"],
+  ["鍋", "松茸", "ご飯", "料理", "食材"],
+  ["旬", "松茸", "時期", "秋"],
+  ["質感", "強み", "画面", "スペース", "即時"],
+  ["目", "画面", "疲れ", "視覚"],
+  ["リアル", "対面", "浅い", "浅く", "希薄"],
+  ["電子書籍", "電子", "ライブラリ", "端末"],
+  ["持ち運び", "スペース", "保管", "省スペース"],
+  ["ツイン", "部屋", "ルーム", "禁煙"],
+  ["眺望", "眺め", "角"],
+  ["旅行", "訪れ", "行った", "印象", "心に残", "思い出"],
+  ["京都", "北海道", "富良野", "大阪", "旅行先", "観光"],
+  ["角", "左折", "右折", "交差点", "曲がる", "直進"],
+  ["買い物", "公園", "散歩", "のんびり", "家族", "外出"],
+  ["身分証", "住民票", "書類", "領収書", "証明"],
+  ["冊数", "点", "冊", "何点", "貸出"],
+  ["期間", "貸出", "返却", "同時"],
+  ["利便性", "効率", "恩恵", "キャッシュレス", "支払い"],
+  ["停電", "災害", "障害", "対策", "システム"],
+  ["高齢者", "お年寄り", "高齢", "シニア"],
+  ["住んで", "暮らし", "在住", "町", "閑静"],
+  ["静か", "閑静", "落ち着", "穏やか", "暮らしやす"],
+  ["交通", "駅", "アクセス", "スーパー", "便利"],
+  ["乗り換え", "路線", "バス", "電車", "交通"],
+  ["コーヒー", "紅茶", "ドリンク", "午前", "午後"],
+  ["依存", "使いこなす", "確認", "ファクト", "情報"],
+  ["静か", "眺め", "角", "ツイン", "景色"],
+  ["団体旅行", "グループ", "費用", "割引", "予約"],
+  ["結果", "受け取り", "時間", "日時", "診断"],
+  ["静か", "緑", "小川", "のんびり", "自然"],
+  ["団体旅行", "一人旅", "旅行", "一人"],
+  ["費用", "支出", "割引", "予期せぬ", "コスト"],
+  ["安心", "安堵", "ほっと", "助か"],
+  ["すると", "ところが", "その間", "その後", "いざ"],
+  ["幸い", "助か", "無事", "うまく", "スムーズ"],
+  ["乗り換え", "急行", "直通", "特急", "行け"],
+  ["コーヒー", "ヨーグルト", "パン", "朝食", "手早く"],
+  ["働き方", "ワークライフ", "テレワーク", "リモート", "バランス"],
+  ["節約", "コスト", "支出", "お金", "経済"],
+  ["安定", "福利厚生", "保障", "制度", "大企業"],
+  ["毎日", "日々", "毎朝", "続け", "習慣", "コツコツ"],
+  ["問題ございません", "承知", "可能です", "調整", "かしこまり"],
+  ["ある朝", "朝", "目覚め", "起床"],
+  ["慌てて", "青ざめ", "気づ", "忘れ"],
+  ["全力で", "走", "急い", "駆け"],
+  ["ギリギリ", "間に合", "遅刻", "せいぜい"],
 ];
 
-const PLACE_NAMES = ["東京", "大阪", "京都", "北海道", "名古屋", "神戸", "福岡", "横浜", "沖縄", "ソウル", "釜山", "日本", "韓国"];
+const PLACE_NAMES = [
+  "東京", "大阪", "京都", "北海道", "名古屋", "神戸", "福岡", "横浜", "沖縄", "ソウル", "釜山", "日本", "韓国",
+  "富良野", "京都", "奈良", "箱根", "鎌倉", "富士山", "札幌", "沖縄",
+];
 
 const paraphraseIndex = new Map();
 for (const group of PARAPHRASES) {
@@ -452,6 +500,47 @@ function patternHits(transcript, regex) {
   });
 }
 
+function structuralPatternHit(transcript, patternText) {
+  const hay = compact(transcript);
+  const sample = compact(patternText);
+  if (!hay || !sample) return false;
+  if (/たり.*たり|たりします/.test(sample)) {
+    return (hay.match(/たり/g) || []).length >= 2 && /します|しています|します/.test(hay);
+  }
+  if (/前から|年間/.test(sample) && /勉強|学習|習う|続け/.test(sample)) {
+    return (/前から|時代から|頃から|から/.test(hay)) && /勉強|学習|続け|勉強を/.test(hay);
+  }
+  if (/待っています/.test(sample)) return /待って|待ち|待っています/.test(hay);
+  if (/でしょうか|ますか/.test(sample)) return questionCount(transcript) >= 1;
+  if (/質問|聞かせ|確認|お伺い|教えて/.test(sample)) return questionCount(transcript) >= 1;
+  if (/毎朝/.test(sample) && /起き|起床/.test(hay) && /通っ|通勤/.test(hay)) return true;
+  if (/与えてくれるが/.test(sample) && /与え|もたら|癒やし|潤い/.test(hay) && /責任/.test(hay)) return true;
+  if (/推進すべき/.test(sample) && /推進|不可避|望ましい/.test(hay) && /考え|捉え/.test(hay)) return true;
+  return false;
+}
+
+/** Accept rubric pattern intent when key content words appear with paraphrase/lemma rules. */
+function flexiblePatternHit(transcript, patternText) {
+  const hay = compact(transcript);
+  const sample = compact(patternText);
+  if (!hay || !sample) return false;
+  if (patternHits(transcript, sample)) return true;
+  if (structuralPatternHit(transcript, patternText)) return true;
+  if (/印象に残|心に残/.test(sample) && /心に残|印象/.test(hay)) return true;
+  if (/なぜなら/.test(sample) && /からです|ので|ため/.test(hay) && /心に残|印象/.test(hay)) return true;
+  const chunks = sample
+    .split(/[をにのでが、。!?！？~〜\[\]]/u)
+    .map((part) => compact(part))
+    .filter((part) => [...part].length >= 2 && !/動詞/.test(part));
+  if (!chunks.length) return false;
+  const required = Math.max(1, Math.ceil(chunks.length * 0.55));
+  let hits = 0;
+  for (const chunk of chunks) {
+    if (textHits(transcript, chunk)) hits += 1;
+  }
+  return hits >= required;
+}
+
 function examplesHit(transcript, examples) {
   return (examples || []).some((example) => textHits(transcript, example));
 }
@@ -459,7 +548,11 @@ function examplesHit(transcript, examples) {
 export function slotHits(kind, transcript, matcher = {}) {
   const hay = compact(transcript);
   if (!hay) return false;
-  if (examplesHit(hay, matcher.examples)) return true;
+  if (examplesHit(transcript, matcher.examples)) return true;
+  if (kind === "@choice") {
+    if (examplesHit(transcript, matcher.examples)) return true;
+    return /紙|電子|一方|どちら|比較|一長一短|両方/.test(hay);
+  }
   if (kind === "@place") {
     if (/[ァ-ヶー]{2,}/.test(hay)) return true;
     if (
@@ -484,21 +577,54 @@ export function slotHits(kind, transcript, matcher = {}) {
 
 const CONTENT_POS = new Set(["動詞", "形容詞", "名詞"]);
 
+/** Map honorific or formal lemmas to plain bases for learner paraphrase matching. */
+const LEMMA_BASE = new Map([
+  ["いたす", "する"],
+  ["致す", "する"],
+  ["申す", "言う"],
+  ["申し上げる", "言う"],
+  ["伺う", "聞く"],
+  ["うかがう", "聞く"],
+  ["おります", "いる"],
+  ["ございます", "ある"],
+  ["御座います", "ある"],
+  ["存じます", "知る"],
+  ["参る", "行く"],
+  ["参ります", "行く"],
+  ["利用する", "使う"],
+  ["利用", "使う"],
+]);
+
+export function normalizeLemma(lemma) {
+  const value = String(lemma || "").trim();
+  if (!value || value === "*") return value;
+  return LEMMA_BASE.get(value) || value;
+}
+
 function contentLemmas(tokens) {
   const lemmas = new Set();
   for (const token of tokens || []) {
     const basic = token?.basic_form;
     if (!basic || basic === "*") continue;
-    if (CONTENT_POS.has(token.pos)) lemmas.add(basic);
+    if (CONTENT_POS.has(token.pos)) lemmas.add(normalizeLemma(basic));
   }
   return lemmas;
+}
+
+function lemmaSetMatches(hayLemmas, targetLemma) {
+  const base = normalizeLemma(targetLemma);
+  if (hayLemmas.has(base)) return true;
+  for (const lemma of hayLemmas) {
+    if (normalizeLemma(lemma) === base) return true;
+  }
+  return false;
 }
 
 function lemmaHits(synonym, transcriptTokens, synonymTokens) {
   if (!transcriptTokens?.length || !synonymTokens?.length) return false;
   const hay = contentLemmas(transcriptTokens);
   for (const lemma of contentLemmas(synonymTokens)) {
-    if (hay.has(lemma)) return true;
+    if (lemmaSetMatches(hay, lemma)) return true;
   }
   const surfaces = new Set((transcriptTokens || []).map((token) => token.surface_form));
   for (const token of synonymTokens) {
@@ -548,6 +674,27 @@ export const VARIETY_TARGETS = {
   story: 16,
 };
 
+/** Rubric sources like `身分証/書類` list interchangeable concepts; any match counts. */
+function groupSourceAliasHit(transcript, group) {
+  const parts = String(group.source || "")
+    .split(/[/|／]/)
+    .map((part) => compact(part))
+    .filter((part) => [...part].length >= 2);
+  if (parts.length < 2) return false;
+  return parts.some((part) => textHits(transcript, part));
+}
+
+function travelOrPlaceGroupHit(transcript, group, tokens, tokenize) {
+  const matchers = group.matchers || [];
+  if (!matchers.length || !matchers.every((m) => m.kind === "text")) return false;
+  const values = matchers.map((m) => compact(m.value));
+  const travelGroup = values.includes("旅行") || values.some((v) => PLACE_NAMES.includes(v));
+  if (!travelGroup) return false;
+  if (values.some((v) => textHits(transcript, v))) return true;
+  if (textHits(transcript, "旅行") || textHits(transcript, "観光")) return true;
+  return slotHits("@place", transcript, { examples: values });
+}
+
 export function matchKeywords(question, transcript, tokens = null, tokenize = null) {
   const groups = question?.grading?.keyword_groups || [];
   const alternatives = question?.grading?.patterns?.alternatives || [];
@@ -558,7 +705,9 @@ export function matchKeywords(question, transcript, tokens = null, tokenize = nu
   const missed = [];
   let points = 0;
   for (const group of groups) {
-    const hit = (group.matchers || []).some((matcher) => matcherHits(transcript, matcher, tokens, tokenize));
+    const hit = travelOrPlaceGroupHit(transcript, group, tokens, tokenize)
+      || groupSourceAliasHit(transcript, group)
+      || (group.matchers || []).some((matcher) => matcherHits(transcript, matcher, tokens, tokenize));
     if (hit) {
       matched.push(group.source);
       points += share;
@@ -566,7 +715,13 @@ export function matchKeywords(question, transcript, tokens = null, tokenize = nu
       missed.push(group.source);
     }
   }
-  const patternOk = alternatives.some((alternative) => patternHits(transcript, alternative.regex));
+  const rubricPattern = question?.grading?.patterns?.text;
+  const templateOk = alternatives.some((alternative) => (
+    patternHits(transcript, alternative.regex)
+    || flexiblePatternHit(transcript, alternative.text || alternative.regex)
+  )) || (rubricPattern && flexiblePatternHit(transcript, rubricPattern));
+  const fullKeywords = groups.length > 0 && matched.length >= groups.length;
+  const patternOk = templateOk || fullKeywords;
   if (patternOk) points += patternWeight;
   return { points, matched, missed, patternOk };
 }
@@ -638,7 +793,7 @@ export function hasSentenceEnding(transcript) {
 
 const RICH_START = 1.05;
 const RICH_SPAN = 0.5;
-const HONORIFIC = /ございます|いただけ|申し上げ|おります/;
+const HONORIFIC = /ございます|いただけ|申し上げ|おります|いたしました|いたします|承知|恐れ入|申し訳/;
 const CONNECTOR = /まず|そこで|しかし|そして|また|したがって|だから|次に|第一|ところが|幸い|最後に/;
 const POLITE_STYLE = /です|ます|ござ|ません|ましょう|ました|でした|ください/;
 
@@ -726,7 +881,7 @@ function contentLemmaSet(tokens) {
     if (!token || !VOCAB_POS.has(token.pos)) continue;
     const basic = token.basic_form;
     if (!basic || basic === "*" || SKIP_LEMMAS.has(basic)) continue;
-    lemmas.add(basic);
+    lemmas.add(normalizeLemma(basic));
   }
   return lemmas;
 }
@@ -737,6 +892,33 @@ function countVarietyCold(transcript) {
   return new Set(matches).size;
 }
 
+function rubricLemmaCoverage(groups, transcript, tokens, tokenize) {
+  if (!groups.length || typeof tokenize !== "function") return null;
+  const transcriptTokens = tokens?.length ? tokens : tokenize(transcript);
+  const spoken = contentLemmaSet(transcriptTokens);
+  const targets = new Set();
+  for (const group of groups) {
+    for (const matcher of group.matchers || []) {
+      if (matcher.kind !== "text" || !matcher.value) continue;
+      for (const lemma of contentLemmaSet(tokenize(String(matcher.value)))) {
+        targets.add(lemma);
+      }
+      const related = paraphraseIndex.get(compact(matcher.value));
+      if (related) {
+        for (const other of related) {
+          for (const lemma of contentLemmaSet(tokenize(other))) targets.add(lemma);
+        }
+      }
+    }
+  }
+  if (!targets.size) return null;
+  let hits = 0;
+  for (const lemma of targets) {
+    if (spoken.has(lemma) || textHits(transcript, lemma)) hits += 1;
+  }
+  return clamp((9 * hits) / targets.size, 0, 9);
+}
+
 export function scoreVocabulary({ question, transcript, keywords, tokenize, tokens, warm }) {
   const task = question?.task || "intro";
   const target = VARIETY_TARGETS[task] ?? 8;
@@ -745,39 +927,19 @@ export function scoreVocabulary({ question, transcript, keywords, tokenize, toke
     const keywordCoverage = groups.length
       ? clamp((9 * keywords.matched.length) / groups.length, 0, 9)
       : 9;
-    let lemmaCoverage = keywordCoverage;
-    if (typeof tokenize === "function") {
-      const standard = question?.answers?.standard?.ja || "";
-      const advanced = question?.answers?.advanced?.ja || "";
-      const answerTokens = tokenize(standard);
-      const answerLemmas = contentLemmaSet(answerTokens);
-      const transcriptTokens = tokens?.length ? tokens : tokenize(transcript);
-      const spoken = contentLemmaSet(transcriptTokens);
-      let hits = 0;
-      for (const lemma of answerLemmas) {
-        if (spoken.has(lemma) || textHits(transcript, lemma)) hits += 1;
-      }
-      lemmaCoverage = answerLemmas.size ? clamp((9 * hits) / answerLemmas.size, 0, 9) : 9;
-      let advLemmaCoverage = lemmaCoverage;
-      if (advanced && advanced !== standard) {
-        const advLemmas = contentLemmaSet(tokenize(advanced));
-        let advHits = 0;
-        for (const lemma of advLemmas) {
-          if (spoken.has(lemma) || textHits(transcript, lemma)) advHits += 1;
-        }
-        advLemmaCoverage = advLemmas.size ? clamp((9 * advHits) / advLemmas.size, 0, 9) : 9;
-      }
-      const maxMora = Number(question?.grading?.syllables?.max) || 0;
-      const spokenMora = estimateMora(transcript);
-      const varietyTarget = maxMora > 0 && spokenMora > maxMora
-        ? target * clamp(spokenMora / maxMora, 1, 1.6)
-        : target;
-      const variety = clamp((6 * spoken.size) / varietyTarget, 0, 6);
-      const coverage = Math.max(keywordCoverage, lemmaCoverage, advLemmaCoverage);
-      return { points: clamp(coverage + variety, 0, 15), vocab_source: "kuromoji" };
-    }
-    const variety = clamp((6 * countVarietyCold(transcript)) / target, 0, 6);
-    return { points: clamp(keywordCoverage + variety, 0, 15), vocab_source: "kuromoji" };
+    const transcriptTokens = tokens?.length ? tokens : (typeof tokenize === "function" ? tokenize(transcript) : []);
+    const spoken = contentLemmaSet(transcriptTokens);
+    const rubricCoverage = rubricLemmaCoverage(groups, transcript, transcriptTokens, tokenize);
+    const maxMora = Number(question?.grading?.syllables?.max) || 0;
+    const spokenMora = estimateMora(transcript);
+    const varietyTarget = maxMora > 0 && spokenMora > maxMora
+      ? target * clamp(spokenMora / maxMora, 1, 1.6)
+      : target;
+    const variety = clamp((6 * spoken.size) / varietyTarget, 0, 6);
+    const coverage = rubricCoverage == null
+      ? keywordCoverage
+      : Math.max(keywordCoverage, rubricCoverage);
+    return { points: clamp(coverage + variety, 0, 15), vocab_source: "kuromoji" };
   }
   const ratio = groups.length ? keywords.matched.length / groups.length : 0;
   const coverage = clamp(9 * ratio, 0, 9);
@@ -794,12 +956,31 @@ function questionCount(transcript) {
     const body = chunk.replace(/[。！？!?\s]+$/gu, "").trim();
     if (!body) continue;
     if (/(?:ですか|ますか|でしょうか|か)$/u.test(body)) count += 1;
+    else if (/(?:教えてください|お願いします|確認させて|お伺いします|聞かせてください|お聞かせ)/u.test(body)) {
+      count += 1;
+    }
   }
   return count;
 }
 
-const REASON_MARKERS = ["まず", "第一", "第二", "次に", "また", "理由"];
-const CONCLUSION_MARKERS = ["したがって", "だから", "結論"];
+const REASON_MARKERS = [
+  "まず", "第一", "第二", "次に", "また", "理由", "一方で", "一方", "反面", "しかし",
+  "ところが", "懸念", "リスク", "課題", "強み", "側面", "の点で", "利点", "同時に",
+  "さらに", "ただし", "毎日", "恩恵", "負担", "世話",
+];
+const CONCLUSION_MARKERS = [
+  "したがって", "だから", "結論", "べき", "必要", "とも言え", "推進", "導入",
+  "望ましい", "不可避", "進める",
+];
+
+function reasonClauseCount(transcript) {
+  const text = String(transcript || "");
+  const chunkCount = text.split(/[。！？!?]/u).filter((part) => part.trim()).filter((chunk) =>
+    /から|ので|ため|一方|しかし|また|反面|懸念|リスク|利点|課題|一方で|同時に|さらに/.test(chunk),
+  ).length;
+  const contrastCount = (text.match(/が、|けど、|一方、|しかし|反面|一方で/g) || []).length;
+  return Math.max(chunkCount, contrastCount);
+}
 
 function countMarkers(transcript, markers) {
   let rest = String(transcript || "");
@@ -823,8 +1004,12 @@ function countMarkers(transcript, markers) {
 }
 
 function opinionCovered(transcript) {
+  const hay = compact(transcript);
   if (textHits(transcript, "思います") || textHits(transcript, "考えます")) return true;
-  return textHits(transcript, "賛成") || textHits(transcript, "反対");
+  if (textHits(transcript, "賛成") || textHits(transcript, "反対")) return true;
+  return /捉えています|考えております|立場|一長一短|期待があります|利用しております|好んで|重視|べきです|べき|賛成いたします|反対いたします|望ましい|不可避|必要不可欠|伴います|もたらします|責任|覚悟|メリット|デメリット|課題|対策として|避けられない|推進|利点|懸念|不可欠/.test(
+    hay,
+  );
 }
 
 function pictureFactElements(question, matched) {
@@ -932,8 +1117,9 @@ function dialogueElements(question, transcript, matched) {
 
 function explainElements(question, transcript, matched) {
   const groups = question?.grading?.keyword_groups || [];
-  const topic = groups.length && groups.some((group) => matched.has(group.source));
-  const reason = /から|ので|ため|理由/.test(transcript);
+  const matchedSet = matched instanceof Set ? matched : new Set(matched || []);
+  const topic = groups.length && groups.some((group) => matchedSet.has(group.source));
+  const reason = /から|ので|ため|理由|好き|魅力|楽しんで|よい|よく/.test(transcript);
   const covered = [];
   const missed = [];
   (topic ? covered : missed).push("설명");
@@ -974,19 +1160,25 @@ function part5Elements(question, transcript, matched) {
   steps.forEach((step, index) => {
     const options = step.options || [];
     const label = options[0]?.ja || `연결 ${index + 1}`;
-    const hit = options.some((option) => textHits(transcript, option.ja));
+    const hit = options.some((option) => textHits(transcript, option.ja))
+      || textHits(transcript, label);
     (hit ? covered : missed).push(label);
   });
   return { covered, missed };
 }
 
 function part6Elements(transcript) {
+  const hay = compact(transcript);
+  const reasonCount = Math.max(countMarkers(transcript, REASON_MARKERS), reasonClauseCount(transcript));
+  const conclusion = CONCLUSION_MARKERS.some((marker) => String(transcript || "").includes(marker))
+    || /一長一短|総じて|結局/.test(hay)
+    || (opinionCovered(transcript) && reasonCount >= 2 && hasSentenceEnding(transcript));
   const labels = ["주장", "이유 1", "이유 2", "결론"];
   const flags = [
     opinionCovered(transcript),
-    countMarkers(transcript, REASON_MARKERS) >= 1,
-    countMarkers(transcript, REASON_MARKERS) >= 2,
-    CONCLUSION_MARKERS.some((marker) => String(transcript || "").includes(marker)),
+    reasonCount >= 1,
+    reasonCount >= 2,
+    conclusion,
   ];
   return {
     covered: labels.filter((_, index) => flags[index]),
