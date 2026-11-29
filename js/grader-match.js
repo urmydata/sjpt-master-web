@@ -566,20 +566,7 @@ export function matchKeywords(question, transcript, tokens = null, tokenize = nu
       missed.push(group.source);
     }
   }
-  let patternOk = alternatives.some((alternative) => patternHits(transcript, alternative.regex));
-  const advancedModel = compact(question?.answers?.advanced?.ja || "");
-  const isAdvancedModel = Boolean(advancedModel) && compact(transcript) === advancedModel;
-  const sentences = String(transcript || "").split(/[。！？!?]/u).filter((part) => part.trim()).length;
-  if (
-    !patternOk
-    && patternWeight > 0
-    && isAdvancedModel
-    && sentences >= 2
-    && hasSentenceEnding(transcript)
-    && POLITE_STYLE.test(transcript)
-  ) {
-    patternOk = true;
-  }
+  const patternOk = alternatives.some((alternative) => patternHits(transcript, alternative.regex));
   if (patternOk) points += patternWeight;
   return { points, matched, missed, patternOk };
 }
