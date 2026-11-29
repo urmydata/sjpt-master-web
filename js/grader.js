@@ -5,9 +5,10 @@
  *
  * Keyword hits use the contract stem rule, conjugation variants, a paraphrase
  * list for model-answer wording, and kuromoji lemmas when a tokenizer is warm
- * or the attempt carries tokens. Amount is the mora window only. Speech rate
- * is reported on `pace` (4.0–5.5 mora/s) and does not change the total:
- * long silences already belong to fluency.
+ * or the attempt carries tokens. Amount stays at 30 from the syllable minimum
+ * through a generous ceiling (1.6×max, or the mora that fit in the answer
+ * time at 5.5 mora/s). Past that the penalty is gentle. Pace is reported and
+ * does not change the total; long silences belong to fluency.
  */
 import { gradeParts } from "./grader-match.js?v=__BUILD_SHA__";
 import { peekTokenizer } from "./grader-tokenize.js?v=__BUILD_SHA__";
