@@ -273,3 +273,27 @@ function memoryFrom(json) {
   importBackup(json, storage);
   return storage;
 }
+
+test("expressions round-trip in backup", () => {
+  const storage = memory();
+  const state = saveState(
+    {
+      history: [],
+      expressions: {
+        settings: { koja_prep_sec: 10, koja_answer_sec: 15 },
+        cards: {
+          "EXP-P5-01": { box: 2, due_at: 123, seen: 1, pass: 1, fail: 0, last: "pass", last_at: 123 },
+        },
+        session: null,
+        sessions: [],
+      },
+    },
+    storage,
+  );
+  const copy = memory();
+  importBackup(exportBackup(state), copy);
+  const loaded = loadState(copy);
+  assert.equal(loaded.expressions.settings.koja_prep_sec, 10);
+  assert.equal(loaded.expressions.cards["EXP-P5-01"].box, 2);
+  assert.equal(loaded.history.length, 0);
+});

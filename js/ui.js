@@ -74,6 +74,7 @@ import {
   transcriptPieces,
 } from "./views/report.js?v=__BUILD_SHA__";
 import { renderExamReport, renderExamRun, renderExamSetup } from "./views/exam.js?v=__BUILD_SHA__";
+import { renderExpressionsScreen } from "./views/expressions.js?v=__BUILD_SHA__";
 
 const TITLES = {
   home: "홈",
@@ -87,6 +88,11 @@ const TITLES = {
   exam: "모의고사",
   "exam-run": "모의고사",
   "exam-report": "모의고사 결과",
+  "expr-list": "표현",
+  "expr-detail": "표현",
+  "expr-drill": "표현 드릴",
+  "expr-result": "표현 결과",
+  "expr-review": "표현 복습함",
   missing: "없는 화면",
 };
 
@@ -207,7 +213,9 @@ async function paint(root) {
   try {
     const bank = await questions();
     if (token !== paintToken || root.querySelector("main") !== main) return;
-    const node = screen(route, bank);
+    const node = String(route.name).startsWith("expr")
+      ? await renderExpressionsScreen(route)
+      : screen(route, bank);
     if (token !== paintToken || root.querySelector("main") !== main) return;
     main.replaceChildren(node);
     hydrate(node, bank);
@@ -240,6 +248,7 @@ function shell(route) {
       h("nav", { class: "nav", "aria-label": "화면" }, [
         navLink("#/", "홈", name === "home"),
         navLink("#/select", "파트 선택", name === "select" || name === "browse"),
+        navLink("#/expr", "표현", String(name).startsWith("expr")),
         navLink("#/result", "결과", name === "result"),
         navLink("#/review", "약점 복습함", name === "review"),
         navLink("#/exam", "모의고사", name === "exam" || name === "exam-run" || name === "exam-report"),
