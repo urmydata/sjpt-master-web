@@ -92,13 +92,13 @@ test("furigana keeps okurigana, digits inside a word, and fullwidth glosses", ()
   assert.equal(feel.reading, "かんじる");
 });
 
-test("source typos stay visible instead of being silently repaired", () => {
+test("the corrected question text is what the bank says", () => {
   const season = byId.get("Q1-07").question.ja;
-  assert.equal(season.includes("幸き"), true);
-  assert.equal(season.includes("好えて"), true);
-  const book = byId.get("Q6-02").question.ja_furigana.find((segment) => segment.reading === "好");
-  assert.equal(book.text, "好");
-  assert.equal(byId.get("Q3-04").question.ko_pron.includes("쥿"), true);
+  assert.equal(season.includes("好き"), true);
+  assert.equal(season.includes("教えて"), true);
+  const book = byId.get("Q6-02").question.ja_furigana.find((segment) => segment.text === "好");
+  assert.equal(book.reading, "この");
+  assert.equal(byId.get("Q3-04").question.ko_pron.includes("산줏푼"), true);
 });
 
 test("keywords become synonym groups, slots, and best-effort regexes", () => {
@@ -135,10 +135,8 @@ test("the real bank validates, with noisy keyword misses as warnings", () => {
   const misses = result.warnings.filter((warning) => warning.code === "keyword-miss");
   assert.ok(misses.length > KEYWORD_ERROR_MAX);
   assert.ok(result.warnings.some((warning) => warning.code === "keyword-check-downgraded"));
-  assert.ok(result.warnings.some((warning) => warning.id === "Q6-02" && warning.code === "reading-not-kana"));
-  assert.ok(result.warnings.some((warning) => warning.id === "Q6-06" && warning.message.includes("大幅")));
-  assert.ok(result.warnings.some((warning) => warning.id === "Q5-03" && warning.message.includes("Heavy")));
-  assert.ok(result.warnings.some((warning) => warning.id === "Q5-06" && warning.message.includes("Can")));
+  assert.equal(result.warnings.some((warning) => warning.code === "reading-not-kana"), false);
+  assert.equal(result.warnings.some((warning) => warning.code === "han-in-korean"), false);
   assert.ok(result.warnings.some((warning) => warning.id === "Q3-12" && warning.message.includes("TV")));
   assert.equal(groupCovered("ソウルに住んでいます", byId.get("Q1-02").grading.keyword_groups[0]), true);
 });
