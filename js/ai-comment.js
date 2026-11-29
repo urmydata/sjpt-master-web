@@ -14,6 +14,7 @@ import {
 
 export const LABEL_AI = "AI 다듬기";
 export const LABEL_RULES = "규칙 수정";
+export const LABEL_CLEAN = "발견된 문법 오류 없음";
 
 export function tokensFromCase(item) {
   return (item?.tokens || []).map((token) => ({
@@ -85,11 +86,12 @@ export function buildComment(input) {
 function rulesOnly(transcript, findings, messages, source, warnings) {
   const repair = applyRuleFixes(transcript, findings);
   const changed = compact(repair) !== compact(transcript);
+  const hasFindings = findings.length > 0;
   return {
     rewrite: null,
     note: messages.length ? messages.join("\n") : null,
     accepted: false,
-    label: changed ? LABEL_RULES : null,
+    label: hasFindings || changed ? LABEL_RULES : LABEL_CLEAN,
     findings,
     naturalness: null,
     repair: changed ? repair : null,

@@ -3,6 +3,7 @@
  * Agent C owns this file.
  */
 
+import { LABEL_AI, LABEL_CLEAN, LABEL_RULES } from "../ai-comment.js?v=__BUILD_SHA__";
 import { SCORE_WEIGHTS } from "../grader.js?v=__BUILD_SHA__";
 import { isWeakAttempt } from "../store.js?v=__BUILD_SHA__";
 
@@ -129,7 +130,7 @@ export function transcriptPieces(text, findings = []) {
     marks.push({
       start,
       end,
-      explanation: finding.explanation || finding.issue || "",
+      explanation: finding.message || finding.explanation || finding.issue || "",
     });
   }
   marks.sort((a, b) => a.start - b.start);
@@ -154,14 +155,15 @@ export function aiPresentation(ai) {
   if (!ai) return { kind: "empty" };
   if (ai.pending) return { kind: "pending" };
   const accepted = Boolean(ai.accepted);
-  const label = ai.label || (accepted ? "AI 다듬기" : "규칙 수정");
-  const suggestion = accepted ? ai.rewrite || null : ai.rule_text || ai.rewrite || null;
+  const findings = Array.isArray(ai.findings) ? ai.findings : [];
+  const suggestion = accepted ? ai.rewrite || null : ai.repair || ai.rule_text || ai.rewrite || null;
+  const label = ai.label || (accepted ? LABEL_AI : findings.length || suggestion ? LABEL_RULES : LABEL_CLEAN);
   return {
     kind: accepted ? "polished" : "rules",
     label,
     suggestion: suggestion || null,
     note: ai.note || "",
-    findings: Array.isArray(ai.findings) ? ai.findings : [],
+    findings,
   };
 }
 

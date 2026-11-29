@@ -7,7 +7,7 @@
  *
  * Optional fields read when Agent A or B add them, ignored when absent:
  * - session.remainingMs, session.part4Marks { at6, at13 }
- * - comment findings / rule_text / label, and ai.prepareModel / ai.deleteModel
+ * - comment findings[].message / repair / label, and ai.prepareModel / ai.deleteModel
  */
 
 import * as aiApi from "./ai.js?v=__BUILD_SHA__";
@@ -101,6 +101,17 @@ export function boot(doc = document) {
     render();
   });
   render();
+  warmTokenizerInBackground();
+}
+
+function warmTokenizerInBackground() {
+  const warm = aiApi.warmTokenizer;
+  if (typeof warm !== "function") return;
+  try {
+    Promise.resolve(warm()).catch(() => {});
+  } catch {
+    /* the shell is already on screen */
+  }
 }
 
 function questions() {
@@ -378,12 +389,12 @@ function renderQuestion(question) {
 function renderPractice(question) {
   if (!question) return missingQuestion();
   const chrome = chromeFor(question.id);
+  const profile = loadState().profile;
   if (!practiceSession || practiceSessionId !== question.id) {
     practiceSession?.dispose();
-    practiceSession = createPracticeSession(question);
+    practiceSession = createPracticeSession(question, practiceSessionOptions(profile));
     practiceSessionId = question.id;
   }
-  const profile = loadState().profile;
   const sessionCard = mountSession(practiceSession, question, profile);
   detachMic = sessionCard.unsubscribe;
   return h("section", { "data-screen": "practice" }, [
@@ -405,6 +416,20 @@ function renderPractice(question) {
       sessionCard.node,
     ]),
   ]);
+}
+
+function practiceSessionOptions(profile) {
+  const options = { mount: false };
+  if (profile?.ai_enabled === true || modelReady()) options.warmup = (ctx) => aiApi.warmUp(ctx);
+  return options;
+}
+
+function modelReady() {
+  try {
+    return typeof aiApi.modelIsReady === "function" && aiApi.modelIsReady();
+  } catch {
+    return false;
+  }
 }
 
 function questionBody(question, profile, showKo) {
@@ -556,14 +581,14 @@ async function completePractice(question) {
   setPracticeStatus("채점하는 중…", "status");
   try {
     const session = practiceSession;
+    let produced = null;
     try {
-      session?.stop();
+      if (session) await session.stop();
     } catch {
       /* timer ownership stays with the session */
     }
-    let produced = null;
     try {
-      produced = session ? await Promise.resolve(session.finish()) : null;
+      produced = session ? session.finish() : null;
     } catch {
       produced = null;
     }
@@ -591,7 +616,7 @@ async function completePractice(question) {
       grade,
       transcript,
       timestamp,
-      ai: profile.ai_enabled ? { pending: true } : null,
+      ai: { pending: true, llm: profile.ai_enabled === true },
       audioId,
     });
     if (blob && audioId) {
@@ -601,16 +626,16 @@ async function completePractice(question) {
     const state = loadState();
     appendHistory({ ...state, profile: noteStudyDay(state.profile) }, item);
     location.hash = "#/result";
-    if (profile.ai_enabled) void attachAi(item, { transcript, question, grade });
+    void attachAi(item, { transcript, question, grade }, { llm: profile.ai_enabled === true });
   } finally {
     grading = false;
   }
 }
 
-async function attachAi(item, input) {
+async function attachAi(item, input, options = {}) {
   let ai;
   try {
-    const comment = await aiApi.commentOnAnswer(input);
+    const comment = await aiApi.commentOnAnswer(input, options);
     ai = comment && typeof comment === "object"
       ? comment
       : { accepted: false, rewrite: null, note: null, label: "규칙 수정" };
@@ -803,14 +828,18 @@ function renderAiCard(ai, transcript) {
   const view = aiPresentation(ai);
   if (view.kind === "empty") {
     return h("section", { class: "card" }, [
-      h("h3", {}, ["AI 첨삭"]),
-      h("p", { class: "muted" }, ["설정에서 AI 첨삭을 켜면 다듬은 문장이 여기에 표시됩니다. 점수는 바뀌지 않습니다."]),
+      h("h3", {}, ["문법·첨삭"]),
+      h("p", { class: "muted" }, ["이 기록에는 첨삭 카드가 없습니다."]),
     ]);
   }
   if (view.kind === "pending") {
+    const title = ai?.llm ? "문법·첨삭" : "규칙 검사";
+    const body = ai?.llm
+      ? "규칙 검사와 AI 다듬기를 준비하고 있습니다. 점수는 이미 확정되었습니다."
+      : "kuromoji 규칙 검사를 진행 중입니다. 점수는 이미 확정되었습니다.";
     return h("section", { class: "card" }, [
-      h("h3", {}, ["AI 첨삭"]),
-      h("p", {}, ["AI 첨삭을 준비하고 있습니다. 점수는 이미 규칙으로 확정되었습니다."]),
+      h("h3", {}, [title]),
+      h("p", {}, [body]),
     ]);
   }
   return h("section", { class: "card", "data-ai": view.kind }, [
