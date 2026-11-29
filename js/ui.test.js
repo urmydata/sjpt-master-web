@@ -208,6 +208,10 @@ test("the shell keeps the lab link, build stamp, and cache-bust imports", async 
   const css = readFileSync(new URL("../css/style.css", import.meta.url), "utf8");
   assert.match(html, /href="lab\/"/);
   assert.match(html, /id="build-stamp"/);
+  assert.match(html, /비공식 SJPT 연습 앱입니다/);
+  assert.match(html, /blob\/main\/LICENSE/);
+  assert.match(html, /blob\/main\/CONTENT-LICENSE\.md/);
+  assert.match(html, /blob\/main\/THIRD_PARTY_NOTICES\.md/);
   assert.match(html, /css\/style\.css\?v=__BUILD_SHA__/);
   assert.match(html, /js\/app\.js\?v=__BUILD_SHA__/);
   for (const name of ["views/diff.js", "views/radar.js", "views/report.js", "views/device.js", "views/dom.js"]) {

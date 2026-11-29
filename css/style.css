@@ -622,6 +622,15 @@ textarea {
 
 .site-footer p { margin: 0.2rem 0; }
 
+.site-footer .legal {
+  font-size: 0.85rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
+.site-footer .legal-sep { white-space: pre-wrap; }
+
 dialog.zoom-dialog {
   border: none;
   border-radius: 16px;
