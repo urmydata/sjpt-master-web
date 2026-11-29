@@ -4,7 +4,6 @@ import { applyRuleFixes } from "./analyze.js";
 import {
   FEEDBACK_SCHEMA,
   SYSTEM_PROMPT,
-  TASK,
   isFatalGenerationError,
   jsonObjectFormat,
   runJsonThenPlain,
@@ -22,7 +21,8 @@ test("json_object schema is a JSON string, not an object", () => {
   assert.equal(format.schema, FEEDBACK_SCHEMA);
   const parsed = JSON.parse(format.schema);
   assert.equal(parsed.type, "object");
-  assert.deepEqual(parsed.required, ["explanations", "rewrite", "score"]);
+  assert.deepEqual(parsed.required, ["rewrite", "score"]);
+  assert.equal(parsed.properties.explanations, undefined);
 });
 
 test("grammar matcher failure retries without response_format", async () => {
@@ -69,103 +69,91 @@ test("a worker string rejection is retried as plain text", async () => {
   assert.match(outcome.jsonModeError, /GrammarMatcherInitError/);
 });
 
-test("the schema pins explanation ids to the findings on that request", () => {
-  const format = jsonObjectFormat([
-    { id: "f1", span: "予定います", fix: "予定があります" },
-    { id: "f2", span: "を", fix: "に" },
-  ]);
-  const schema = JSON.parse(format.schema);
-  assert.equal(schema.properties.explanations.minItems, 2);
-  assert.equal(schema.properties.explanations.maxItems, 2);
-  assert.deepEqual(schema.properties.explanations.items.properties.id.enum, ["f1", "f2"]);
-  assert.equal(JSON.stringify(schema).includes("description"), false);
-});
-
-test("the prompt is Japanese, shows one tiny example, and copies rule ids", () => {
+test("the prompt asks only for a rewrite and a score, with no example sentence", () => {
   const prompt = `${SYSTEM_PROMPT}\n${userPrompt("すみません、週末は予定います。", [
-    { id: "f1", kind: "iru", span: "予定います", fix: "予定があります" },
+    { id: "f1", span: "予定います", fix: "予定があります" },
   ])}`;
-  assert.match(prompt, /説明は韓国語で/);
-  assert.match(prompt, /日本語の丁寧体/);
-  assert.match(prompt, /"id":"f1"/);
-  assert.match(prompt, /f1 予定います→予定があります/);
-  assert.match(userPrompt("えーと", [{ id: "f2", span: "えーと", fix: "" }]), /f2 えーと→削除/);
-  assert.doesNotMatch(prompt, /パーティーに行けません|学校行|자 이내/);
+  assert.match(prompt, /rewrite/);
+  assert.match(prompt, /score/);
+  assert.match(prompt, /予定います→予定があります/);
+  assert.match(userPrompt("えーと", [{ span: "えーと", fix: "" }]), /えーと→削除/);
+  assert.doesNotMatch(prompt, /조사가 빠졌습니다|水を飲みます|説明は韓国語|explanations/);
 });
 
-test("hybrid validation drops invented spans and non-Korean explanations, and repairs a copied rewrite", () => {
-  const answer = "すみません、週末は予定いますので、パーティーに行けません。";
-  const findings = [{ id: "f1", kind: "iru", span: "予定います", fix: "予定があります", message: "ある" }];
-  const result = validateHybrid(
+test("a rewrite that still contains a finding span falls back to the rule fix", () => {
+  const answer = "すみません、週末のパーティーを行けません。先約があります。";
+  const findings = [{ id: "f1", kind: "particle", span: "パーティーを行けません", fix: "パーティーに行けません", message: "조사" }];
+  const kept = validateHybrid(
     answer,
     findings,
-    {
-      ok: true,
-      errors: [{ span: "週末は予定しています", issue: "発明", fix: "予定があります" }],
-      explanations: [
-        { id: "f1", ko: "「予定います」は不自然です。" },
-        { id: "f9", ko: "이 설명은 규칙에 없습니다." },
-      ],
-      notes: [
-        { span: "週末は予定しています", ko: "답에 없는 말입니다." },
-        { span: "予定います", ko: "사물에는 あります를 씁니다." },
-      ],
-      rewrite: answer,
-      score: 2,
-    },
+    { ok: true, rewrite: "すみません、週末のパーティーを行けません。先約がありますので。", score: 5 },
     applyRuleFixes,
   );
-  assert.equal(result.explanations[0].ko, "ある");
-  assert.equal(result.explanations[0].koSource, "rule");
-  assert.equal(result.notes.length, 1);
-  assert.equal(result.notes[0].span, "予定います");
-  assert.equal(result.repairedRewrite, true);
-  assert.match(result.rewrite, /予定があります/);
-  assert.ok(result.warnings.some((item) => item.includes("없는 범위")));
-  assert.ok(result.warnings.some((item) => item.includes("한국어가 아닙니다")));
+  assert.equal(kept.rewriteSource, "rules");
+  assert.match(kept.rewrite, /パーティーに行けません/);
+  assert.doesNotMatch(kept.rewrite, /パーティーを行けません/);
+  assert.equal(kept.score, 3);
+
+  const stillWrong = validateHybrid(
+    "すみません、週末は予定いますので、パーティーに行けません。",
+    [{ id: "f1", kind: "iru", span: "予定います", fix: "予定があります", message: "ある" }],
+    { ok: true, rewrite: "予定はありません、週末は予定いますので、パーティーに行けません。", score: 4 },
+    applyRuleFixes,
+  );
+  assert.equal(stillWrong.rewriteSource, "rules");
+  assert.match(stillWrong.rewrite, /予定があります/);
+  assert.doesNotMatch(stillWrong.rewrite, /予定います/);
 });
 
-test("explanation ids match a number, a prefixed id, or leftover order", () => {
-  const findings = [
-    { id: "f1", kind: "iru", span: "予定います", fix: "予定があります", message: "사물에는 ある을 씁니다." },
-    { id: "f2", kind: "filler", span: "えーと", fix: "", message: "필러는 빼세요." },
-  ];
-  const loose = validateHybrid(
-    "えーと、予定います。",
-    findings,
-    {
-      ok: true,
-      explanations: [
-        { id: "1", ko: "사물에는 あります를 써야 합니다." },
-        { id: "f2 iru", ko: "필러는 빼는 편이 좋습니다." },
-      ],
-      rewrite: "すみません、予定があります。",
-      score: 4,
-    },
-    applyRuleFixes,
-  );
-  assert.equal(loose.explanations[0].koSource, "ai");
-  assert.match(loose.explanations[0].ko, /사물/);
-  assert.equal(loose.explanations[1].koSource, "ai");
-  assert.match(loose.explanations[1].ko, /필러/);
+test("a fragment rewrite is replaced by the rule fix", () => {
+  const answer = "すみません、週末は予定いますので、パーティーに行けません。";
+  const findings = [{ id: "f1", kind: "iru", span: "予定います", fix: "予定があります", message: "ある" }];
+  const fragment = validateHybrid(answer, findings, { ok: true, rewrite: "予定があります。", score: 5 }, applyRuleFixes);
+  assert.equal(fragment.rewriteSource, "rules");
+  assert.equal(fragment.rewrite, "すみません、週末は予定がありますので、パーティーに行けません。");
 
-  const ordered = validateHybrid(
-    "えーと、予定います。",
+  const full = validateHybrid(
+    answer,
     findings,
-    {
-      ok: true,
-      explanations: [
-        { id: "x", ko: "첫번째 설명은 사물에 대한 것입니다." },
-        { id: "y", ko: "두번째 설명은 필러에 대한 것입니다." },
-      ],
-      rewrite: "すみません、予定があります。",
-      score: 2,
-    },
+    { ok: true, rewrite: "すみません、週末は予定がありますので、パーティーに行けません。", score: 2 },
     applyRuleFixes,
   );
-  assert.match(ordered.explanations[0].ko, /첫번째/);
-  assert.match(ordered.explanations[1].ko, /두번째/);
-  assert.equal(ordered.explanations[0].koSource, "ai");
+  assert.equal(full.rewriteSource, "llm");
+  assert.match(full.rewrite, /予定があります/);
+  assert.equal(full.score, 2);
+});
+
+test("a clean answer floors the score at 4, and findings cap it at 3", () => {
+  const clean = validateHybrid(
+    "すみません、先約があります。",
+    [],
+    { ok: true, rewrite: "すみません、先約があります。", score: 1 },
+    applyRuleFixes,
+  );
+  assert.equal(clean.score, 4);
+  assert.equal(clean.scoreCapped, true);
+
+  const capped = validateHybrid(
+    "すみません、週末は予定いますので、パーティーに行けません。",
+    [{ kind: "iru", span: "予定います", fix: "予定があります" }],
+    { ok: true, rewrite: "すみません、週末は予定がありますので、パーティーに行けません。", score: 5 },
+    applyRuleFixes,
+  );
+  assert.equal(capped.rewriteSource, "llm");
+  assert.equal(capped.score, 3);
+});
+
+test("すみませんね is rejected and the rule fix does not leave ね", () => {
+  const answer = "ごめんね、その日は無理だ。";
+  const result = validateHybrid(
+    answer,
+    [{ kind: "politeness", span: "ごめんね·だ", fix: "すみません·です" }],
+    { ok: true, rewrite: "すみませんね、その日は無理です。", score: 4 },
+    applyRuleFixes,
+  );
+  assert.equal(result.rewriteSource, "rules");
+  assert.equal(result.rewrite.includes("すみませんね"), false);
+  assert.match(result.rewrite, /すみません、/);
 });
 
 test("an English or mixed rewrite is replaced by the rule fixes", () => {
@@ -231,27 +219,6 @@ test("a clean answer keeps a close Japanese rewrite and drops a wild or English 
     applyRuleFixes,
   );
   assert.equal(english.rewrite, answer);
-});
-
-test("notes that repeat the task are dropped", () => {
-  const result = validateHybrid(
-    "すみません、予定があります。",
-    [],
-    {
-      ok: true,
-      explanations: [],
-      notes: [
-        { ko: TASK },
-        { span: "予定", ko: "선약이 있다는 말은 자연스럽습니다." },
-      ],
-      rewrite: "すみません、予定があります。",
-      score: 5,
-    },
-    applyRuleFixes,
-  );
-  assert.equal(result.notes.length, 1);
-  assert.match(result.notes[0].ko, /자연스럽/);
-  assert.ok(result.warnings.some((item) => item.includes("과제")));
 });
 
 test("out of memory is not retried as plain text", async () => {

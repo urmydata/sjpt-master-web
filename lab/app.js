@@ -10,8 +10,9 @@ import {
   validateHybrid,
 } from "./llm-output.js?v=__BUILD_SHA__";
 import {
-  DEFAULT_MODEL_ID,
+  HELD_MODELS,
   MODELS,
+  defaultModelId,
   WEBLLM_URL,
   formatSizeMB,
   isDesktopTier,
@@ -194,9 +195,17 @@ function updateAnswerMeta() {
     : "답안을 입력하면 여기에 프롬프트가 나타납니다.";
 }
 
+function visibleModels() {
+  const shader = Boolean(env.webgpu?.shaderF16);
+  return MODELS.filter((model) => model.variant !== "qwen35" || model.shaderF16 === shader);
+}
+
 function renderModelSelect() {
+  const previous = els.modelSelect.value;
+  const models = visibleModels();
+  const preferred = models.some((model) => model.id === previous) ? previous : defaultModelId(Boolean(env.webgpu?.shaderF16));
   const groups = [];
-  for (const model of MODELS) {
+  for (const model of models) {
     let group = groups.find((item) => item.label === model.group);
     if (!group) {
       group = { label: model.group, models: [] };
@@ -214,7 +223,7 @@ function renderModelSelect() {
       const sizeLabel = formatSizeMB(model.downloadMB + model.wasmMB).replace(/^약 /, "");
       const shortName = model.name.replace(" Instruct", "");
       option.textContent = `${tierLabel(model.tier)} · ${shortName} · ${sizeLabel}`;
-      option.selected = model.id === DEFAULT_MODEL_ID;
+      option.selected = model.id === preferred;
       option.disabled = env.mobile && isDesktopTier(model.tier);
       option.title = model.blurb;
       optgroup.append(option);
@@ -383,10 +392,10 @@ function capabilityNote() {
     );
   }
   if (env.mobile) {
-    notes.push("휴대폰으로 보입니다. 기본 선택된 Qwen2.5 0.5B부터 재세요. 큰 모델은 S24에서 탭이 죽을 수 있습니다.");
+    notes.push("휴대폰으로 보입니다. 기본 모델은 Qwen3.5 2B입니다. 더 큰 모델은 탭이 죽을 수 있습니다.");
   } else if (env.webgpu?.ok) {
     const pick = modelById(recommendedModelId(env));
-    notes.push(`PC로 보입니다. 품질 비교는 「${pick.name}」를 권합니다. 기본 선택은 그대로 S24용 0.5B입니다. deviceMemory는 반올림된 값이라 실제 RAM과 다를 수 있습니다.`);
+    notes.push(`PC로 보입니다. 품질 비교는 「${pick.name}」를 권합니다. 기본 선택은 Qwen3.5 2B입니다. deviceMemory는 반올림된 값이라 실제 RAM과 다를 수 있습니다.`);
   }
   if (!env.webgpu?.ok && env.browser.id === "samsung") {
     notes.push("이 삼성 인터넷에서는 WebGPU를 찾지 못했습니다. 규칙 검사는 동작합니다.");
@@ -429,6 +438,7 @@ async function runCapabilityCheck() {
   els.capPrompt.textContent = describePrompt(env.prompt);
   els.capNote.textContent = capabilityNote();
   els.capStatus.textContent = env.webgpu.ok ? "WebGPU 사용 가능" : "WebGPU 없음";
+  renderModelSelect();
   updateModelPanel();
 }
 
@@ -778,7 +788,7 @@ async function runLlm() {
 }
 
 function memoryMessage(detail) {
-  return `탭 메모리가 부족하거나 GPU 장치가 끊겼습니다. 다른 탭을 닫고 S24급이면 Qwen2.5 0.5B를 쓰세요. iPhone Safari는 같은 모델도 더 쉽게 종료됩니다. (${detail})`;
+  return `탭 메모리가 부족하거나 GPU 장치가 끊겼습니다. 다른 탭을 닫고 기본 모델인 Qwen3.5 2B를 쓰세요. iPhone Safari는 같은 모델도 더 쉽게 종료됩니다. (${detail})`;
 }
 
 async function confirmModelLoaded(activeEngine, modelId) {
@@ -995,31 +1005,10 @@ function renderLlm(result) {
   strong.textContent = hybrid.score === null || hybrid.score === undefined ? "—" : String(hybrid.score);
   score.append(strong, document.createTextNode(" / 5 자연스러움"));
   wrap.append(score);
-  if (hybrid.explanations.length === 0) {
-    wrap.append(paragraph("규칙이 잡은 오류가 없습니다. 모델이 새 위치를 만들어도 여기에는 넣지 않습니다."));
-  }
-  for (const item of hybrid.explanations) {
-    const card = document.createElement("div");
-    card.className = "error-item";
-    card.append(line("틀린 부분", item.span || "—"));
-    card.append(line("규칙 수정", item.fix ? item.fix : item.span ? "삭제" : "—"));
-    card.append(line("한국어 설명", item.ko || "없음"));
-    card.append(line("출처", item.koSource === "ai" ? "AI" : "규칙"));
-    wrap.append(card);
-  }
-  for (const note of hybrid.notes) {
-    wrap.append(paragraph(note.span ? `추가: 「${note.span}」 ${note.ko}` : `추가: ${note.ko}`));
-  }
   const rewrite = document.createElement("div");
   rewrite.className = "rewrite";
   rewrite.append(line("더 자연스러운 문장", hybrid.rewrite || "—"));
-  if (hybrid.rewriteSource === "rules") {
-    rewrite.append(paragraph("모델 문장이 일본어가 아니거나 입력과 같아, 규칙 수정으로 바꿨습니다."));
-  } else if (hybrid.rewriteSource === "original") {
-    rewrite.append(paragraph("모델 문장을 쓰지 않고 원문을 유지했습니다."));
-  } else if (hybrid.repairedRewrite) {
-    rewrite.append(paragraph("규칙 수정으로 문장을 고쳤습니다."));
-  }
+  rewrite.append(line("출처", rewriteSourceLabel(hybrid.rewriteSource)));
   wrap.append(rewrite);
   if (!result.parsed?.ok) {
     wrap.append(paragraph("JSON으로 읽지 못해 원문을 그대로 보여 줍니다. 오류 위치는 규칙 결과만 사용합니다."));
@@ -1137,20 +1126,8 @@ function buildReportText() {
     lines.push(`scoreCapped: ${hybrid?.scoreCapped === true}`);
     lines.push(`rewrite: ${hybrid?.rewrite || llm.parsed.rewrite || "none"}`);
     lines.push(`rewriteSource: ${hybrid?.rewriteSource || "none"}`);
+    lines.push(`rewriteSourceLabel: ${rewriteSourceLabel(hybrid?.rewriteSource)}`);
     lines.push(`repairedRewrite: ${hybrid?.repairedRewrite === true}`);
-    lines.push("llmExplanations:");
-    const explanations = hybrid?.explanations || [];
-    if (explanations.length === 0) lines.push("- none");
-    for (const item of explanations) {
-      lines.push(`- ${item.id} [${item.kind}] span: ${item.span || "none"}`);
-      lines.push(`  ruleFix: ${item.fix || "none"}`);
-      lines.push(`  ko: ${item.ko || "none"}`);
-      lines.push(`  koSource: ${item.koSource || "none"}`);
-    }
-    lines.push("llmNotes:");
-    const notes = hybrid?.notes || [];
-    if (notes.length === 0) lines.push("- none");
-    for (const note of notes) lines.push(`- span: ${note.span || "none"} / ${note.ko}`);
     lines.push("raw:");
     lines.push(llm.raw);
   } else {
@@ -1187,6 +1164,13 @@ function showProgress(value, text) {
 
 function hideProgress() {
   els.llmProgress.hidden = true;
+}
+
+function rewriteSourceLabel(source) {
+  if (source === "llm") return "AI 다듬기";
+  if (source === "rules") return "규칙 수정";
+  if (source === "original") return "원문 유지";
+  return "없음";
 }
 
 function paragraph(text) {
@@ -1324,7 +1308,7 @@ async function deleteDownloadedModels() {
   try {
     await resetEngine();
     const webllm = await ensureWebllm();
-    for (const model of MODELS) {
+    for (const model of [...MODELS, ...HELD_MODELS]) {
       await webllm.deleteModelAllInfoInCache(model.id);
     }
     els.actionNote.textContent = "받은 모델을 삭제했습니다.";

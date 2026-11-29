@@ -9,6 +9,35 @@ const INANIMATE = new Set(["予定", "用事", "都合", "時間", "先約"]);
 const LOANWORDS = ["ビジー", "アテンド", "インポッシブル"];
 const FILLER_PATTERN = /えーと|えーっと|えっと|あのー|そのー/g;
 
+/** none, rieul (ㄹ), or another final consonant. Japanese ん counts as a consonant. */
+export function finalBatchim(word) {
+  const chars = [...String(word || "").trim()];
+  while (chars.length && /[\s。、！？!?,.．]/u.test(chars[chars.length - 1])) chars.pop();
+  if (!chars.length) return "none";
+  const last = chars[chars.length - 1];
+  if (last === "ー" || last === "－") return finalBatchim(chars.slice(0, -1).join(""));
+  const code = last.codePointAt(0);
+  if (code >= 0xac00 && code <= 0xd7a3) {
+    const jong = (code - 0xac00) % 28;
+    if (jong === 0) return "none";
+    if (jong === 8) return "rieul";
+    return "other";
+  }
+  if (last === "ん" || last === "ン" || last === "っ" || last === "ッ") return "other";
+  return "none";
+}
+
+/** Pick 을/를, 은/는, 이/가, 과/와, or 으로/로 from the word's last sound. */
+export function josa(word, kind) {
+  const batchim = finalBatchim(word);
+  if (kind === "을를") return batchim === "none" ? "를" : "을";
+  if (kind === "은는") return batchim === "none" ? "는" : "은";
+  if (kind === "이가") return batchim === "none" ? "가" : "이";
+  if (kind === "과와") return batchim === "none" ? "와" : "과";
+  if (kind === "으로로") return batchim === "other" ? "으로" : "로";
+  return "";
+}
+
 /**
  * @param {string} raw
  * @returns {{ ok: true, errors: {span: string, issue: string, fix: string}[], rewrite: string, score: number | null, raw: string } | { ok: false, raw: string }}
@@ -51,7 +80,8 @@ export function repairTruncatedJson(fragment) {
 
 export function parseFeedback(raw) {
   const original = typeof raw === "string" ? raw : "";
-  let text = original.replace(/<think>[\s\S]*?<\/think>/gi, " ").trim();
+  let text = original.replace(/<think>[\s\S]*?<\/think>/gi, " ");
+  text = text.replace(/<think>[\s\S]*$/gi, " ").trim();
   text = text.replace(/```(?:json)?/gi, "").trim();
   const start = text.indexOf("{");
   if (start === -1) return { ok: false, raw: original.trim() };
@@ -152,8 +182,10 @@ export function analyzeJapanese(text, tokens) {
     const next = list[i + 1];
 
     if (isPolite(token)) polite.push(token.surface_form);
-    if (isPlainEnding(token, next) || isCasualInterjection(token)) {
-      plain.push(token.surface_form);
+    if (isPlainEnding(token, next)) plain.push(token.surface_form);
+    if (isCasualInterjection(token)) {
+      const tail = next && (next.surface_form === "ね" || next.surface_form === "な") ? next.surface_form : "";
+      plain.push(`${token.surface_form}${tail}`);
     }
     const iru = inanimateIru(list, i);
     if (iru) {
@@ -179,7 +211,7 @@ export function analyzeJapanese(text, tokens) {
         kind: "filler",
         span: token.surface_form,
         fix: "",
-        message: `필러 「${token.surface_form}」는 빼는 편이 낫습니다.`,
+        message: `필러 「${token.surface_form}」${josa(token.surface_form, "은는")} 빼는 편이 낫습니다.`,
       });
     }
   }
@@ -266,7 +298,16 @@ export function applyRuleFixes(text, findings) {
     const at = result.indexOf(item.span);
     if (at < 0) continue;
     if (item.fix) {
-      result = result.slice(0, at) + item.fix + result.slice(at + item.span.length);
+      let end = at + item.span.length;
+      if (
+        (item.span === "ごめん" || item.span.endsWith("ごめん")) &&
+        !item.span.endsWith("ね") &&
+        !item.span.endsWith("な") &&
+        (result[end] === "ね" || result[end] === "な")
+      ) {
+        end += 1;
+      }
+      result = result.slice(0, at) + item.fix + result.slice(end);
       continue;
     }
     let end = at + item.span.length;
@@ -309,7 +350,7 @@ function inanimateIru(tokens, index) {
     kind: "iru",
     span: surfaces(slice),
     fix: `${noun.surface_form}が${negative ? "ありません" : "あります"}`,
-    message: `사물 「${noun.surface_form}」에는 いる 대신 ある을 씁니다.`,
+    message: `사물 「${noun.surface_form}」${josa(noun.surface_form, "은는")} いる 대신 ある${josa("ある", "을를")} 씁니다.`,
   };
 }
 
@@ -324,7 +365,7 @@ function missingParticle(tokens, index) {
     kind: "particle",
     span: surfaces(tokens.slice(index, end + 1)),
     fix: `${token.surface_form}${particle}${surfaces(tokens.slice(index + 1, end + 1))}`,
-    message: `「${token.surface_form}」와 동사 사이에 「${particle}」가 없습니다.`,
+    message: `「${token.surface_form}」${josa(token.surface_form, "과와")} 동사 사이에 「${particle}」${josa(particle, "이가")} 없습니다.`,
   };
 }
 
@@ -346,7 +387,7 @@ function wrongParticle(tokens, index) {
     kind: "particle",
     span,
     fix,
-    message: `「${token.surface_form}」보다 「${replacement}」가 맞습니다.`,
+    message: `「${token.surface_form}」보다 「${replacement}」${josa(replacement, "이가")} 맞습니다.`,
   };
 }
 
@@ -361,7 +402,7 @@ function brokenMasu(tokens, index) {
     kind: "conjugation",
     span: surfaces(tokens.slice(start, index + 2)),
     fix: `${stem ? stem.surface_form : ""}${ending}`,
-    message: `「${token.surface_form}${next.surface_form}」는 「${ending}」로 바꿉니다.`,
+    message: `「${token.surface_form}${next.surface_form}」${josa(`${token.surface_form}${next.surface_form}`, "은는")} 「${ending}」${josa(ending, "으로로")} 바꿉니다.`,
   };
 }
 
