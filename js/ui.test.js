@@ -181,6 +181,14 @@ test("exam screens stay inside a 360px width", () => {
   assert.match(css, /\.exam-pick[\s\S]*overflow-x:\s*hidden/);
 });
 
+test("ui.js wires expressionLinks into the result screen", () => {
+  const ui = readFileSync(new URL("./ui.js", import.meta.url), "utf8");
+  assert.match(ui, /expressionLinks/);
+  assert.match(ui, /이 표현 연습/);
+  assert.match(ui, /data-result-expr/);
+  assert.match(ui, /loadExpressions/);
+});
+
 test("expression screens stay inside a 360px width", () => {
   const css = readFileSync(new URL("../css/style.css", import.meta.url), "utf8");
   const ui = readFileSync(new URL("./ui.js", import.meta.url), "utf8");
