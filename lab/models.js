@@ -84,7 +84,7 @@ export const MODELS = [
     qwen3: false,
     shaderF16: true,
     blurb:
-      "shader-f16이 있을 때의 Gemma 4 E2B입니다. 플래그십 폰이나 PC용. 가중치 약 2.8GB(텍스트+오디오)이고 예상 GPU 메모리는 약 3.4GB입니다. 이 페이지는 텍스트만 보냅니다. S26 Ultra의 maxBuffer 2048MB보다 커서 실패할 수 있지만, 막아 두지는 않습니다.",
+      "shader-f16이 있을 때의 Gemma 4 E2B입니다. 플래그십 폰이나 PC용. 가중치 약 2.8GB이고 예상 GPU 메모리는 약 3.4GB입니다. 이 페이지는 텍스트만 보냅니다. maxBuffer는 버퍼 하나의 한도라 이 숫자와 비교하지 않습니다. deviceMemory가 8GB로만 보이면 실패할 수 있습니다.",
   },
   {
     id: "gemma-4-E2B-it-q4f32_1-MLC",
@@ -171,19 +171,18 @@ export function isDesktopTier(tier) {
   return tier === "desktop" || tier === "desktop-high";
 }
 
-/** Notes when a model is larger than what the browser reported. Empty means no extra warning. */
+/**
+ * Total-memory hint only. maxBuffer is one buffer's limit, not the model's VRAM budget.
+ */
 export function limitNotes(model, limits) {
   const notes = [];
-  const maxBufferMB = limits?.maxBufferMB;
   const deviceMemoryGB = limits?.deviceMemoryGB;
-  if (maxBufferMB && model.vramMB > maxBufferMB) {
-    notes.push(
-      `예상 GPU 메모리 ${Math.round(model.vramMB)}MB가 이 기기의 maxBuffer ${maxBufferMB}MB보다 큽니다.`,
-    );
-  }
-  if (deviceMemoryGB && model.vramMB > deviceMemoryGB * 1024 * 0.45) {
-    notes.push(`deviceMemory ${deviceMemoryGB}GB에 비해 모델이 큽니다.`);
-  }
+  if (!deviceMemoryGB) return notes;
+  const heavy = model.tier === "s26" || model.tier === "desktop" || model.tier === "desktop-high" || model.vramMB > deviceMemoryGB * 1024 * 0.45;
+  if (!heavy) return notes;
+  notes.push(
+    `deviceMemory ${deviceMemoryGB}GB 기준 예상 GPU 메모리 ${Math.round(model.vramMB)}MB입니다. maxBuffer는 버퍼 하나의 한도라 전체 메모리와 비교하지 않습니다.`,
+  );
   return notes;
 }
 

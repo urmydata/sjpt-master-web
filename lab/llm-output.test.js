@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { applyRuleFixes } from "./analyze.js";
 import {
   FEEDBACK_SCHEMA,
   SYSTEM_PROMPT,
   isFatalGenerationError,
   jsonObjectFormat,
-  qualityWarnings,
   runJsonThenPlain,
   userPrompt,
+  validateHybrid,
 } from "./llm-output.js";
 
 const OWNER_ERROR =
@@ -20,7 +21,7 @@ test("json_object schema is a JSON string, not an object", () => {
   assert.equal(format.schema, FEEDBACK_SCHEMA);
   const parsed = JSON.parse(format.schema);
   assert.equal(parsed.type, "object");
-  assert.deepEqual(parsed.required, ["errors", "rewrite", "score"]);
+  assert.deepEqual(parsed.required, ["explanations", "rewrite", "score"]);
 });
 
 test("grammar matcher failure retries without response_format", async () => {
@@ -67,45 +68,45 @@ test("a worker string rejection is retried as plain text", async () => {
   assert.match(outcome.jsonModeError, /GrammarMatcherInitError/);
 });
 
-test("the prompt has no copyable placeholder values", () => {
+test("the prompt lists rule findings and has no dummy skeleton", () => {
   const schema = JSON.parse(FEEDBACK_SCHEMA);
   assert.equal(JSON.stringify(schema).includes("description"), false);
-  const prompt = `${SYSTEM_PROMPT}\n${userPrompt("すみません、週末は予定います。")}`;
-  assert.doesNotMatch(prompt, /자 이내|틀린 부분|정중체 한 문장|学校行/);
-  assert.match(prompt, /私は水飲む/);
-  assert.doesNotMatch(userPrompt("予定います"), /パーティーに行けません/);
+  const prompt = `${SYSTEM_PROMPT}\n${userPrompt("すみません、週末は予定います。", [
+    { id: "f1", kind: "iru", span: "予定います", fix: "予定があります" },
+  ])}`;
+  assert.doesNotMatch(prompt, /자 이내|틀린 부분|정중체 한 문장|学校行|水飲む/);
+  assert.match(prompt, /f1 iru 予定います → 予定があります/);
 });
 
-test("copied placeholder feedback is flagged", () => {
-  const input = "すみません、週末は予定いますので、パーティーに行けません。";
-  const warnings = qualityWarnings(
+test("hybrid validation drops invented spans and non-Korean explanations, and repairs a copied rewrite", () => {
+  const answer = "すみません、週末は予定いますので、パーティーに行けません。";
+  const findings = [{ id: "f1", kind: "iru", span: "予定います", fix: "予定があります", message: "ある" }];
+  const result = validateHybrid(
+    answer,
+    findings,
     {
       ok: true,
-      errors: [
-        { span: "予定います", issue: "30자 이내 이유", fix: "초대에 拒否" },
-        { span: "週末", issue: "30자 이내 이유", fix: "초대에 拒否" },
+      errors: [{ span: "週末は予定しています", issue: "発明", fix: "予定があります" }],
+      explanations: [
+        { id: "f1", ko: "「予定います」は不自然です。" },
+        { id: "f9", ko: "이 설명은 규칙에 없습니다." },
       ],
-      rewrite: input,
-      score: 1,
-    },
-    input,
-  );
-  assert.ok(warnings.some((item) => item.includes("이유가 모두")));
-  assert.ok(warnings.some((item) => item.includes("수정안이 모두")));
-  assert.ok(warnings.some((item) => item.includes("입력과 같습니다")));
-});
-
-test("a few-shot phrase copied onto another answer is flagged", () => {
-  const warnings = qualityWarnings(
-    {
-      ok: true,
-      errors: [{ span: "予定います", issue: "을 빠뜨림", fix: "水を飲む" }],
-      rewrite: "すみません、予定があります。",
+      notes: [
+        { span: "週末は予定しています", ko: "답에 없는 말입니다." },
+        { span: "予定います", ko: "사물에는 あります를 씁니다." },
+      ],
+      rewrite: answer,
       score: 2,
     },
-    "すみません、予定います。",
+    applyRuleFixes,
   );
-  assert.ok(warnings.some((item) => item.includes("예시")));
+  assert.equal(result.explanations[0].ko, "");
+  assert.equal(result.notes.length, 1);
+  assert.equal(result.notes[0].span, "予定います");
+  assert.equal(result.repairedRewrite, true);
+  assert.match(result.rewrite, /予定があります/);
+  assert.ok(result.warnings.some((item) => item.includes("없는 범위")));
+  assert.ok(result.warnings.some((item) => item.includes("한국어가 아닙니다")));
 });
 
 test("out of memory is not retried as plain text", async () => {

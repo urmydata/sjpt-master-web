@@ -23,10 +23,14 @@ test("Gemma ids match the WebLLM 0.2.89 prebuilt list", () => {
   assert.equal(MODELS.filter((model) => model.id.startsWith("gemma-4")).length, 2);
 });
 
-test("Gemma 4 warns on an S26-class maxBuffer but Gemma 3 does not", () => {
+test("VRAM is not compared with maxBuffer", () => {
   const limits = { maxBufferMB: 2048, deviceMemoryGB: 8 };
-  assert.ok(limitNotes(modelById("gemma-4-E2B-it-q4f16_1-MLC"), limits).length > 0);
+  const notes = limitNotes(modelById("gemma-4-E2B-it-q4f16_1-MLC"), limits);
+  assert.ok(notes.length > 0);
+  assert.ok(notes.every((note) => !note.includes("maxBuffer보다")));
+  assert.match(notes[0], /deviceMemory/);
   assert.deepEqual(limitNotes(modelById("gemma3-1b-it-q4f16_1-MLC"), limits), []);
+  assert.deepEqual(limitNotes(modelById("gemma-4-E2B-it-q4f16_1-MLC"), { maxBufferMB: 64 }), []);
 });
 
 test("a low-memory desktop stays on the small model", () => {

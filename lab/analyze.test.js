@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { analyzeJapanese, parseFeedback } from "./analyze.js";
+import { analyzeJapanese, applyRuleFixes, parseFeedback } from "./analyze.js";
 
 function tok(surface, pos, detail, form, basic) {
   return {
@@ -69,10 +69,13 @@ test("flags a missing particle and いる on 予定います", () => {
     tok("ん", "助動詞", "*", "基本形"),
     tok("。", "記号", "句点", "*"),
   ];
-  const kinds = analyzeJapanese(text, tokens).map((item) => item.kind);
-  assert.ok(kinds.includes("particle"));
-  assert.ok(kinds.includes("iru"));
-  assert.equal(kinds.includes("politeness"), false);
+  const findings = analyzeJapanese(text, tokens);
+  const iru = findings.find((item) => item.kind === "iru");
+  assert.ok(iru);
+  assert.equal(iru.span, "予定います");
+  assert.equal(iru.fix, "予定があります");
+  assert.equal(findings.some((item) => item.kind === "particle"), false);
+  assert.equal(applyRuleFixes(text, findings).includes("予定があります"), true);
 });
 
 test("flags ますない and ますた without treating ました as broken", () => {
@@ -88,6 +91,8 @@ test("flags ますない and ますた without treating ました as broken", ()
     tok("。", "記号", "句点", "*"),
   ]);
   assert.equal(broken.filter((item) => item.kind === "conjugation").length, 2);
+  assert.equal(broken.find((item) => item.span === "行きますない")?.fix, "行きません");
+  assert.equal(broken.find((item) => item.span === "しますた")?.fix, "しました");
   assert.equal(
     analyzeJapanese("参加しました。", [
       tok("参加", "名詞", "サ変接続", "*"),
@@ -141,6 +146,37 @@ test("flags mixed politeness and fillers, and leaves a polite answer alone", () 
   assert.deepEqual(clean, []);
 });
 
+test("を before a motion verb becomes に, and に before 見る becomes を", () => {
+  const wo = analyzeJapanese("パーティーを行けません。", [
+    tok("パーティー", "名詞", "一般", "*"),
+    tok("を", "助詞", "格助詞", "*"),
+    tok("行け", "動詞", "自立", "連用形", "行ける"),
+    tok("ませ", "助動詞", "*", "未然形", "ます"),
+    tok("ん", "助動詞", "*", "基本形"),
+    tok("。", "記号", "句点", "*"),
+  ]);
+  assert.equal(wo[0].span, "パーティーを行けません");
+  assert.equal(wo[0].fix, "パーティーに行けません");
+
+  const ni = analyzeJapanese("映画に見ません。", [
+    tok("映画", "名詞", "一般", "*"),
+    tok("に", "助詞", "格助詞", "*"),
+    tok("見", "動詞", "自立", "連用形", "見る"),
+    tok("ませ", "助動詞", "*", "未然形", "ます"),
+    tok("ん", "助動詞", "*", "基本形"),
+    tok("。", "記号", "句点", "*"),
+  ]);
+  assert.equal(ni[0].fix, "映画を見ません");
+});
+
+test("politeness pairs are applied as separate replacements", () => {
+  const text = "ごめん、その日は無理だ。";
+  const fixed = applyRuleFixes(text, [
+    { span: "ごめん·だ", fix: "すみません·です" },
+  ]);
+  assert.equal(fixed, "すみません、その日は無理です。");
+});
+
 test("flags listed loanwords but not スケジュール", () => {
   const findings = analyzeJapanese("スケジュールがビジーなのでアテンドできません。", [
     tok("スケジュール", "名詞", "一般", "*"),
@@ -157,4 +193,8 @@ test("flags listed loanwords but not スケジュール", () => {
   assert.equal(loans.length, 2);
   assert.equal(findings.some((item) => item.kind === "particle"), false);
   assert.equal(findings.some((item) => item.message.includes("スケジュール")), false);
+  assert.equal(
+    applyRuleFixes("スケジュールがビジーなのでアテンドできません。", findings),
+    "スケジュールが忙しいので参加できません。",
+  );
 });
