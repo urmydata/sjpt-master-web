@@ -34,12 +34,34 @@ export function parseFeedback(raw) {
   const errors = Array.isArray(data.errors)
     ? data.errors.map(normalizeError).filter(Boolean)
     : [];
+  const explanations = Array.isArray(data.explanations)
+    ? data.explanations
+        .map((entry) => {
+          if (!entry || typeof entry !== "object") return null;
+          const id = asText(entry.id);
+          const ko = asText(entry.ko ?? entry.issue);
+          if (!id && !ko) return null;
+          return { id, ko };
+        })
+        .filter(Boolean)
+    : [];
+  const notes = Array.isArray(data.notes)
+    ? data.notes
+        .map((entry) => {
+          if (!entry || typeof entry !== "object") return null;
+          const span = asText(entry.span);
+          const ko = asText(entry.ko ?? entry.text);
+          if (!span && !ko) return null;
+          return { span, ko };
+        })
+        .filter(Boolean)
+    : [];
   const rewrite = typeof data.rewrite === "string" ? data.rewrite.trim() : "";
   const score = normalizeScore(data.score);
-  if (!rewrite && errors.length === 0 && score === null) {
+  if (!rewrite && errors.length === 0 && explanations.length === 0 && score === null) {
     return { ok: false, raw: original.trim() };
   }
-  return { ok: true, errors, rewrite, score, raw: original.trim() };
+  return { ok: true, errors, explanations, notes, rewrite, score, raw: original.trim() };
 }
 
 function normalizeError(entry) {
@@ -80,42 +102,48 @@ export function analyzeJapanese(text, tokens) {
     if (isPlainEnding(token, next) || isCasualInterjection(token)) {
       plain.push(token.surface_form);
     }
-    if (isMissingParticle(token, next)) {
-      findings.push({
-        kind: "particle",
-        message: `조사 누락 가능: 「${token.surface_form}」 바로 뒤에 동사 「${next.surface_form}」가 있습니다.`,
-      });
+    const iru = inanimateIru(list, i);
+    if (iru) {
+      findings.push(iru);
+      continue;
     }
-    if (isInanimateIru(list, i)) {
-      findings.push({
-        kind: "iru",
-        message: `「${token.surface_form}」는 사물이라 いる보다 ある이 자연스러운 경우가 많습니다.`,
-      });
-    }
-    if (isBrokenMasu(token, next)) {
-      findings.push({
-        kind: "conjugation",
-        message: `활용 오류 가능: 「${token.surface_form}${next.surface_form}」. ます의 기본형 뒤에 ない나 た를 바로 붙이지 않습니다.`,
-      });
-    }
+    const missing = missingParticle(list, i);
+    if (missing) findings.push(missing);
+    const wrong = wrongParticle(list, i);
+    if (wrong) findings.push(wrong);
+    const broken = brokenMasu(list, i);
+    if (broken) findings.push(broken);
     if (isDoubleCaseParticle(token, next)) {
       findings.push({
         kind: "particle",
+        span: `${token.surface_form}${next.surface_form}`,
+        fix: token.surface_form,
         message: `조사가 겹칩니다: 「${token.surface_form}${next.surface_form}」`,
       });
     }
     if (token.pos === "フィラー") {
-      findings.push({ kind: "filler", message: `필러: 「${token.surface_form}」` });
+      findings.push({
+        kind: "filler",
+        span: token.surface_form,
+        fix: "",
+        message: `필러 「${token.surface_form}」는 빼는 편이 낫습니다.`,
+      });
     }
   }
 
   for (const word of LOANWORDS) {
-    if (text.includes(word)) {
-      findings.push({
-        kind: "loanword",
-        message: `부자연스러운 외래어 가능: 「${word}」`,
-      });
-    }
+    if (!text.includes(word)) continue;
+    const naForm = word === "ビジー" && text.includes("ビジーな");
+    const span = naForm ? "ビジーな" : word;
+    const fix = naForm ? "忙しい" : LOAN_FIX[word] || "";
+    findings.push({
+      kind: "loanword",
+      span,
+      fix,
+      message: fix
+        ? `「${span}」보다 「${fix}」가 자연스럽습니다.`
+        : `부자연스러운 외래어 가능: 「${word}」`,
+    });
   }
 
   for (const match of text.matchAll(FILLER_PATTERN)) {
@@ -124,19 +152,149 @@ export function analyzeJapanese(text, tokens) {
     }
   }
 
+  const politeFix = plain
+    .map((surface) => (surface === "だ" ? "です" : surface.startsWith("ごめん") ? "すみません" : ""))
+    .filter(Boolean);
   if (polite.length > 0 && plain.length > 0) {
     findings.unshift({
       kind: "politeness",
+      span: unique(plain).join("·"),
+      fix: unique(politeFix).join("·"),
       message: `정중체와 보통체가 섞여 있습니다. 정중: ${unique(polite).join("·")} / 보통·반말: ${unique(plain).join("·")}`,
     });
   } else if (plain.length > 0) {
     findings.unshift({
       kind: "politeness",
-      message: `보통체·반말로 보입니다. です·ます로 맞췄는지 확인하세요. (${unique(plain).join("·")})`,
+      span: unique(plain).join("·"),
+      fix: unique(politeFix).join("·"),
+      message: `보통체·반말로 보입니다. (${unique(plain).join("·")})`,
     });
   }
 
-  return findings;
+  return findings.map((item, index) => ({
+    id: `f${index + 1}`,
+    kind: item.kind,
+    span: item.span || "",
+    fix: item.fix || "",
+    message: item.message,
+  }));
+}
+
+const MOTION = new Set(["行く", "来る", "帰る", "行ける", "来れる", "うかがう", "伺う"]);
+const OBJECT_VERBS = new Set(["見る", "食べる", "飲む", "読む", "聞く"]);
+const LOAN_FIX = { ビジー: "忙しい", アテンド: "参加", インポッシブル: "無理" };
+
+function fixPairs(item) {
+  const span = item?.span || "";
+  const fix = item?.fix || "";
+  if (!span || !fix) return [];
+  if (span.includes("·") && fix.includes("·")) {
+    const spans = span.split("·");
+    const fixes = fix.split("·");
+    if (spans.length === fixes.length) {
+      return spans.map((part, index) => ({ span: part, fix: fixes[index] })).filter((pair) => pair.span && pair.fix);
+    }
+  }
+  return [{ span, fix }];
+}
+
+export function applyRuleFixes(text, findings) {
+  let result = String(text || "");
+  const ordered = (findings || [])
+    .flatMap(fixPairs)
+    .filter((item) => result.includes(item.span))
+    .sort((a, b) => b.span.length - a.span.length);
+  for (const item of ordered) result = result.replace(item.span, item.fix);
+  return result;
+}
+
+function surfaces(tokens) {
+  return tokens.map((token) => token.surface_form).join("");
+}
+
+function verbTailEnd(tokens, verbIndex) {
+  let end = verbIndex;
+  const masu = tokens[end + 1];
+  if (masu && masu.basic_form === "ます" && masu.conjugated_form === "未然形" && tokens[end + 2]?.surface_form === "ん") {
+    return end + 2;
+  }
+  if (masu && masu.basic_form === "ます") return end + 1;
+  return end;
+}
+
+function inanimateIru(tokens, index) {
+  const noun = tokens[index];
+  if (!INANIMATE.has(noun.surface_form) && !INANIMATE.has(noun.basic_form)) return null;
+  let verbAt = -1;
+  for (let i = index + 1; i < Math.min(tokens.length, index + 5); i += 1) {
+    if (tokens[i].pos === "記号") break;
+    if (tokens[i].pos === "動詞" && tokens[i].basic_form === "いる") {
+      verbAt = i;
+      break;
+    }
+  }
+  if (verbAt < 0) return null;
+  const end = verbTailEnd(tokens, verbAt);
+  const slice = tokens.slice(index, end + 1);
+  const negative = slice.some((token) => token.surface_form === "ん" || token.basic_form === "ない");
+  return {
+    kind: "iru",
+    span: surfaces(slice),
+    fix: `${noun.surface_form}が${negative ? "ありません" : "あります"}`,
+    message: `사물 「${noun.surface_form}」에는 いる 대신 ある을 씁니다.`,
+  };
+}
+
+function missingParticle(tokens, index) {
+  const token = tokens[index];
+  const next = tokens[index + 1];
+  if (!isMissingParticle(token, next)) return null;
+  if (INANIMATE.has(token.surface_form) && next.basic_form === "いる") return null;
+  const end = verbTailEnd(tokens, index + 1);
+  const particle = MOTION.has(next.basic_form) ? "に" : "を";
+  return {
+    kind: "particle",
+    span: surfaces(tokens.slice(index, end + 1)),
+    fix: `${token.surface_form}${particle}${surfaces(tokens.slice(index + 1, end + 1))}`,
+    message: `「${token.surface_form}」와 동사 사이에 「${particle}」가 없습니다.`,
+  };
+}
+
+function wrongParticle(tokens, index) {
+  const token = tokens[index];
+  const next = tokens[index + 1];
+  if (!next || token.pos !== "助詞" || token.pos_detail_1 !== "格助詞" || next.pos !== "動詞") return null;
+  const previous = tokens[index - 1];
+  const noun = previous && previous.pos === "名詞" ? previous.surface_form : "";
+  let replacement = "";
+  if (token.surface_form === "を" && MOTION.has(next.basic_form)) replacement = "に";
+  if (token.surface_form === "に" && OBJECT_VERBS.has(next.basic_form)) replacement = "を";
+  if (!replacement) return null;
+  const end = verbTailEnd(tokens, index + 1);
+  const start = noun ? index - 1 : index;
+  const span = surfaces(tokens.slice(start, end + 1));
+  const fix = `${noun}${replacement}${surfaces(tokens.slice(index + 1, end + 1))}`;
+  return {
+    kind: "particle",
+    span,
+    fix,
+    message: `「${token.surface_form}」보다 「${replacement}」가 맞습니다.`,
+  };
+}
+
+function brokenMasu(tokens, index) {
+  const token = tokens[index];
+  const next = tokens[index + 1];
+  if (!isBrokenMasu(token, next)) return null;
+  const stem = tokens[index - 1]?.pos === "動詞" ? tokens[index - 1] : null;
+  const start = stem ? index - 1 : index;
+  const ending = next.basic_form === "ない" ? "ません" : "ました";
+  return {
+    kind: "conjugation",
+    span: surfaces(tokens.slice(start, index + 2)),
+    fix: `${stem ? stem.surface_form : ""}${ending}`,
+    message: `「${token.surface_form}${next.surface_form}」는 「${ending}」로 바꿉니다.`,
+  };
 }
 
 export const FINDING_LABELS = {
@@ -177,17 +335,6 @@ function isContentNoun(token) {
 function isMissingParticle(token, next) {
   if (!next || !isContentNoun(token) || next.pos !== "動詞") return false;
   return !VERB_COMPOUND.has(next.basic_form);
-}
-
-function isInanimateIru(tokens, index) {
-  const token = tokens[index];
-  if (!INANIMATE.has(token.surface_form) && !INANIMATE.has(token.basic_form)) return false;
-  for (let i = index + 1; i < Math.min(tokens.length, index + 4); i += 1) {
-    const next = tokens[i];
-    if (next.pos === "記号") break;
-    if (next.pos === "動詞" && next.basic_form === "いる") return true;
-  }
-  return false;
 }
 
 function isBrokenMasu(token, next) {

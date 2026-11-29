@@ -1,12 +1,12 @@
-import { analyzeJapanese, FINDING_LABELS, parseFeedback } from "./analyze.js?v=__BUILD_SHA__";
+import { analyzeJapanese, FINDING_LABELS, applyRuleFixes, parseFeedback } from "./analyze.js?v=__BUILD_SHA__";
 import { BUILD_SHA, BUILD_TIME, buildLabel } from "./build.js?v=__BUILD_SHA__";
 import { describeBrowser, isModelWeightCache } from "./browser.js?v=__BUILD_SHA__";
 import {
   SYSTEM_PROMPT,
   TASK,
-  qualityWarnings,
   runJsonThenPlain,
   userPrompt,
+  validateHybrid,
 } from "./llm-output.js?v=__BUILD_SHA__";
 import {
   DEFAULT_MODEL_ID,
@@ -54,6 +54,24 @@ const PRESETS = [
     label: "모범 답안",
     hint: "정중하고 자연스러운 거절입니다. 규칙 검사는 지적이 없어야 합니다.",
     text: "すみません、その日は先約がありますので、うかがえません。また今度ぜひお願いします。",
+  },
+  {
+    id: "wo-motion",
+    label: "を/に",
+    hint: "심어 둔 오류: 이동 동사 앞에 を. 「パーティーを行けません」→「パーティーに行けません」.",
+    text: "すみません、週末のパーティーを行けません。先約があります。",
+  },
+  {
+    id: "ni-object",
+    label: "に/を",
+    hint: "심어 둔 오류: 見る 앞에 に. 「映画に見ません」→「映画を見ません」.",
+    text: "すみません、その映画に見ません。予定がありますので。",
+  },
+  {
+    id: "plain-only",
+    label: "반말",
+    hint: "심어 둔 오류: 정중체가 없는 반말. ごめん, 無理だ.",
+    text: "ごめん、その日は無理だ。",
   },
 ];
 
@@ -170,7 +188,7 @@ function updateAnswerMeta() {
   const length = els.answer.value.trim().length;
   els.answerCount.textContent = `${els.answer.value.length} / 800`;
   els.promptPreview.textContent = length
-    ? `SYSTEM\n${SYSTEM_PROMPT}\n\nUSER\n${userPrompt(els.answer.value.trim())}`
+    ? `SYSTEM\n${SYSTEM_PROMPT}\n\nUSER\n${userPrompt(els.answer.value.trim(), report.baseline?.answer === els.answer.value.trim() ? report.baseline.findings : [])}`
     : "답안을 입력하면 여기에 프롬프트가 나타납니다.";
 }
 
@@ -513,6 +531,7 @@ async function runBaseline() {
     const analyzeMs = performance.now() - started;
     const findings = analyzeJapanese(answer, tokens);
     report.baseline = {
+      answer,
       loadMs: tokenizerLoadMs,
       analyzeMs,
       findings,
@@ -526,6 +545,7 @@ async function runBaseline() {
     };
     saveReport();
     renderBaseline(report.baseline);
+    updateAnswerMeta();
   } catch (error) {
     els.baselineTime.textContent = "실패";
     els.baselineOut.replaceChildren(paragraph(`사전을 불러오지 못했습니다. ${errorText(error)}`));
@@ -546,7 +566,8 @@ function renderBaseline(result) {
       const kind = document.createElement("span");
       kind.className = "kind";
       kind.textContent = FINDING_LABELS[finding.kind] || finding.kind;
-      row.append(kind, document.createTextNode(finding.message));
+      const fix = finding.fix ? ` → ${finding.fix}` : "";
+      row.append(kind, document.createTextNode(`${finding.span ? `「${finding.span}」${fix}. ` : ""}${finding.message}`));
       wrap.append(row);
     }
   }
@@ -627,7 +648,9 @@ async function runLlm() {
   busy = true;
   updateModelPanel();
   els.actionNote.textContent = "";
-  els.llmTime.textContent = "준비 중…";
+  els.llmTime.textContent = "규칙 검사 중…";
+  if (report.baseline?.answer !== answer) await runBaseline();
+  const findings = report.baseline?.answer === answer ? report.baseline.findings : [];
   showProgress(0, "WebLLM을 불러오는 중…");
   const progressLog = [];
   let loadStage = "start";
@@ -675,7 +698,7 @@ async function runLlm() {
     els.llmTime.textContent = "생성하는 중…";
     let generation;
     try {
-      generation = await generateFeedback(answer, model);
+      generation = await generateFeedback(answer, model, findings);
     } catch (error) {
       if (!isModelNotLoadedError(error)) throw error;
       loadStage = "reload-after-error";
@@ -691,8 +714,9 @@ async function runLlm() {
       });
       loadedModelId = model.id;
       loadStage = "generate-retry";
-      generation = await generateFeedback(answer, model);
+      generation = await generateFeedback(answer, model, findings);
     }
+    const hybrid = validateHybrid(answer, findings, generation.parsed, applyRuleFixes);
     report.llm = {
       modelId: model.id,
       modelName: model.name,
@@ -707,7 +731,8 @@ async function runLlm() {
       worker: usingWorker,
       answer,
       ...generation,
-      qualityWarnings: generation.parsed?.ok ? qualityWarnings(generation.parsed, answer) : [],
+      hybrid,
+      qualityWarnings: hybrid.warnings,
     };
     saveReport();
     renderLlm(report.llm);
@@ -894,11 +919,11 @@ async function readStream(request) {
   return { ttftMs, totalMs: performance.now() - started, usage, raw };
 }
 
-async function generateFeedback(answer, model) {
+async function generateFeedback(answer, model, findings) {
   const request = {
     messages: [
       { role: "system", content: SYSTEM_PROMPT },
-      { role: "user", content: userPrompt(answer) },
+      { role: "user", content: userPrompt(answer, findings) },
     ],
     temperature: 0.2,
     top_p: 0.9,
@@ -928,7 +953,15 @@ function renderLlm(result) {
   const decode = numberOrNull(extra.decode_tokens_per_s);
   const prefill = numberOrNull(extra.prefill_tokens_per_s);
   const engineTtft = numberOrNull(extra.time_to_first_token_s);
-  els.llmTime.textContent = result.parsed.ok ? "구조화됨" : "원문만 표시";
+  const hybrid = result.hybrid || {
+    explanations: [],
+    notes: [],
+    rewrite: result.parsed?.rewrite || "",
+    score: result.parsed?.score ?? null,
+    warnings: result.qualityWarnings || [],
+    repairedRewrite: false,
+  };
+  els.llmTime.textContent = result.parsed?.ok ? "구조화됨" : "원문만 표시";
   els.llmMetrics.hidden = false;
   els.llmMetrics.replaceChildren(
     metric(`${Math.round(result.loadMs)}ms`, "불러오기"),
@@ -938,7 +971,7 @@ function renderLlm(result) {
   );
 
   const wrap = document.createElement("div");
-  const warnings = result.qualityWarnings || [];
+  const warnings = hybrid.warnings || [];
   if (warnings.length) {
     const box = document.createElement("div");
     box.className = "warning";
@@ -954,30 +987,33 @@ function renderLlm(result) {
     box.append(list);
     wrap.append(box);
   }
-  if (result.parsed?.ok) {
-    const score = document.createElement("p");
-    score.className = "score-box";
-    const strong = document.createElement("strong");
-    strong.textContent = result.parsed.score === null ? "—" : String(result.parsed.score);
-    score.append(strong, document.createTextNode(" / 5 자연스러움"));
-    wrap.append(score);
-    if (result.parsed.errors.length === 0) {
-      wrap.append(paragraph("모델이 오류 없음을 표시했습니다."));
-    }
-    for (const error of result.parsed.errors) {
-      const item = document.createElement("div");
-      item.className = "error-item";
-      item.append(line("틀린 부분", error.span || "—"));
-      item.append(line("이유", error.issue || "—"));
-      item.append(line("수정", error.fix || "—"));
-      wrap.append(item);
-    }
-    const rewrite = document.createElement("div");
-    rewrite.className = "rewrite";
-    rewrite.append(line("더 자연스러운 문장", result.parsed.rewrite || "—"));
-    wrap.append(rewrite);
-  } else {
-    wrap.append(paragraph("JSON으로 읽지 못해 원문을 그대로 보여 줍니다."));
+  const score = document.createElement("p");
+  score.className = "score-box";
+  const strong = document.createElement("strong");
+  strong.textContent = hybrid.score === null || hybrid.score === undefined ? "—" : String(hybrid.score);
+  score.append(strong, document.createTextNode(" / 5 자연스러움"));
+  wrap.append(score);
+  if (hybrid.explanations.length === 0) {
+    wrap.append(paragraph("규칙이 잡은 오류가 없습니다. 모델이 새 위치를 만들어도 여기에는 넣지 않습니다."));
+  }
+  for (const item of hybrid.explanations) {
+    const card = document.createElement("div");
+    card.className = "error-item";
+    card.append(line("틀린 부분", item.span || "—"));
+    card.append(line("규칙 수정", item.fix || "—"));
+    card.append(line("한국어 설명", item.ko || "없음"));
+    wrap.append(card);
+  }
+  for (const note of hybrid.notes) {
+    wrap.append(paragraph(note.span ? `추가: 「${note.span}」 ${note.ko}` : `추가: ${note.ko}`));
+  }
+  const rewrite = document.createElement("div");
+  rewrite.className = "rewrite";
+  rewrite.append(line("더 자연스러운 문장", hybrid.rewrite || "—"));
+  if (hybrid.repairedRewrite) rewrite.append(paragraph("규칙 수정으로 문장을 고쳤습니다. 모델 출력은 입력과 같았습니다."));
+  wrap.append(rewrite);
+  if (!result.parsed?.ok) {
+    wrap.append(paragraph("JSON으로 읽지 못해 원문을 그대로 보여 줍니다. 오류 위치는 규칙 결과만 사용합니다."));
   }
   const rawBox = document.createElement("div");
   rawBox.className = "raw-box";
@@ -1043,7 +1079,11 @@ function buildReportText() {
     lines.push(`baselineAnalyzeMs: ${baseline.analyzeMs.toFixed(1)}`);
     lines.push("baselineFindings:");
     if (baseline.findings.length === 0) lines.push("- none");
-    for (const finding of baseline.findings) lines.push(`- [${finding.kind}] ${finding.message}`);
+    for (const finding of baseline.findings) {
+      lines.push(`- ${finding.id} [${finding.kind}] span: ${finding.span || "none"}`);
+      lines.push(`  fix: ${finding.fix || "none"}`);
+      lines.push(`  message: ${finding.message}`);
+    }
     lines.push(`baselineTokens: ${baseline.tokens.map((token) => `${token.surface}/${token.pos}`).join(" ")}`);
   } else {
     lines.push("baseline: not run");
@@ -1078,22 +1118,27 @@ function buildReportText() {
     lines.push(`prefillTokensPerSec: ${extra.prefill_tokens_per_s ?? "none"}`);
     lines.push(`decodeTokensPerSec: ${extra.decode_tokens_per_s ?? "none"}`);
     lines.push(`completionTokens: ${llm.usage?.completion_tokens ?? "none"}`);
+    const hybrid = llm.hybrid;
     lines.push("qualityWarnings:");
     if (!llm.qualityWarnings?.length) lines.push("- none");
     for (const warning of llm.qualityWarnings || []) lines.push(`- ${warning}`);
     lines.push(`totalMs: ${Math.round(llm.totalMs)}`);
     lines.push(`parsed: ${llm.parsed.ok}`);
-    if (llm.parsed.ok) {
-      lines.push(`score: ${llm.parsed.score ?? "none"}`);
-      lines.push(`rewrite: ${llm.parsed.rewrite}`);
-      lines.push("errors:");
-      if (llm.parsed.errors.length === 0) lines.push("- none");
-      for (const error of llm.parsed.errors) {
-        lines.push(`- span: ${error.span}`);
-        lines.push(`  issue: ${error.issue}`);
-        lines.push(`  fix: ${error.fix}`);
-      }
+    lines.push(`score: ${hybrid?.score ?? llm.parsed.score ?? "none"}`);
+    lines.push(`rewrite: ${hybrid?.rewrite || llm.parsed.rewrite || "none"}`);
+    lines.push(`repairedRewrite: ${hybrid?.repairedRewrite === true}`);
+    lines.push("llmExplanations:");
+    const explanations = hybrid?.explanations || [];
+    if (explanations.length === 0) lines.push("- none");
+    for (const item of explanations) {
+      lines.push(`- ${item.id} [${item.kind}] span: ${item.span || "none"}`);
+      lines.push(`  ruleFix: ${item.fix || "none"}`);
+      lines.push(`  ko: ${item.ko || "none"}`);
     }
+    lines.push("llmNotes:");
+    const notes = hybrid?.notes || [];
+    if (notes.length === 0) lines.push("- none");
+    for (const note of notes) lines.push(`- span: ${note.span || "none"} / ${note.ko}`);
     lines.push("raw:");
     lines.push(llm.raw);
   } else {

@@ -10,76 +10,128 @@
 export const FEEDBACK_SCHEMA = JSON.stringify({
   type: "object",
   properties: {
-    errors: {
+    explanations: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          ko: { type: "string" },
+        },
+        required: ["id", "ko"],
+      },
+    },
+    rewrite: { type: "string" },
+    notes: {
       type: "array",
       items: {
         type: "object",
         properties: {
           span: { type: "string" },
-          issue: { type: "string" },
-          fix: { type: "string" },
+          ko: { type: "string" },
         },
-        required: ["span", "issue", "fix"],
+        required: ["ko"],
       },
     },
-    rewrite: { type: "string" },
     score: { type: "integer" },
   },
-  required: ["errors", "rewrite", "score"],
+  required: ["explanations", "rewrite", "score"],
 });
 
 export function jsonObjectFormat() {
   return { type: "json_object", schema: FEEDBACK_SCHEMA };
 }
 
-/** Short on purpose: prefill time dominates on phones. No dummy JSON values. */
+/** Rules own the spans. The model only explains them in Korean and rewrites once. */
 export const TASK = "친구의 주말 파티 초대를 정중하게 거절하기";
 
-export const SYSTEM_PROMPT = `채점. JSON만.
-errors 최대 3개, 없으면 [].
-issue는 한국어. span, fix, rewrite는 일본어.
+export const SYSTEM_PROMPT = `JSON만.
+규칙 id마다 한국어 한 문장. 새 위치를 만들지 마라.
+rewrite는 정중체 일본어 한 문장.
+notes는 답에 있는 말만, 한국어.
 score는 1에서 5.`;
 
-const FEW_SHOT_SENTENCE = "私は水飲む。";
-
-export const PROMPT_ECHOES = ["水飲む", "水を飲む", "을 빠뜨림", "私は水を飲みます。"];
-
-export function userPrompt(answer) {
-  return `예: ${FEW_SHOT_SENTENCE}
-{"errors":[{"span":"水飲む","issue":"을 빠뜨림","fix":"水を飲む"}],"rewrite":"私は水を飲みます。","score":2}
-과제: ${TASK}
-답: ${answer}`;
+export function userPrompt(answer, findings = []) {
+  const rules = findings.length
+    ? findings.map((item) => `${item.id} ${item.kind} ${item.span} → ${item.fix}`).join("\n")
+    : "없음";
+  return `과제: ${TASK}\n답: ${answer}\n규칙:\n${rules}`;
 }
 
 function compact(text) {
   return String(text || "").replace(/\s+/g, "").trim();
 }
 
+export function hangulRatio(text) {
+  const chars = [...String(text || "")].filter((char) => /\S/u.test(char));
+  if (!chars.length) return 0;
+  const hangul = chars.filter((char) => /[\uac00-\ud7a3]/u.test(char)).length;
+  return hangul / chars.length;
+}
+
+const HANGUL_MIN = 0.3;
+
+function koreanEnough(text) {
+  return hangulRatio(text) >= HANGUL_MIN;
+}
+
 /**
- * Flags 0.5B output that copied the prompt or repeated one filler correction.
- * @param {{ ok?: boolean, errors?: {span?: string, issue?: string, fix?: string}[], rewrite?: string }} parsed
- * @param {string} input learner answer
+ * Keep rule spans as truth. Drop invented note spans and non-Korean explanations.
+ * If the rewrite copies the input while rules found errors, splice in the rule fixes.
  */
-export function qualityWarnings(parsed, input, echoes = PROMPT_ECHOES) {
-  if (!parsed?.ok) return [];
+export function validateHybrid(answer, findings, parsed, applyFixes) {
   const warnings = [];
-  const errors = Array.isArray(parsed.errors) ? parsed.errors : [];
-  const issues = errors.map((error) => error.issue).filter(Boolean);
-  const fixes = errors.map((error) => error.fix).filter(Boolean);
-  if (issues.length >= 2 && new Set(issues).size === 1) {
-    warnings.push("오류 이유가 모두 같습니다.");
+  const list = Array.isArray(findings) ? findings : [];
+  const explanations = [];
+  const source = parsed?.ok ? parsed : null;
+  const haystack = String(answer || "");
+  if (!source) warnings.push("LLM JSON을 읽지 못했습니다.");
+  for (const error of source?.errors || []) {
+    if (error?.span && !haystack.includes(error.span)) {
+      warnings.push(`답에 없는 범위를 지적했습니다: ${error.span}`);
+    }
   }
-  if (fixes.length >= 2 && new Set(fixes).size === 1) {
-    warnings.push("수정안이 모두 같습니다.");
+  for (const finding of list) {
+    const match = (source?.explanations || []).find((item) => item.id === finding.id);
+    let ko = match?.ko || "";
+    if (!ko) {
+      warnings.push(`한국어 설명이 없습니다: ${finding.id}`);
+    } else if (!koreanEnough(ko)) {
+      warnings.push(`설명이 한국어가 아닙니다: ${finding.id}`);
+      ko = "";
+    }
+    explanations.push({ ...finding, ko });
   }
-  if (errors.length > 0 && compact(parsed.rewrite) && compact(parsed.rewrite) === compact(input)) {
-    warnings.push("고친 문장이 입력과 같습니다.");
+  const notes = [];
+  for (const note of source?.notes || []) {
+    if (note.span && !haystack.includes(note.span)) {
+      warnings.push(`답에 없는 범위를 지적했습니다: ${note.span}`);
+      continue;
+    }
+    if (note.ko && !koreanEnough(note.ko)) {
+      warnings.push("추가 설명이 한국어가 아닙니다.");
+      continue;
+    }
+    if (note.ko) notes.push(note);
   }
-  const blobs = [...errors.flatMap((error) => [error.issue, error.fix, error.span]), parsed.rewrite].filter(Boolean);
-  if (echoes.some((phrase) => phrase && blobs.some((blob) => blob.includes(phrase)))) {
-    warnings.push("프롬프트 예시를 그대로 옮겼습니다.");
+  let rewrite = source?.rewrite || "";
+  let repairedRewrite = false;
+  if (list.length && (!rewrite || compact(rewrite) === compact(answer))) {
+    warnings.push(rewrite ? "고친 문장이 입력과 같습니다." : "고친 문장이 없습니다.");
+    const repaired = typeof applyFixes === "function" ? applyFixes(answer, list) : answer;
+    if (compact(repaired) !== compact(answer)) {
+      rewrite = repaired;
+      repairedRewrite = true;
+    }
   }
-  return warnings;
+  return {
+    explanations,
+    notes,
+    rewrite,
+    score: source?.score ?? null,
+    warnings,
+    repairedRewrite,
+  };
 }
 
 export function errorText(error) {
