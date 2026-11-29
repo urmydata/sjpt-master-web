@@ -181,6 +181,15 @@ test("exam screens stay inside a 360px width", () => {
   assert.match(css, /\.exam-pick[\s\S]*overflow-x:\s*hidden/);
 });
 
+test("expression screens stay inside a 360px width", () => {
+  const css = readFileSync(new URL("../css/style.css", import.meta.url), "utf8");
+  const ui = readFileSync(new URL("./ui.js", import.meta.url), "utf8");
+  assert.match(ui, /views\/expressions\.js\?v=__BUILD_SHA__/);
+  assert.match(css, /@media \(max-width: 360px\)[\s\S]*\.expr-drill/);
+  assert.match(css, /@media \(max-width: 360px\)[\s\S]*\.expr-review/);
+  assert.match(css, /@media \(max-width: 360px\)[\s\S]*\.expr-list/);
+});
+
 test("the shell keeps the lab link, build stamp, and cache-bust imports", async () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const ui = readFileSync(new URL("./ui.js", import.meta.url), "utf8");

@@ -727,3 +727,27 @@ dialog.zoom-dialog::backdrop { background: rgba(28, 25, 21, 0.55); }
     font-size: 1.35rem;
   }
 }
+
+@media (max-width: 360px) {
+  .expr-list,
+  .expr-detail,
+  .expr-drill,
+  .expr-review,
+  .expr-result {
+    overflow-x: hidden;
+  }
+
+  .expr-list .expr-part-chips,
+  .expr-actions,
+  .expr-drill-bar,
+  .expr-filters {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .expr-row .ja,
+  .expr-pattern {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+}
