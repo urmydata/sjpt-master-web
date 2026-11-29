@@ -17453,7 +17453,7 @@
       "register": "casual",
       "interlocutor": "친구",
       "expected_act": "수락",
-      "image": null,
+      "image": "assets/img/Q3N-01.webp",
       "question": {
         "ja": "今日お昼、一緒に食堂へ行かない？",
         "ja_furigana": [
@@ -17561,7 +17561,7 @@
       "register": "casual",
       "interlocutor": "친구",
       "expected_act": "거절",
-      "image": null,
+      "image": "assets/img/Q3N-02.webp",
       "question": {
         "ja": "今度の休み、映画を見に行こうよ。",
         "ja_furigana": [
@@ -17669,7 +17669,7 @@
       "register": "polite",
       "interlocutor": "점원",
       "expected_act": "정보",
-      "image": null,
+      "image": "assets/img/Q3N-03.webp",
       "question": {
         "ja": "店内でお召し上がりですか。",
         "ja_furigana": [
@@ -17773,7 +17773,7 @@
       "register": "polite",
       "interlocutor": "역무원",
       "expected_act": "정보",
-      "image": null,
+      "image": "assets/img/Q3N-04.webp",
       "question": {
         "ja": "どちらまで行かれますか。",
         "ja_furigana": [
@@ -17877,7 +17877,7 @@
       "register": "casual",
       "interlocutor": "같은 반",
       "expected_act": "정보",
-      "image": null,
+      "image": "assets/img/Q3N-05.webp",
       "question": {
         "ja": "宿題もう終わった？",
         "ja_furigana": [
@@ -17981,7 +17981,7 @@
       "register": "polite",
       "interlocutor": "선배",
       "expected_act": "거절",
-      "image": null,
+      "image": "assets/img/Q3N-06.webp",
       "question": {
         "ja": "今晩、みんなで飲みに行きませんか。",
         "ja_furigana": [
@@ -18089,7 +18089,7 @@
       "register": "polite",
       "interlocutor": "이웃",
       "expected_act": "사과",
-      "image": null,
+      "image": "assets/img/Q3N-07.webp",
       "question": {
         "ja": "昨日の夜、少し音が大きかったようなんですが…。",
         "ja_furigana": [
@@ -18197,7 +18197,7 @@
       "register": "polite",
       "interlocutor": "점원",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3N-08.webp",
       "question": {
         "ja": "申し訳ありません、こちらは品切れです。",
         "ja_furigana": [
@@ -18301,7 +18301,7 @@
       "register": "polite",
       "interlocutor": "호텔",
       "expected_act": "정보",
-      "image": null,
+      "image": "assets/img/Q3N-09.webp",
       "question": {
         "ja": "禁煙ルームと喫煙ルーム、どちらになさいますか。",
         "ja_furigana": [
@@ -18405,7 +18405,7 @@
       "register": "polite",
       "interlocutor": "동료",
       "expected_act": "수락",
-      "image": null,
+      "image": "assets/img/Q3N-10.webp",
       "question": {
         "ja": "明日のシフト代わってもらえませんか。金曜日返します。",
         "ja_furigana": [
@@ -18513,7 +18513,7 @@
       "register": "polite",
       "interlocutor": "선생님",
       "expected_act": "사과",
-      "image": null,
+      "image": "assets/img/Q3N-11.webp",
       "question": {
         "ja": "今朝はどうして遅刻したんですか。",
         "ja_furigana": [
@@ -18630,7 +18630,7 @@
       "register": "honorific",
       "interlocutor": "거래처",
       "expected_act": "제안",
-      "image": null,
+      "image": "assets/img/Q3N-12.webp",
       "question": {
         "ja": "来週の会議ですが、午後三時に変更していただくことは可能でしょうか。",
         "ja_furigana": [
@@ -18734,7 +18734,7 @@
       "register": "honorific",
       "interlocutor": "상사",
       "expected_act": "감사",
-      "image": null,
+      "image": "assets/img/Q3N-13.webp",
       "question": {
         "ja": "今日の発表、とても分かりやすかったです。",
         "ja_furigana": [
@@ -18842,7 +18842,7 @@
       "register": "polite",
       "interlocutor": "의사",
       "expected_act": "정보",
-      "image": null,
+      "image": "assets/img/Q3N-14.webp",
       "question": {
         "ja": "どのような症状がありますか。",
         "ja_furigana": [
@@ -18950,7 +18950,7 @@
       "register": "honorific",
       "interlocutor": "면접관",
       "expected_act": "이유",
-      "image": null,
+      "image": "assets/img/Q3N-15.webp",
       "question": {
         "ja": "当社を志望された理由をお聞かせください。",
         "ja_furigana": [

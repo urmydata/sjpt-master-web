@@ -68,7 +68,7 @@ Keep the footer link to `lab/` and the build line (`빌드` plus `buildLabel()`)
   category: "거절",
   title: "친구의 약속 제안 거절",
   timing: { prep_sec: 30, answer_sec: 40 },
-  image: null,          // part 2 & 7 story: assets/img/{id}.webp; part 3 dialogue: null until art lands
+  image: null,          // part 2, part 3 (Q3N), and part 7 story: assets/img/{id}.webp; other dialogue: null
   interlocutor: null,   // dialogue: Korean label of the speaker
   expected_act: null,   // dialogue: 수락 | 거절 | …
   question: {
@@ -321,7 +321,7 @@ The radar chart is part averages of `history[].score` for parts 1–6. A part wi
 
 Backup already round-trips through `exportBackup` / `importBackup` under `sjpt_user_data_v1`. Keep those buttons. Audio blobs, when you store them, go in IndexedDB `sjpt-audio` and stay out of the JSON file.
 
-The question view keeps rendering `ja_furigana` as `<ruby>` when `profile.furigana_enabled` is true, and `question.ja` when it is false. Part 2 and part 5 show `question.image`. The home list is built from `loadQuestions()`, not from a hardcoded set of ids.
+The question view keeps rendering `ja_furigana` as `<ruby>` when `profile.furigana_enabled` is true, and `question.ja` when it is false. Part 2, part 3 (Q3N), and part 7 show `question.image` when the path is set. The home list is built from `loadQuestions()`, not from a hardcoded set of ids.
 
 When the session reports `mic === "denied"` or `"unsupported"`, show `micHelp` in the alert. Do not hide that box behind the settings page.
 
