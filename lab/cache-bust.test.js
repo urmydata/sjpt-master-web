@@ -19,4 +19,8 @@ test("lab entrypoints carry a build query that deploy replaces", () => {
   assert.match(app, /report-store\.js\?v=__BUILD_SHA__/);
   assert.match(app, /engine-session\.js\?v=__BUILD_SHA__/);
   assert.match(app, /worker\.js\?v=/);
+  const aiCheckHtml = readFileSync(join(dir, "..", "tools-ui", "ai-check.html"), "utf8");
+  const aiCheckJs = readFileSync(join(dir, "..", "tools-ui", "ai-check.js"), "utf8");
+  assert.match(aiCheckHtml, /ai-check\.js\?v=__BUILD_SHA__/);
+  assert.match(aiCheckJs, /ai\.js\?v=__BUILD_SHA__/);
 });

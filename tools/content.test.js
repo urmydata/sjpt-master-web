@@ -189,9 +189,20 @@ test("a few keyword misses are errors, and a noisy batch is only a warning", () 
 
 test("deploy stamps every runtime file that carries the build placeholder", () => {
   const workflow = readFileSync(join(root, ".github/workflows/pages.yml"), "utf8");
-  assert.match(workflow, /index\.html css js lab/);
+  assert.match(workflow, /index\.html css js lab tools-ui/);
   assert.match(workflow, /test\\.js/);
-  const runtime = ["index.html", "js/app.js", "js/ui.js", "js/practice.js", "js/build.js", "lab/index.html", "lab/app.js", "lab/build.js"];
+  const runtime = [
+    "index.html",
+    "js/app.js",
+    "js/ui.js",
+    "js/practice.js",
+    "js/build.js",
+    "lab/index.html",
+    "lab/app.js",
+    "lab/build.js",
+    "tools-ui/ai-check.html",
+    "tools-ui/ai-check.js",
+  ];
   for (const relative of runtime) {
     const text = readFileSync(join(root, relative), "utf8");
     assert.match(text, /__BUILD_SHA__/);
