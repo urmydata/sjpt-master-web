@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_MODEL_ID, MODELS, limitNotes, modelById, recommendedModelId } from "./models.js";
+import { DEFAULT_MODEL_ID, MODELS, limitNotes, modelById, recommendedModelId, shouldConfirmDownload } from "./models.js";
 
 test("phones keep the S24-safe default", () => {
   assert.equal(
@@ -31,6 +31,12 @@ test("VRAM is not compared with maxBuffer", () => {
   assert.match(notes[0], /deviceMemory/);
   assert.deepEqual(limitNotes(modelById("gemma3-1b-it-q4f16_1-MLC"), limits), []);
   assert.deepEqual(limitNotes(modelById("gemma-4-E2B-it-q4f16_1-MLC"), { maxBufferMB: 64 }), []);
+});
+
+test("a cached or already loaded model skips the download confirm", () => {
+  assert.equal(shouldConfirmDownload({ cached: true, loaded: false }), false);
+  assert.equal(shouldConfirmDownload({ cached: false, loaded: true }), false);
+  assert.equal(shouldConfirmDownload({ cached: false, loaded: false }), true);
 });
 
 test("a low-memory desktop stays on the small model", () => {
