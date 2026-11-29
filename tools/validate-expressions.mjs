@@ -86,6 +86,14 @@ export function validateExpressions(expressions, questions) {
     if (!VALID_LEVELS.has(expr.level)) errors.push({ id: expr.id, message: `bad level ${expr.level}` });
     if (!VALID_FUNCTIONS.has(expr.function)) errors.push({ id: expr.id, message: `bad function` });
     if (!READING_OK.test(expr.reading ?? "")) errors.push({ id: expr.id, message: "reading must be hiragana" });
+    if (!Array.isArray(expr.ja_furigana) || expr.ja_furigana.length === 0) {
+      errors.push({ id: expr.id, message: "missing ja_furigana on pattern" });
+    } else {
+      const joined = expr.ja_furigana.map((segment) => segment.text ?? "").join("");
+      if (joined !== expr.ja) {
+        errors.push({ id: expr.id, message: "ja_furigana does not rebuild pattern ja" });
+      }
+    }
 
     for (const field of [expr.ja, expr.examples?.[0]?.ja, expr.examples?.[1]?.ja]) {
       if (HANGUL.test(field ?? "")) errors.push({ id: expr.id, message: "Hangul in Japanese field" });
@@ -93,6 +101,19 @@ export function validateExpressions(expressions, questions) {
     }
     for (const ex of expr.examples ?? []) {
       if (!HANGUL.test(ex.ko ?? "")) errors.push({ id: expr.id, message: "example ko needs Hangul" });
+      if (!Array.isArray(ex.ja_furigana) || ex.ja_furigana.length === 0) {
+        errors.push({ id: expr.id, message: "example missing ja_furigana" });
+      } else {
+        const joined = ex.ja_furigana.map((segment) => segment.text ?? "").join("");
+        if (joined !== ex.ja) {
+          errors.push({ id: expr.id, message: "example ja_furigana does not rebuild ja" });
+        }
+      }
+      for (const [index, segment] of (ex.ja_furigana ?? []).entries()) {
+        if (segment.reading && !READING_OK.test(segment.reading)) {
+          errors.push({ id: expr.id, message: `example furigana reading not kana at ${index}` });
+        }
+      }
       const blank = ex.blank ?? expr.blank;
       if (blank && !ex.ja.includes(blank)) errors.push({ id: expr.id, message: `example missing blank ${blank}` });
       const m = matchExpression(ex.ja, expr);

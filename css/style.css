@@ -659,105 +659,43 @@ dialog.zoom-dialog::backdrop { background: rgba(28, 25, 21, 0.55); }
   * { scroll-behavior: auto; }
 }
 
-/* expressions */
-.expr-list .expr-part-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  margin-bottom: 0.75rem;
+.choices-scroll {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
 }
 
-.expr-row {
+.choices-scroll > * {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.q-title .ja {
   display: block;
-  padding: 0.75rem 0;
-  min-height: 44px;
-  border-bottom: 1px solid var(--line, #e6e1d8);
-  text-decoration: none;
-  color: inherit;
-}
-
-.expr-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 1rem;
-}
-
-.expr-drill-bar {
-  position: sticky;
-  bottom: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 44px;
-  padding: 0.75rem 0;
-  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
-  background: var(--bg);
-}
-
-@media (max-width: 720px) {
-  .expr-list .expr-part-chips {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-  }
-  .expr-list .expr-part-chips > * {
-    flex: 0 0 auto;
-    white-space: nowrap;
-    overflow-wrap: normal;
-  }
-  .expr-fn-select {
-    width: 100%;
-    min-height: 44px;
-    margin-bottom: 0.5rem;
-  }
-  .expr-example .button {
-    width: 100%;
-    min-height: 44px;
-  }
-}
-
-@media (min-width: 720px) {
-  .expr-rows {
-    max-width: 720px;
-  }
-  .expr-detail {
-    max-width: 720px;
-  }
-  .expr-drill {
-    max-width: 720px;
-  }
-}
-
-@media (min-width: 360px) {
-  .expr-pattern {
-    font-size: 1.35rem;
-  }
+  margin: 0 0 0.2rem;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 360px) {
-  .expr-list,
-  .expr-detail,
-  .expr-drill,
-  .expr-review,
-  .expr-result {
+  [data-screen="expr-list"],
+  [data-screen="expr-detail"],
+  [data-screen="expr-drill"],
+  [data-screen="expr-review"],
+  [data-screen="expr-result"] {
+    max-width: 100%;
     overflow-x: hidden;
-  }
-
-  .expr-actions,
-  .expr-drill-bar,
-  .expr-filters {
-    max-width: 100%;
     overflow-wrap: anywhere;
   }
 
-  .expr-list .expr-part-chips {
+  .choices-scroll {
     max-width: 100%;
   }
 
-  .expr-row .ja,
-  .expr-pattern {
-    overflow-wrap: anywhere;
-    word-break: break-word;
+  [data-screen="expr-drill"] .exam-actions .button,
+  [data-screen="expr-drill"] .exam-actions button,
+  [data-screen="expr-list"] .exam-actions .button,
+  [data-screen="expr-list"] .exam-actions a.button {
+    width: 100%;
   }
 }

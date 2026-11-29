@@ -17,12 +17,51 @@
         {
           "ja": "私はキム・ミンジと申します。",
           "ko": "저는 김민지라고 합니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "私",
+              "reading": "わたし"
+            },
+            {
+              "text": "はキム・ミンジと"
+            },
+            {
+              "text": "申し",
+              "reading": "もうし"
+            },
+            {
+              "text": "ます。"
+            }
+          ]
         },
         {
           "ja": "田中と申します。どうぞよろしくお願いします。",
           "ko": "다나카라고 합니다. 잘 부탁드립니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "田中",
+              "reading": "たなか"
+            },
+            {
+              "text": "と"
+            },
+            {
+              "text": "申し",
+              "reading": "もうし"
+            },
+            {
+              "text": "ます。どうぞよろしく"
+            },
+            {
+              "text": "お願い",
+              "reading": "おねがい"
+            },
+            {
+              "text": "します。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -34,6 +73,21 @@
       "questions": [
         "Q1-01",
         "Q3-07"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "と"
+        },
+        {
+          "text": "申し",
+          "reading": "もうし"
+        },
+        {
+          "text": "ます"
+        }
       ]
     },
     {
@@ -52,12 +106,58 @@
         {
           "ja": "韓国のソウルから参りました。",
           "ko": "한국 서울에서 왔습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "韓国",
+              "reading": "かんこく"
+            },
+            {
+              "text": "のソウルから"
+            },
+            {
+              "text": "参り",
+              "reading": "まいり"
+            },
+            {
+              "text": "ました。"
+            }
+          ]
         },
         {
           "ja": "大阪から参りました。本日はよろしくお願いします。",
           "ko": "오사카에서 왔습니다. 오늘은 잘 부탁드립니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "大阪",
+              "reading": "おおさか"
+            },
+            {
+              "text": "から"
+            },
+            {
+              "text": "参り",
+              "reading": "まいり"
+            },
+            {
+              "text": "ました。"
+            },
+            {
+              "text": "本日",
+              "reading": "ほんじつ"
+            },
+            {
+              "text": "はよろしく"
+            },
+            {
+              "text": "お願い",
+              "reading": "おねがい"
+            },
+            {
+              "text": "します。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -76,6 +176,21 @@
       ],
       "questions": [
         "Q1-01"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "から"
+        },
+        {
+          "text": "参り",
+          "reading": "まいり"
+        },
+        {
+          "text": "ました"
+        }
       ]
     },
     {
@@ -94,12 +209,51 @@
         {
           "ja": "今はソウルに住んでいます。",
           "ko": "지금은 서울에 살고 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "今",
+              "reading": "いま"
+            },
+            {
+              "text": "はソウルに"
+            },
+            {
+              "text": "住ん",
+              "reading": "すん"
+            },
+            {
+              "text": "でいます。"
+            }
+          ]
         },
         {
           "ja": "駅の近くに住んでいます。",
           "ko": "역 근처에 살고 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "駅",
+              "reading": "えき"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "近く",
+              "reading": "ちかく"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "住ん",
+              "reading": "すん"
+            },
+            {
+              "text": "でいます。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -110,6 +264,21 @@
       ],
       "questions": [
         "Q1-02"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "に"
+        },
+        {
+          "text": "住ん",
+          "reading": "すん"
+        },
+        {
+          "text": "でいます"
+        }
       ]
     },
     {
@@ -128,12 +297,65 @@
         {
           "ja": "私の趣味は映画を見ることです。",
           "ko": "제 취미는 영화를 보는 것입니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "私",
+              "reading": "わたし"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "趣味",
+              "reading": "しゅみ"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "映画",
+              "reading": "えいが"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "見る",
+              "reading": "みる"
+            },
+            {
+              "text": "ことです。"
+            }
+          ]
         },
         {
           "ja": "趣味は写真を撮ることです。",
           "ko": "취미는 사진을 찍는 것입니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "趣味",
+              "reading": "しゅみ"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "写真",
+              "reading": "しゃしん"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "撮る",
+              "reading": "とる"
+            },
+            {
+              "text": "ことです。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -144,6 +366,21 @@
       ],
       "questions": [
         "Q1-03"
+      ],
+      "ja_furigana": [
+        {
+          "text": "趣味",
+          "reading": "しゅみ"
+        },
+        {
+          "text": "は"
+        },
+        {
+          "text": "〜"
+        },
+        {
+          "text": "ことです"
+        }
       ]
     },
     {
@@ -162,12 +399,62 @@
         {
           "ja": "貿易会社で営業の仕事をしています。",
           "ko": "무역 회사에서 영업 일을 하고 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "貿易",
+              "reading": "ぼうえき"
+            },
+            {
+              "text": "会社",
+              "reading": "かいしゃ"
+            },
+            {
+              "text": "で"
+            },
+            {
+              "text": "営業",
+              "reading": "えいぎょう"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "仕事",
+              "reading": "しごと"
+            },
+            {
+              "text": "をしています。"
+            }
+          ]
         },
         {
           "ja": "大学で研究の仕事をしています。",
           "ko": "대학에서 연구 일을 하고 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "大学",
+              "reading": "だいがく"
+            },
+            {
+              "text": "で"
+            },
+            {
+              "text": "研究",
+              "reading": "けんきゅう"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "仕事",
+              "reading": "しごと"
+            },
+            {
+              "text": "をしています。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -186,6 +473,21 @@
       ],
       "questions": [
         "Q1-04"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "の"
+        },
+        {
+          "text": "仕事",
+          "reading": "しごと"
+        },
+        {
+          "text": "をしています"
+        }
       ]
     },
     {
@@ -204,12 +506,52 @@
         {
           "ja": "海外営業を担当しています。",
           "ko": "해외 영업을 담당하고 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "海外",
+              "reading": "かいがい"
+            },
+            {
+              "text": "営業",
+              "reading": "えいぎょう"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "担当",
+              "reading": "たんとう"
+            },
+            {
+              "text": "しています。"
+            }
+          ]
         },
         {
           "ja": "新人研修を担当しています。",
           "ko": "신입 연수를 담당하고 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "新人",
+              "reading": "しんじん"
+            },
+            {
+              "text": "研修",
+              "reading": "けんしゅう"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "担当",
+              "reading": "たんとう"
+            },
+            {
+              "text": "しています。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -228,6 +570,21 @@
       ],
       "questions": [
         "Q1-04"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "を"
+        },
+        {
+          "text": "担当",
+          "reading": "たんとう"
+        },
+        {
+          "text": "しています"
+        }
       ]
     },
     {
@@ -246,12 +603,47 @@
         {
           "ja": "キムと申します。よろしくお願いします。",
           "ko": "김이라고 합니다. 잘 부탁드립니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "キムと"
+            },
+            {
+              "text": "申し",
+              "reading": "もうし"
+            },
+            {
+              "text": "ます。よろしく"
+            },
+            {
+              "text": "お願い",
+              "reading": "おねがい"
+            },
+            {
+              "text": "します。"
+            }
+          ]
         },
         {
           "ja": "今日はよろしくお願いします。",
           "ko": "오늘은 잘 부탁드립니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "今日",
+              "reading": "きょう"
+            },
+            {
+              "text": "はよろしく"
+            },
+            {
+              "text": "お願い",
+              "reading": "おねがい"
+            },
+            {
+              "text": "します。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -269,6 +661,18 @@
         "Q3-12",
         "Q3N-10",
         "Q3N-12"
+      ],
+      "ja_furigana": [
+        {
+          "text": "よろしく"
+        },
+        {
+          "text": "お願い",
+          "reading": "おねがい"
+        },
+        {
+          "text": "します"
+        }
       ]
     },
     {
@@ -287,12 +691,59 @@
         {
           "ja": "今年で入社三年目になります。",
           "ko": "올해로 입사 3년째입니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "今年で"
+            },
+            {
+              "text": "入社",
+              "reading": "にゅうしゃ"
+            },
+            {
+              "text": "三年目",
+              "reading": "さんねんめ"
+            },
+            {
+              "text": "になります。"
+            }
+          ]
         },
         {
           "ja": "日本語を始めて二年目になります。",
           "ko": "일본어를 시작한 지 2년째입니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "日本語",
+              "reading": "にほんご"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "始め",
+              "reading": "はじめ"
+            },
+            {
+              "text": "て"
+            },
+            {
+              "text": "二",
+              "reading": "に"
+            },
+            {
+              "text": "年",
+              "reading": "ねん"
+            },
+            {
+              "text": "目",
+              "reading": "め"
+            },
+            {
+              "text": "になります。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -303,6 +754,22 @@
       ],
       "questions": [
         "Q1-04"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "年",
+          "reading": "とし"
+        },
+        {
+          "text": "目",
+          "reading": "め"
+        },
+        {
+          "text": "になります"
+        }
       ]
     },
     {
@@ -321,12 +788,73 @@
         {
           "ja": "季節の中では春が一番好きです。",
           "ko": "계절 중에는 봄을 가장 좋아합니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "季節",
+              "reading": "きせつ"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "中",
+              "reading": "なか"
+            },
+            {
+              "text": "では"
+            },
+            {
+              "text": "春",
+              "reading": "はる"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "一番",
+              "reading": "いちばん"
+            },
+            {
+              "text": "好き",
+              "reading": "すき"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         },
         {
           "ja": "果物の中ではみかんが一番好きです。",
           "ko": "과일 중에는 귤을 가장 좋아합니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "果物",
+              "reading": "くだもの"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "中",
+              "reading": "なか"
+            },
+            {
+              "text": "ではみかんが"
+            },
+            {
+              "text": "一番",
+              "reading": "いちばん"
+            },
+            {
+              "text": "好き",
+              "reading": "すき"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -338,6 +866,25 @@
       "questions": [
         "Q1-07",
         "Q4N-09"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "が"
+        },
+        {
+          "text": "一番",
+          "reading": "いちばん"
+        },
+        {
+          "text": "好き",
+          "reading": "すき"
+        },
+        {
+          "text": "です"
+        }
       ]
     },
     {
@@ -356,12 +903,55 @@
         {
           "ja": "日本の歴史に興味があります。",
           "ko": "일본 역사에 관심이 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "日本",
+              "reading": "にっぽん"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "歴史",
+              "reading": "れきし"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "興味",
+              "reading": "きょうみ"
+            },
+            {
+              "text": "があります。"
+            }
+          ]
         },
         {
           "ja": "環境問題に興味があります。",
           "ko": "환경 문제에 관심이 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "環境",
+              "reading": "かんきょう"
+            },
+            {
+              "text": "問題",
+              "reading": "もんだい"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "興味",
+              "reading": "きょうみ"
+            },
+            {
+              "text": "があります。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -378,6 +968,21 @@
         "Q4-07",
         "Q4-10",
         "Q4-15"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "に"
+        },
+        {
+          "text": "興味",
+          "reading": "きょうみ"
+        },
+        {
+          "text": "があります"
+        }
       ]
     },
     {
@@ -396,12 +1001,47 @@
         {
           "ja": "ここは図書館です。",
           "ko": "여기는 도서관입니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "ここは"
+            },
+            {
+              "text": "図書館",
+              "reading": "としょかん"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         },
         {
           "ja": "ここは駅の改札前です。",
           "ko": "여기는 역 개찰구 앞입니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "ここは"
+            },
+            {
+              "text": "駅",
+              "reading": "えき"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "改札",
+              "reading": "かいさつ"
+            },
+            {
+              "text": "前",
+              "reading": "まえ"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -415,6 +1055,17 @@
         "Q2-11",
         "Q2-14",
         "Q2-16"
+      ],
+      "ja_furigana": [
+        {
+          "text": "ここは"
+        },
+        {
+          "text": "〜"
+        },
+        {
+          "text": "です"
+        }
       ]
     },
     {
@@ -433,12 +1084,58 @@
         {
           "ja": "男性が本を読んでいます。",
           "ko": "남성이 책을 읽고 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "男性",
+              "reading": "だんせい"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "本",
+              "reading": "ほん"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "読ん",
+              "reading": "よん"
+            },
+            {
+              "text": "でいます。"
+            }
+          ]
         },
         {
           "ja": "女性が雑誌を読んでいます。",
           "ko": "여성이 잡지를 읽고 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "女性",
+              "reading": "じょせい"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "雑誌",
+              "reading": "ざっし"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "読ん",
+              "reading": "よん"
+            },
+            {
+              "text": "でいます。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -449,6 +1146,21 @@
       ],
       "questions": [
         "Q5-09"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "を"
+        },
+        {
+          "text": "読ん",
+          "reading": "よん"
+        },
+        {
+          "text": "でいます"
+        }
       ]
     },
     {
@@ -467,12 +1179,58 @@
         {
           "ja": "レジの前に客がいます。",
           "ko": "계산대 앞에 손님이 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "レジの"
+            },
+            {
+              "text": "前",
+              "reading": "まえ"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "客",
+              "reading": "きゃく"
+            },
+            {
+              "text": "がいます。"
+            }
+          ]
         },
         {
           "ja": "改札の前に観光客がいます。",
           "ko": "개찰구 앞에 관광객이 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "改札",
+              "reading": "かいさつ"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "前",
+              "reading": "まえ"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "観光",
+              "reading": "かんこう"
+            },
+            {
+              "text": "客",
+              "reading": "きゃく"
+            },
+            {
+              "text": "がいます。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -481,7 +1239,28 @@
           "regex": "の前に[\\s\\S]{0,20}(?:います|おります)"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "の"
+        },
+        {
+          "text": "前",
+          "reading": "まえ"
+        },
+        {
+          "text": "に"
+        },
+        {
+          "text": "〜"
+        },
+        {
+          "text": "がいます"
+        }
+      ]
     },
     {
       "id": "EXP-P2-04",
@@ -499,12 +1278,65 @@
         {
           "ja": "バス停で人が並んでいます。",
           "ko": "버스 정류장에서 사람들이 줄을 서 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "バス停",
+              "reading": "ばすてい"
+            },
+            {
+              "text": "で"
+            },
+            {
+              "text": "人",
+              "reading": "ひと"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "並ん",
+              "reading": "ならん"
+            },
+            {
+              "text": "でいます。"
+            }
+          ]
         },
         {
           "ja": "レジの前で一列に並んでいます。",
           "ko": "계산대 앞에서 한 줄로 서 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "レジの"
+            },
+            {
+              "text": "前",
+              "reading": "まえ"
+            },
+            {
+              "text": "で"
+            },
+            {
+              "text": "一",
+              "reading": "いち"
+            },
+            {
+              "text": "列",
+              "reading": "れつ"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "並ん",
+              "reading": "ならん"
+            },
+            {
+              "text": "でいます。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -515,6 +1347,21 @@
       ],
       "questions": [
         "Q2-08"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "で"
+        },
+        {
+          "text": "並ん",
+          "reading": "ならん"
+        },
+        {
+          "text": "でいます"
+        }
       ]
     },
     {
@@ -533,12 +1380,66 @@
         {
           "ja": "男性が三人います。",
           "ko": "남성이 세 명 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "男性",
+              "reading": "だんせい"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "三",
+              "reading": "さん"
+            },
+            {
+              "text": "人",
+              "reading": "にん"
+            },
+            {
+              "text": "います。"
+            }
+          ]
         },
         {
           "ja": "店の前に客が二人います。",
           "ko": "가게 앞에 손님이 두 명 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "店",
+              "reading": "みせ"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "前",
+              "reading": "まえ"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "客",
+              "reading": "きゃく"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "二",
+              "reading": "に"
+            },
+            {
+              "text": "人",
+              "reading": "にん"
+            },
+            {
+              "text": "います。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -551,6 +1452,18 @@
         "Q2-01",
         "Q2-13",
         "Q2-14"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "人",
+          "reading": "ひと"
+        },
+        {
+          "text": "います"
+        }
       ]
     },
     {
@@ -569,12 +1482,51 @@
         {
           "ja": "今は十時です。",
           "ko": "지금은 10시입니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "今は"
+            },
+            {
+              "text": "十時",
+              "reading": "じゅうじ"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         },
         {
           "ja": "時計を見ると、三時です。",
           "ko": "시계를 보면 3시입니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "時計",
+              "reading": "とけい"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "見る",
+              "reading": "みる"
+            },
+            {
+              "text": "と、"
+            },
+            {
+              "text": "三",
+              "reading": "さん"
+            },
+            {
+              "text": "時",
+              "reading": "じ"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -585,6 +1537,18 @@
       ],
       "questions": [
         "Q3N-12"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "時",
+          "reading": "とき"
+        },
+        {
+          "text": "です"
+        }
       ]
     },
     {
@@ -603,12 +1567,44 @@
         {
           "ja": "机の上に紙が二枚あります。",
           "ko": "책상 위에 종이가 두 장 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "机の上に紙が"
+            },
+            {
+              "text": "二枚",
+              "reading": "にまい"
+            },
+            {
+              "text": "あります。"
+            }
+          ]
         },
         {
           "ja": "壁にポスターが一枚あります。",
           "ko": "벽에 포스터가 한 장 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "壁",
+              "reading": "かべ"
+            },
+            {
+              "text": "にポスターが"
+            },
+            {
+              "text": "一",
+              "reading": "いち"
+            },
+            {
+              "text": "枚",
+              "reading": "まい"
+            },
+            {
+              "text": "あります。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -617,7 +1613,19 @@
           "regex": "[0-9０-９一二三四五六七八九十]+枚(?:あります|ある|ございます)"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "枚",
+          "reading": "まい"
+        },
+        {
+          "text": "あります"
+        }
+      ]
     },
     {
       "id": "EXP-P2-08",
@@ -635,12 +1643,65 @@
         {
           "ja": "手前に男性が座っています。",
           "ko": "앞쪽에 남성이 앉아 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "手前",
+              "reading": "てまえ"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "男性",
+              "reading": "だんせい"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "座っ",
+              "reading": "すわっ"
+            },
+            {
+              "text": "ています。"
+            }
+          ]
         },
         {
           "ja": "手前の人は荷物を持っています。",
           "ko": "앞쪽 사람은 짐을 들고 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "手前",
+              "reading": "てまえ"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "人",
+              "reading": "ひと"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "荷物",
+              "reading": "にもつ"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "持っ",
+              "reading": "もっ"
+            },
+            {
+              "text": "ています。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -653,6 +1714,18 @@
         "Q2-01",
         "Q2-13",
         "Q2-14"
+      ],
+      "ja_furigana": [
+        {
+          "text": "手前",
+          "reading": "てまえ"
+        },
+        {
+          "text": "に"
+        },
+        {
+          "text": "〜"
+        }
       ]
     },
     {
@@ -671,12 +1744,52 @@
         {
           "ja": "子供は六歳です。",
           "ko": "아이는 여섯 살입니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "子供",
+              "reading": "こども"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "六",
+              "reading": "ろく"
+            },
+            {
+              "text": "歳",
+              "reading": "さい"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         },
         {
           "ja": "犬は三歳です。",
           "ko": "개는 세 살입니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "犬",
+              "reading": "いぬ"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "三",
+              "reading": "さん"
+            },
+            {
+              "text": "歳",
+              "reading": "さい"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -688,6 +1801,18 @@
       "questions": [
         "Q2-01",
         "Q2-08"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "歳",
+          "reading": "とし"
+        },
+        {
+          "text": "です"
+        }
       ]
     },
     {
@@ -706,12 +1831,59 @@
         {
           "ja": "歩行者が傘をさして歩いています。",
           "ko": "보행자가 우산을 쓰고 걷고 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "歩行",
+              "reading": "ほこう"
+            },
+            {
+              "text": "者",
+              "reading": "しゃ"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "傘",
+              "reading": "かさ"
+            },
+            {
+              "text": "をさして"
+            },
+            {
+              "text": "歩い",
+              "reading": "あるい"
+            },
+            {
+              "text": "ています。"
+            }
+          ]
         },
         {
           "ja": "女性が赤い傘をさしています。",
           "ko": "여성이 빨간 우산을 쓰고 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "女性",
+              "reading": "じょせい"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "赤い",
+              "reading": "あかい"
+            },
+            {
+              "text": "傘",
+              "reading": "かさ"
+            },
+            {
+              "text": "をさしています。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -723,6 +1895,15 @@
       "questions": [
         "Q2-10",
         "Q5-07"
+      ],
+      "ja_furigana": [
+        {
+          "text": "傘",
+          "reading": "かさ"
+        },
+        {
+          "text": "をさしています"
+        }
       ]
     },
     {
@@ -741,12 +1922,58 @@
         {
           "ja": "店員は忙しそうに働いています。",
           "ko": "점원은 바빠 보이게 일하고 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "店員",
+              "reading": "てんいん"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "忙し",
+              "reading": "いそがし"
+            },
+            {
+              "text": "そうに"
+            },
+            {
+              "text": "働い",
+              "reading": "はたらい"
+            },
+            {
+              "text": "ています。"
+            }
+          ]
         },
         {
           "ja": "子供たちは楽しそうに遊んでいます。",
           "ko": "아이들은 즐거워 보이게 놀고 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "子供",
+              "reading": "こども"
+            },
+            {
+              "text": "たちは"
+            },
+            {
+              "text": "楽し",
+              "reading": "たのし"
+            },
+            {
+              "text": "そうに"
+            },
+            {
+              "text": "遊ん",
+              "reading": "あそん"
+            },
+            {
+              "text": "でいます。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -758,6 +1985,20 @@
       "questions": [
         "Q2-08",
         "Q2-13"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "そうに"
+        },
+        {
+          "text": "〜"
+        },
+        {
+          "text": "しています"
+        }
       ]
     },
     {
@@ -776,12 +2017,62 @@
         {
           "ja": "人々が横断歩道を渡っています。",
           "ko": "사람들이 횡단보도를 건너고 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "人々",
+              "reading": "ひとびと"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "横断",
+              "reading": "おうだん"
+            },
+            {
+              "text": "歩道",
+              "reading": "ほどう"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "渡っ",
+              "reading": "わたっ"
+            },
+            {
+              "text": "ています。"
+            }
+          ]
         },
         {
           "ja": "子供が橋を渡っています。",
           "ko": "아이가 다리를 건너고 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "子供",
+              "reading": "こども"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "橋",
+              "reading": "はし"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "渡っ",
+              "reading": "わたっ"
+            },
+            {
+              "text": "ています。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -792,6 +2083,21 @@
       ],
       "questions": [
         "Q2-10"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "を"
+        },
+        {
+          "text": "渡っ",
+          "reading": "わたっ"
+        },
+        {
+          "text": "ています"
+        }
       ]
     },
     {
@@ -810,12 +2116,40 @@
         {
           "ja": "はい、わかりました。その通りにします。",
           "ko": "네, 알겠습니다. 그대로 하겠습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "はい、わかりました。その"
+            },
+            {
+              "text": "通り",
+              "reading": "とおり"
+            },
+            {
+              "text": "にします。"
+            }
+          ]
         },
         {
           "ja": "条件はわかりました。問題ありません。",
           "ko": "조건은 알겠습니다. 문제없습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "条件",
+              "reading": "じょうけん"
+            },
+            {
+              "text": "はわかりました。"
+            },
+            {
+              "text": "問題",
+              "reading": "もんだい"
+            },
+            {
+              "text": "ありません。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -832,7 +2166,12 @@
           "value": "了解しました"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "わかりました"
+        }
+      ]
     },
     {
       "id": "EXP-P3-02",
@@ -850,12 +2189,61 @@
         {
           "ja": "その案はいいですね。私も同じ意見です。",
           "ko": "그 안은 좋네요. 저도 같은 의견입니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "その"
+            },
+            {
+              "text": "案",
+              "reading": "あん"
+            },
+            {
+              "text": "はいいですね。"
+            },
+            {
+              "text": "私",
+              "reading": "わたし"
+            },
+            {
+              "text": "も"
+            },
+            {
+              "text": "同じ",
+              "reading": "おなじ"
+            },
+            {
+              "text": "意見",
+              "reading": "いけん"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         },
         {
           "ja": "この店は静かでいいですね。",
           "ko": "이 가게는 조용해서 좋네요.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "この"
+            },
+            {
+              "text": "店",
+              "reading": "みせ"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "静か",
+              "reading": "しずか"
+            },
+            {
+              "text": "でいいですね。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -868,7 +2256,12 @@
           "value": "良いですね"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "いいですね"
+        }
+      ]
     },
     {
       "id": "EXP-P3-03",
@@ -886,12 +2279,58 @@
         {
           "ja": "残念ですが、その日は参加できません。",
           "ko": "아쉽지만 그날은 참가할 수 없습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "残念",
+              "reading": "ざんねん"
+            },
+            {
+              "text": "ですが、その"
+            },
+            {
+              "text": "日",
+              "reading": "ひ"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "参加",
+              "reading": "さんか"
+            },
+            {
+              "text": "できません。"
+            }
+          ]
         },
         {
           "ja": "残念ながら、今日はお受けできません。",
           "ko": "아쉽게도 오늘은 받을 수 없습니다.",
-          "blank": "残念ながら"
+          "blank": "残念ながら",
+          "ja_furigana": [
+            {
+              "text": "残念",
+              "reading": "ざんねん"
+            },
+            {
+              "text": "ながら、"
+            },
+            {
+              "text": "今日",
+              "reading": "きょう"
+            },
+            {
+              "text": "はお"
+            },
+            {
+              "text": "受け",
+              "reading": "うけ"
+            },
+            {
+              "text": "できません。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -904,7 +2343,16 @@
           "value": "残念ながら"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "残念",
+          "reading": "ざんねん"
+        },
+        {
+          "text": "ですが"
+        }
+      ]
     },
     {
       "id": "EXP-P3-04",
@@ -922,12 +2370,55 @@
         {
           "ja": "今週末はちょっと難しいです。",
           "ko": "이번 주말은 좀 어렵습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "今週",
+              "reading": "こんしゅう"
+            },
+            {
+              "text": "末",
+              "reading": "まつ"
+            },
+            {
+              "text": "はちょっと"
+            },
+            {
+              "text": "難しい",
+              "reading": "むずかしい"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         },
         {
           "ja": "その時間は少し難しいです。",
           "ko": "그 시간은 조금 어렵습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "その"
+            },
+            {
+              "text": "時間",
+              "reading": "じかん"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "少し",
+              "reading": "すこし"
+            },
+            {
+              "text": "難しい",
+              "reading": "むずかしい"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -940,7 +2431,19 @@
           "value": "少し難しい"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "ちょっと"
+        },
+        {
+          "text": "難しい",
+          "reading": "むずかしい"
+        },
+        {
+          "text": "です"
+        }
+      ]
     },
     {
       "id": "EXP-P3-05",
@@ -958,12 +2461,43 @@
         {
           "ja": "また今度にしましょう。",
           "ko": "다음에 합시다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "また"
+            },
+            {
+              "text": "今度",
+              "reading": "こんど"
+            },
+            {
+              "text": "にしましょう。"
+            }
+          ]
         },
         {
           "ja": "またの機会にお願いします。",
           "ko": "다음 기회에 부탁드립니다.",
-          "blank": "またの機会"
+          "blank": "またの機会",
+          "ja_furigana": [
+            {
+              "text": "またの"
+            },
+            {
+              "text": "機会",
+              "reading": "きかい"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "お願い",
+              "reading": "おねがい"
+            },
+            {
+              "text": "します。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -980,6 +2514,15 @@
         "Q3-01",
         "Q3-11",
         "Q3N-02"
+      ],
+      "ja_furigana": [
+        {
+          "text": "また"
+        },
+        {
+          "text": "今度",
+          "reading": "こんど"
+        }
       ]
     },
     {
@@ -998,12 +2541,54 @@
         {
           "ja": "すみません、遅れてしまいました。",
           "ko": "죄송합니다, 늦어 버렸습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "すみません、"
+            },
+            {
+              "text": "遅れ",
+              "reading": "おくれ"
+            },
+            {
+              "text": "てしまいました。"
+            }
+          ]
         },
         {
           "ja": "すみません、電車が遅れて今向かっています。",
           "ko": "죄송합니다, 전철이 늦어서 지금 가는 중입니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "すみません、"
+            },
+            {
+              "text": "電車",
+              "reading": "でんしゃ"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "遅れ",
+              "reading": "おくれ"
+            },
+            {
+              "text": "て"
+            },
+            {
+              "text": "今",
+              "reading": "いま"
+            },
+            {
+              "text": "向かっ",
+              "reading": "むかっ"
+            },
+            {
+              "text": "ています。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -1014,6 +2599,18 @@
       ],
       "questions": [
         "Q3N-11"
+      ],
+      "ja_furigana": [
+        {
+          "text": "すみません、"
+        },
+        {
+          "text": "遅れ",
+          "reading": "おくれ"
+        },
+        {
+          "text": "て"
+        }
       ]
     },
     {
@@ -1032,12 +2629,54 @@
         {
           "ja": "ご連絡が遅くなり、申し訳ありません。",
           "ko": "연락이 늦어져 죄송합니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "ご"
+            },
+            {
+              "text": "連絡",
+              "reading": "れんらく"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "遅く",
+              "reading": "おそく"
+            },
+            {
+              "text": "なり、"
+            },
+            {
+              "text": "申し訳",
+              "reading": "もうしわけ"
+            },
+            {
+              "text": "ありません。"
+            }
+          ]
         },
         {
           "ja": "待たせてしまい、申し訳ありません。",
           "ko": "기다리게 해서 죄송합니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "待た",
+              "reading": "また"
+            },
+            {
+              "text": "せてしまい、"
+            },
+            {
+              "text": "申し訳",
+              "reading": "もうしわけ"
+            },
+            {
+              "text": "ありません。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -1060,6 +2699,15 @@
         "Q3N-06",
         "Q3N-07",
         "Q3N-11"
+      ],
+      "ja_furigana": [
+        {
+          "text": "申し訳",
+          "reading": "もうしわけ"
+        },
+        {
+          "text": "ありません"
+        }
       ]
     },
     {
@@ -1078,12 +2726,44 @@
         {
           "ja": "遅れてご迷惑をおかけしました。",
           "ko": "늦어서 폐를 끼쳤습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "遅れ",
+              "reading": "おくれ"
+            },
+            {
+              "text": "てご"
+            },
+            {
+              "text": "迷惑",
+              "reading": "めいわく"
+            },
+            {
+              "text": "をおかけしました。"
+            }
+          ]
         },
         {
           "ja": "騒音でご迷惑をおかけしました。",
           "ko": "소음으로 폐를 끼쳤습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "騒音",
+              "reading": "そうおん"
+            },
+            {
+              "text": "でご"
+            },
+            {
+              "text": "迷惑",
+              "reading": "めいわく"
+            },
+            {
+              "text": "をおかけしました。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -1094,6 +2774,18 @@
       ],
       "questions": [
         "Q3N-07"
+      ],
+      "ja_furigana": [
+        {
+          "text": "ご"
+        },
+        {
+          "text": "迷惑",
+          "reading": "めいわく"
+        },
+        {
+          "text": "をおかけしました"
+        }
       ]
     },
     {
@@ -1112,12 +2804,41 @@
         {
           "ja": "窓を閉めていただけませんか。",
           "ko": "창문을 닫아 주시겠습니까?",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "窓",
+              "reading": "まど"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "閉め",
+              "reading": "しめ"
+            },
+            {
+              "text": "ていただけませんか。"
+            }
+          ]
         },
         {
           "ja": "もう一度説明していただけますか。",
           "ko": "한 번 더 설명해 주시겠습니까?",
-          "blank": "ていただけますか"
+          "blank": "ていただけますか",
+          "ja_furigana": [
+            {
+              "text": "もう一度",
+              "reading": "もういちど"
+            },
+            {
+              "text": "説明",
+              "reading": "せつめい"
+            },
+            {
+              "text": "していただけますか。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -1141,6 +2862,14 @@
         "Q4-16",
         "Q4-17",
         "Q4-18"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "ていただけませんか"
+        }
       ]
     },
     {
@@ -1159,12 +2888,61 @@
         {
           "ja": "この書類の確認をお願いできますか。",
           "ko": "이 서류 확인을 부탁드려도 될까요?",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "この"
+            },
+            {
+              "text": "書類",
+              "reading": "しょるい"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "確認",
+              "reading": "かくにん"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "お願い",
+              "reading": "おねがい"
+            },
+            {
+              "text": "できますか。"
+            }
+          ]
         },
         {
           "ja": "席の変更をお願いできますか。",
           "ko": "자리 변경을 부탁드려도 될까요?",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "席",
+              "reading": "せき"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "変更",
+              "reading": "へんこう"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "お願い",
+              "reading": "おねがい"
+            },
+            {
+              "text": "できますか。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -1185,6 +2963,21 @@
         "Q3-07",
         "Q3-15",
         "Q3N-09"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "を"
+        },
+        {
+          "text": "お願い",
+          "reading": "おねがい"
+        },
+        {
+          "text": "できますか"
+        }
       ]
     },
     {
@@ -1203,12 +2996,47 @@
         {
           "ja": "少しお時間をいただけますか。",
           "ko": "잠시 시간을 내주시겠습니까?",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "少し",
+              "reading": "すこし"
+            },
+            {
+              "text": "お"
+            },
+            {
+              "text": "時間",
+              "reading": "じかん"
+            },
+            {
+              "text": "をいただけますか。"
+            }
+          ]
         },
         {
           "ja": "お時間をいただければ、ご説明します。",
           "ko": "시간을 주시면 설명하겠습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "お"
+            },
+            {
+              "text": "時間",
+              "reading": "じかん"
+            },
+            {
+              "text": "をいただければ、ご"
+            },
+            {
+              "text": "説明",
+              "reading": "せつめい"
+            },
+            {
+              "text": "します。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -1217,7 +3045,23 @@
           "regex": "お時間をいただ|少し時間をいただ"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "少し",
+          "reading": "すこし"
+        },
+        {
+          "text": "お"
+        },
+        {
+          "text": "時間",
+          "reading": "じかん"
+        },
+        {
+          "text": "をいただけますか"
+        }
+      ]
     },
     {
       "id": "EXP-P3-12",
@@ -1235,12 +3079,54 @@
         {
           "ja": "はい、承知しました。すぐ確認します。",
           "ko": "네, 알겠습니다. 바로 확인하겠습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "はい、"
+            },
+            {
+              "text": "承知",
+              "reading": "しょうち"
+            },
+            {
+              "text": "しました。すぐ"
+            },
+            {
+              "text": "確認",
+              "reading": "かくにん"
+            },
+            {
+              "text": "します。"
+            }
+          ]
         },
         {
           "ja": "変更の件、承知いたしました。",
           "ko": "변경 건, 알겠습니다.",
-          "blank": "承知いたしました"
+          "blank": "承知いたしました",
+          "ja_furigana": [
+            {
+              "text": "変更",
+              "reading": "へんこう"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "件",
+              "reading": "けん"
+            },
+            {
+              "text": "、"
+            },
+            {
+              "text": "承知",
+              "reading": "しょうち"
+            },
+            {
+              "text": "いたしました。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -1256,6 +3142,15 @@
       "questions": [
         "Q3N-10",
         "Q3N-12"
+      ],
+      "ja_furigana": [
+        {
+          "text": "承知",
+          "reading": "しょうち"
+        },
+        {
+          "text": "しました"
+        }
       ]
     },
     {
@@ -1274,12 +3169,54 @@
         {
           "ja": "いつも七時に起きています。",
           "ko": "늘 7시에 일어납니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "いつも"
+            },
+            {
+              "text": "七",
+              "reading": "なな"
+            },
+            {
+              "text": "時",
+              "reading": "じ"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "起き",
+              "reading": "おき"
+            },
+            {
+              "text": "ています。"
+            }
+          ]
         },
         {
           "ja": "いつも電車で通勤しています。",
           "ko": "늘 전철로 출근합니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "いつも"
+            },
+            {
+              "text": "電車",
+              "reading": "でんしゃ"
+            },
+            {
+              "text": "で"
+            },
+            {
+              "text": "通勤",
+              "reading": "つうきん"
+            },
+            {
+              "text": "しています。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -1288,7 +3225,18 @@
           "regex": "いつも[\\s\\S]{0,24}(?:ています|ております)"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "いつも"
+        },
+        {
+          "text": "〜"
+        },
+        {
+          "text": "ています"
+        }
+      ]
     },
     {
       "id": "EXP-P4-02",
@@ -1306,12 +3254,58 @@
         {
           "ja": "週末はよく映画を見ます。",
           "ko": "주말에는 자주 영화를 봅니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "週末",
+              "reading": "しゅうまつ"
+            },
+            {
+              "text": "はよく"
+            },
+            {
+              "text": "映画",
+              "reading": "えいが"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "見",
+              "reading": "み"
+            },
+            {
+              "text": "ます。"
+            }
+          ]
         },
         {
           "ja": "家の近くのカフェによく行きます。",
           "ko": "집 근처 카페에 자주 갑니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "家",
+              "reading": "いえ"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "近く",
+              "reading": "ちかく"
+            },
+            {
+              "text": "のカフェによく"
+            },
+            {
+              "text": "行き",
+              "reading": "いき"
+            },
+            {
+              "text": "ます。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -1326,6 +3320,17 @@
         "Q4N-01",
         "Q4N-04",
         "Q4N-11"
+      ],
+      "ja_furigana": [
+        {
+          "text": "よく"
+        },
+        {
+          "text": "〜"
+        },
+        {
+          "text": "します"
+        }
       ]
     },
     {
@@ -1344,12 +3349,72 @@
         {
           "ja": "休みの日は本を読んだり、散歩したりします。",
           "ko": "쉬는 날에는 책을 읽기도 하고 산책하기도 합니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "休み",
+              "reading": "やすみ"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "日",
+              "reading": "ひ"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "本",
+              "reading": "ほん"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "読ん",
+              "reading": "よん"
+            },
+            {
+              "text": "だり、"
+            },
+            {
+              "text": "散歩",
+              "reading": "さんぽ"
+            },
+            {
+              "text": "したりします。"
+            }
+          ]
         },
         {
           "ja": "音楽を聴いたり、料理をしたりします。",
           "ko": "음악을 듣기도 하고 요리를 하기도 합니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "音楽",
+              "reading": "おんがく"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "聴い",
+              "reading": "きい"
+            },
+            {
+              "text": "たり、"
+            },
+            {
+              "text": "料理",
+              "reading": "りょうり"
+            },
+            {
+              "text": "をしたりします。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -1362,6 +3427,20 @@
         "Q1-06",
         "Q1-11",
         "Q1-17"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "たり"
+        },
+        {
+          "text": "〜"
+        },
+        {
+          "text": "たりします"
+        }
       ]
     },
     {
@@ -1380,12 +3459,52 @@
         {
           "ja": "夜は早く寝るようにしています。",
           "ko": "밤에는 일찍 자도록 하고 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "夜",
+              "reading": "よる"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "早く",
+              "reading": "はやく"
+            },
+            {
+              "text": "寝る",
+              "reading": "ねる"
+            },
+            {
+              "text": "ようにしています。"
+            }
+          ]
         },
         {
           "ja": "毎日日本語を聞くようにしています。",
           "ko": "매일 일본어를 듣도록 하고 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "毎日",
+              "reading": "まいにち"
+            },
+            {
+              "text": "日本語",
+              "reading": "にほんご"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "聞く",
+              "reading": "きく"
+            },
+            {
+              "text": "ようにしています。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -1401,6 +3520,14 @@
       "questions": [
         "Q4N-10",
         "Q4N-15"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "ようにしています"
+        }
       ]
     },
     {
@@ -1419,12 +3546,44 @@
         {
           "ja": "朝はコーヒーを飲まないことにしています。",
           "ko": "아침에는 커피를 마시지 않기로 하고 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "朝",
+              "reading": "あさ"
+            },
+            {
+              "text": "はコーヒーを"
+            },
+            {
+              "text": "飲ま",
+              "reading": "のま"
+            },
+            {
+              "text": "ないことにしています。"
+            }
+          ]
         },
         {
           "ja": "休日はスマホを見ないことにしています。",
           "ko": "휴일에는 휴대폰을 보지 않기로 하고 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "休日",
+              "reading": "きゅうじつ"
+            },
+            {
+              "text": "はスマホを"
+            },
+            {
+              "text": "見",
+              "reading": "み"
+            },
+            {
+              "text": "ないことにしています。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -1437,7 +3596,15 @@
           "value": "ことにしております"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "ことにしています"
+        }
+      ]
     },
     {
       "id": "EXP-P4-06",
@@ -1455,12 +3622,51 @@
         {
           "ja": "春が好きです。花がきれいだからです。",
           "ko": "봄을 좋아합니다. 꽃이 예쁘기 때문입니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "春",
+              "reading": "はる"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "好き",
+              "reading": "すき"
+            },
+            {
+              "text": "です。"
+            },
+            {
+              "text": "花",
+              "reading": "はな"
+            },
+            {
+              "text": "がきれいだからです。"
+            }
+          ]
         },
         {
           "ja": "歩くようにしています。気分がよくなるからです。",
           "ko": "걷도록 하고 있습니다. 기분이 좋아지기 때문입니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "歩く",
+              "reading": "あるく"
+            },
+            {
+              "text": "ようにしています。"
+            },
+            {
+              "text": "気分",
+              "reading": "きぶん"
+            },
+            {
+              "text": "がよくなるからです。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -1485,6 +3691,14 @@
         "Q4N-01",
         "Q4N-04",
         "Q4N-09"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "からです"
+        }
       ]
     },
     {
@@ -1503,12 +3717,44 @@
         {
           "ja": "京都に行ったことがあります。",
           "ko": "교토에 가 본 적이 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "京都",
+              "reading": "きょうと"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "行っ",
+              "reading": "いっ"
+            },
+            {
+              "text": "たことがあります。"
+            }
+          ]
         },
         {
           "ja": "富士山に登ったことがあります。",
           "ko": "후지산에 올라 본 적이 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "富士山",
+              "reading": "ふじさん"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "登っ",
+              "reading": "のぼっ"
+            },
+            {
+              "text": "たことがあります。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -1519,6 +3765,14 @@
       ],
       "questions": [
         "Q1-12"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "たことがあります"
+        }
       ]
     },
     {
@@ -1537,12 +3791,44 @@
         {
           "ja": "北海道に行ってみたいです。",
           "ko": "홋카이도에 가 보고 싶습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "北海道",
+              "reading": "ほっかいどう"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "行っ",
+              "reading": "いっ"
+            },
+            {
+              "text": "てみたいです。"
+            }
+          ]
         },
         {
           "ja": "着物を着てみたいです。",
           "ko": "기모노를 입어 보고 싶습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "着物",
+              "reading": "きもの"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "着",
+              "reading": "き"
+            },
+            {
+              "text": "てみたいです。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -1553,6 +3839,14 @@
       ],
       "questions": [
         "Q1-12"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "てみたいです"
+        }
       ]
     },
     {
@@ -1571,12 +3865,65 @@
         {
           "ja": "最近、日本の映画を見ました。",
           "ko": "최근에 일본 영화를 봤습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "最近",
+              "reading": "さいきん"
+            },
+            {
+              "text": "、"
+            },
+            {
+              "text": "日本",
+              "reading": "にっぽん"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "映画",
+              "reading": "えいが"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "見",
+              "reading": "み"
+            },
+            {
+              "text": "ました。"
+            }
+          ]
         },
         {
           "ja": "最近、新しいカフェに行きました。",
           "ko": "최근에 새 카페에 갔습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "最近",
+              "reading": "さいきん"
+            },
+            {
+              "text": "、"
+            },
+            {
+              "text": "新しい",
+              "reading": "あたらしい"
+            },
+            {
+              "text": "カフェに"
+            },
+            {
+              "text": "行き",
+              "reading": "いき"
+            },
+            {
+              "text": "ました。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -1587,6 +3934,21 @@
       ],
       "questions": [
         "Q1-10"
+      ],
+      "ja_furigana": [
+        {
+          "text": "最近",
+          "reading": "さいきん"
+        },
+        {
+          "text": "、"
+        },
+        {
+          "text": "〜"
+        },
+        {
+          "text": "ました"
+        }
       ]
     },
     {
@@ -1605,12 +3967,54 @@
         {
           "ja": "日本語を始めたきっかけは旅行です。",
           "ko": "일본어를 시작한 계기는 여행입니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "日本語",
+              "reading": "にほんご"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "始め",
+              "reading": "はじめ"
+            },
+            {
+              "text": "たきっかけは"
+            },
+            {
+              "text": "旅行",
+              "reading": "りょこう"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         },
         {
           "ja": "アニメがきっかけで日本語を勉強しました。",
           "ko": "애니메이션이 계기가 되어 일본어를 공부했습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "アニメがきっかけで"
+            },
+            {
+              "text": "日本語",
+              "reading": "にほんご"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "勉強",
+              "reading": "べんきょう"
+            },
+            {
+              "text": "しました。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -1619,7 +4023,18 @@
           "regex": "きっかけは|がきっかけで"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "きっかけは"
+        },
+        {
+          "text": "〜"
+        },
+        {
+          "text": "です"
+        }
+      ]
     },
     {
       "id": "EXP-P5-01",
@@ -1640,12 +4055,83 @@
         {
           "ja": "私は在宅勤務を広げることに賛成だと思います。",
           "ko": "저는 재택근무를 늘리는 데 찬성한다고 생각합니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "私",
+              "reading": "わたし"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "在宅",
+              "reading": "ざいたく"
+            },
+            {
+              "text": "勤務",
+              "reading": "きんむ"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "広げる",
+              "reading": "ひろげる"
+            },
+            {
+              "text": "ことに"
+            },
+            {
+              "text": "賛成",
+              "reading": "さんせい"
+            },
+            {
+              "text": "だと"
+            },
+            {
+              "text": "思い",
+              "reading": "おもい"
+            },
+            {
+              "text": "ます。"
+            }
+          ]
         },
         {
           "ja": "現金の方が安心だと思います。",
           "ko": "현금이 더 안심된다고 생각합니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "現金",
+              "reading": "げんきん"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "方",
+              "reading": "ほう"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "安心",
+              "reading": "あんしん"
+            },
+            {
+              "text": "だと"
+            },
+            {
+              "text": "思い",
+              "reading": "おもい"
+            },
+            {
+              "text": "ます。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -1692,6 +4178,21 @@
         "Q6-25",
         "Q6-27",
         "Q6-28"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "と"
+        },
+        {
+          "text": "思い",
+          "reading": "おもい"
+        },
+        {
+          "text": "ます"
+        }
       ]
     },
     {
@@ -1713,12 +4214,78 @@
         {
           "ja": "週四日勤務制には賛成だと考えます。",
           "ko": "주 4일 근무제에는 찬성한다고 봅니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "週",
+              "reading": "しゅう"
+            },
+            {
+              "text": "四",
+              "reading": "よん"
+            },
+            {
+              "text": "日",
+              "reading": "にち"
+            },
+            {
+              "text": "勤務",
+              "reading": "きんむ"
+            },
+            {
+              "text": "制",
+              "reading": "せい"
+            },
+            {
+              "text": "には"
+            },
+            {
+              "text": "賛成",
+              "reading": "さんせい"
+            },
+            {
+              "text": "だと"
+            },
+            {
+              "text": "考え",
+              "reading": "かんがえ"
+            },
+            {
+              "text": "ます。"
+            }
+          ]
         },
         {
           "ja": "早期教育は必要だと考えます。",
           "ko": "조기 교육은 필요하다고 봅니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "早期",
+              "reading": "そうき"
+            },
+            {
+              "text": "教育",
+              "reading": "きょういく"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "必要",
+              "reading": "ひつよう"
+            },
+            {
+              "text": "だと"
+            },
+            {
+              "text": "考え",
+              "reading": "かんがえ"
+            },
+            {
+              "text": "ます。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -1750,6 +4317,21 @@
         "Q6-20",
         "Q6-23",
         "Q6-29"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "と"
+        },
+        {
+          "text": "考え",
+          "reading": "かんがえ"
+        },
+        {
+          "text": "ます"
+        }
       ]
     },
     {
@@ -1771,12 +4353,65 @@
         {
           "ja": "私は在宅勤務を広げることに賛成です。",
           "ko": "저는 재택근무를 늘리는 데 찬성합니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "私",
+              "reading": "わたし"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "在宅",
+              "reading": "ざいたく"
+            },
+            {
+              "text": "勤務",
+              "reading": "きんむ"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "広げる",
+              "reading": "ひろげる"
+            },
+            {
+              "text": "ことに"
+            },
+            {
+              "text": "賛成",
+              "reading": "さんせい"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         },
         {
           "ja": "その制度には賛成です。",
           "ko": "그 제도에는 찬성합니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "その"
+            },
+            {
+              "text": "制度",
+              "reading": "せいど"
+            },
+            {
+              "text": "には"
+            },
+            {
+              "text": "賛成",
+              "reading": "さんせい"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -1793,6 +4428,21 @@
         "Q6-07",
         "Q6-08",
         "Q6-30"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "に"
+        },
+        {
+          "text": "賛成",
+          "reading": "さんせい"
+        },
+        {
+          "text": "です"
+        }
       ]
     },
     {
@@ -1814,12 +4464,62 @@
         {
           "ja": "私はその案に反対です。",
           "ko": "저는 그 안에 반대합니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "私",
+              "reading": "わたし"
+            },
+            {
+              "text": "はその"
+            },
+            {
+              "text": "案",
+              "reading": "あん"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "反対",
+              "reading": "はんたい"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         },
         {
           "ja": "制服の義務化には反対です。",
           "ko": "교복 의무화에는 반대합니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "制服",
+              "reading": "せいふく"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "義務",
+              "reading": "ぎむ"
+            },
+            {
+              "text": "化",
+              "reading": "か"
+            },
+            {
+              "text": "には"
+            },
+            {
+              "text": "反対",
+              "reading": "はんたい"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -1828,7 +4528,22 @@
           "regex": "[には]反対です|[には]反対だ|反対の立場"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "に"
+        },
+        {
+          "text": "反対",
+          "reading": "はんたい"
+        },
+        {
+          "text": "です"
+        }
+      ]
     },
     {
       "id": "EXP-P5-05",
@@ -1851,12 +4566,65 @@
         {
           "ja": "まず、通勤時間が短くなります。",
           "ko": "우선, 통근 시간이 짧아집니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "まず、"
+            },
+            {
+              "text": "通勤",
+              "reading": "つうきん"
+            },
+            {
+              "text": "時間",
+              "reading": "じかん"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "短く",
+              "reading": "みじかく"
+            },
+            {
+              "text": "なります。"
+            }
+          ]
         },
         {
           "ja": "理由は二つあります。まず、費用が安いです。",
           "ko": "이유는 두 가지입니다. 우선, 비용이 쌉니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "理由",
+              "reading": "りゆう"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "二つ",
+              "reading": "ふたつ"
+            },
+            {
+              "text": "あります。まず、"
+            },
+            {
+              "text": "費用",
+              "reading": "ひよう"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "安い",
+              "reading": "やすい"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -1891,6 +4659,14 @@
         "Q6-28",
         "Q6-30",
         "Q4N-12"
+      ],
+      "ja_furigana": [
+        {
+          "text": "まず、"
+        },
+        {
+          "text": "〜"
+        }
       ]
     },
     {
@@ -1914,12 +4690,69 @@
         {
           "ja": "次に、自分のペースで働けます。",
           "ko": "다음으로, 자기 속도로 일할 수 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "次に",
+              "reading": "つぎに"
+            },
+            {
+              "text": "、"
+            },
+            {
+              "text": "自分",
+              "reading": "じぶん"
+            },
+            {
+              "text": "のペースで"
+            },
+            {
+              "text": "働け",
+              "reading": "はたらけ"
+            },
+            {
+              "text": "ます。"
+            }
+          ]
         },
         {
           "ja": "第二に、家族との時間が増えます。",
           "ko": "둘째로, 가족과의 시간이 늘어납니다.",
-          "blank": "第二に"
+          "blank": "第二に",
+          "ja_furigana": [
+            {
+              "text": "第",
+              "reading": "だい"
+            },
+            {
+              "text": "二",
+              "reading": "に"
+            },
+            {
+              "text": "に、"
+            },
+            {
+              "text": "家族",
+              "reading": "かぞく"
+            },
+            {
+              "text": "との"
+            },
+            {
+              "text": "時間",
+              "reading": "じかん"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "増え",
+              "reading": "ふえ"
+            },
+            {
+              "text": "ます。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -1949,6 +4782,18 @@
         "Q6-28",
         "Q6-30",
         "Q4N-12"
+      ],
+      "ja_furigana": [
+        {
+          "text": "次に",
+          "reading": "つぎに"
+        },
+        {
+          "text": "、"
+        },
+        {
+          "text": "〜"
+        }
       ]
     },
     {
@@ -1972,12 +4817,50 @@
         {
           "ja": "なぜなら、持ち運びに便利だからです。",
           "ko": "왜냐하면 들고 다니기 편하기 때문입니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "なぜなら、"
+            },
+            {
+              "text": "持ち運び",
+              "reading": "もちはこび"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "便利",
+              "reading": "べんり"
+            },
+            {
+              "text": "だからです。"
+            }
+          ]
         },
         {
           "ja": "なぜなら、目が疲れにくいからです。",
           "ko": "왜냐하면 눈이 덜 피로하기 때문입니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "なぜなら、"
+            },
+            {
+              "text": "目",
+              "reading": "め"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "疲れ",
+              "reading": "つかれ"
+            },
+            {
+              "text": "にくいからです。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -1988,6 +4871,17 @@
       ],
       "questions": [
         "Q6-02"
+      ],
+      "ja_furigana": [
+        {
+          "text": "なぜなら"
+        },
+        {
+          "text": "〜"
+        },
+        {
+          "text": "からです"
+        }
       ]
     },
     {
@@ -2006,12 +4900,70 @@
         {
           "ja": "例えば、通勤に毎日二時間かかります。",
           "ko": "예를 들어, 통근에 매일 두 시간이 걸립니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "例えば",
+              "reading": "たとえば"
+            },
+            {
+              "text": "、"
+            },
+            {
+              "text": "通勤",
+              "reading": "つうきん"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "毎日",
+              "reading": "まいにち"
+            },
+            {
+              "text": "二",
+              "reading": "に"
+            },
+            {
+              "text": "時間",
+              "reading": "じかん"
+            },
+            {
+              "text": "かかります。"
+            }
+          ]
         },
         {
           "ja": "例えば、旅行先でもすぐ読めます。",
           "ko": "예를 들어, 여행지에서도 바로 읽을 수 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "例えば",
+              "reading": "たとえば"
+            },
+            {
+              "text": "、"
+            },
+            {
+              "text": "旅行",
+              "reading": "りょこう"
+            },
+            {
+              "text": "先",
+              "reading": "さき"
+            },
+            {
+              "text": "でもすぐ"
+            },
+            {
+              "text": "読め",
+              "reading": "よめ"
+            },
+            {
+              "text": "ます。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2024,7 +4976,19 @@
           "value": "たとえば"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "例えば",
+          "reading": "たとえば"
+        },
+        {
+          "text": "、"
+        },
+        {
+          "text": "〜"
+        }
+      ]
     },
     {
       "id": "EXP-P5-09",
@@ -2042,12 +5006,100 @@
         {
           "ja": "私の経験では、在宅の日の方が集中できます。",
           "ko": "제 경험으로는 재택인 날이 더 집중됩니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "私",
+              "reading": "わたし"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "経験",
+              "reading": "けいけん"
+            },
+            {
+              "text": "では、"
+            },
+            {
+              "text": "在宅",
+              "reading": "ざいたく"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "日",
+              "reading": "ひ"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "方",
+              "reading": "ほう"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "集中",
+              "reading": "しゅうちゅう"
+            },
+            {
+              "text": "できます。"
+            }
+          ]
         },
         {
           "ja": "経験から言うと、紙の本の方が覚えやすいです。",
           "ko": "경험으로 말하면, 종이책이 더 기억하기 쉽습니다.",
-          "blank": "経験から言うと"
+          "blank": "経験から言うと",
+          "ja_furigana": [
+            {
+              "text": "経験",
+              "reading": "けいけん"
+            },
+            {
+              "text": "から"
+            },
+            {
+              "text": "言う",
+              "reading": "いう"
+            },
+            {
+              "text": "と、"
+            },
+            {
+              "text": "紙",
+              "reading": "かみ"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "本",
+              "reading": "ほん"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "方",
+              "reading": "ほう"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "覚え",
+              "reading": "おぼえ"
+            },
+            {
+              "text": "やすいです。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2064,7 +5116,23 @@
           "value": "経験では"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "私",
+          "reading": "わたし"
+        },
+        {
+          "text": "の"
+        },
+        {
+          "text": "経験",
+          "reading": "けいけん"
+        },
+        {
+          "text": "では"
+        }
+      ]
     },
     {
       "id": "EXP-P5-10",
@@ -2082,12 +5150,86 @@
         {
           "ja": "一方で、対面の会話が減るという意見もあります。",
           "ko": "한편, 대면 대화가 줄어든다는 의견도 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "一方",
+              "reading": "いっぽう"
+            },
+            {
+              "text": "で、"
+            },
+            {
+              "text": "対面",
+              "reading": "たいめん"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "会話",
+              "reading": "かいわ"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "減る",
+              "reading": "へる"
+            },
+            {
+              "text": "という"
+            },
+            {
+              "text": "意見",
+              "reading": "いけん"
+            },
+            {
+              "text": "もあります。"
+            }
+          ]
         },
         {
           "ja": "便利です。一方で、情報の管理が難しくなります。",
           "ko": "편리합니다. 한편, 정보 관리가 어려워집니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "便利",
+              "reading": "べんり"
+            },
+            {
+              "text": "です。"
+            },
+            {
+              "text": "一方",
+              "reading": "いっぽう"
+            },
+            {
+              "text": "で、"
+            },
+            {
+              "text": "情報",
+              "reading": "じょうほう"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "管理",
+              "reading": "かんり"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "難しく",
+              "reading": "むずかしく"
+            },
+            {
+              "text": "なります。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2115,6 +5257,18 @@
         "Q6-22",
         "Q6-23",
         "Q6-30"
+      ],
+      "ja_furigana": [
+        {
+          "text": "一方",
+          "reading": "いっぽう"
+        },
+        {
+          "text": "で、"
+        },
+        {
+          "text": "〜"
+        }
       ]
     },
     {
@@ -2133,12 +5287,72 @@
         {
           "ja": "確かに費用はかかります。しかし、効果は大きいです。",
           "ko": "분명 비용이 듭니다. 그러나 효과는 큽니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "確か",
+              "reading": "たしか"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "費用",
+              "reading": "ひよう"
+            },
+            {
+              "text": "はかかります。しかし、"
+            },
+            {
+              "text": "効果",
+              "reading": "こうか"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "大きい",
+              "reading": "おおきい"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         },
         {
           "ja": "確かに便利です。ですが、目が疲れます。",
           "ko": "분명 편리합니다. 하지만 눈이 피로합니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "確か",
+              "reading": "たしか"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "便利",
+              "reading": "べんり"
+            },
+            {
+              "text": "です。ですが、"
+            },
+            {
+              "text": "目",
+              "reading": "め"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "疲れ",
+              "reading": "つかれ"
+            },
+            {
+              "text": "ます。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2147,7 +5361,25 @@
           "regex": "確かに[\\s\\S]{0,40}(?:しかし|ですが)"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "確か",
+          "reading": "たしか"
+        },
+        {
+          "text": "に"
+        },
+        {
+          "text": "〜"
+        },
+        {
+          "text": "しかし"
+        },
+        {
+          "text": "〜"
+        }
+      ]
     },
     {
       "id": "EXP-P5-12",
@@ -2165,12 +5397,62 @@
         {
           "ja": "生産性が下がるという意見もあります。",
           "ko": "생산성이 떨어진다는 의견도 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "生産",
+              "reading": "せいさん"
+            },
+            {
+              "text": "性",
+              "reading": "せい"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "下がる",
+              "reading": "さがる"
+            },
+            {
+              "text": "という"
+            },
+            {
+              "text": "意見",
+              "reading": "いけん"
+            },
+            {
+              "text": "もあります。"
+            }
+          ]
         },
         {
           "ja": "子供には早すぎるという指摘もあります。",
           "ko": "아이에게는 너무 이르다는 지적도 있습니다.",
-          "blank": "という指摘もあります"
+          "blank": "という指摘もあります",
+          "ja_furigana": [
+            {
+              "text": "子供",
+              "reading": "こども"
+            },
+            {
+              "text": "には"
+            },
+            {
+              "text": "早",
+              "reading": "はや"
+            },
+            {
+              "text": "すぎるという"
+            },
+            {
+              "text": "指摘",
+              "reading": "してき"
+            },
+            {
+              "text": "もあります。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2187,7 +5469,22 @@
           "value": "という見方もあります"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "という"
+        },
+        {
+          "text": "意見",
+          "reading": "いけん"
+        },
+        {
+          "text": "もあります"
+        }
+      ]
     },
     {
       "id": "EXP-P5-13",
@@ -2208,12 +5505,57 @@
         {
           "ja": "したがって、私は導入に賛成です。",
           "ko": "따라서 저는 도입에 찬성합니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "したがって、"
+            },
+            {
+              "text": "私",
+              "reading": "わたし"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "導入",
+              "reading": "どうにゅう"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "賛成",
+              "reading": "さんせい"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         },
         {
           "ja": "したがって、ルールを決めて使うべきです。",
           "ko": "따라서 규칙을 정하고 써야 합니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "したがって、ルールを"
+            },
+            {
+              "text": "決め",
+              "reading": "きめ"
+            },
+            {
+              "text": "て"
+            },
+            {
+              "text": "使う",
+              "reading": "つかう"
+            },
+            {
+              "text": "べきです。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2241,6 +5583,14 @@
         "Q6-25",
         "Q6-27",
         "Q6-28"
+      ],
+      "ja_furigana": [
+        {
+          "text": "したがって、"
+        },
+        {
+          "text": "〜"
+        }
       ]
     },
     {
@@ -2262,12 +5612,62 @@
         {
           "ja": "以上のことから、電子書籍を勧めます。",
           "ko": "이상의 이유로 전자책을 권합니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "以上",
+              "reading": "いじょう"
+            },
+            {
+              "text": "のことから、"
+            },
+            {
+              "text": "電子",
+              "reading": "でんし"
+            },
+            {
+              "text": "書籍",
+              "reading": "しょせき"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "勧め",
+              "reading": "すすめ"
+            },
+            {
+              "text": "ます。"
+            }
+          ]
         },
         {
           "ja": "以上のように、両方を使い分けるべきです。",
           "ko": "이상과 같이, 둘을 나눠 써야 합니다.",
-          "blank": "以上のように"
+          "blank": "以上のように",
+          "ja_furigana": [
+            {
+              "text": "以上",
+              "reading": "いじょう"
+            },
+            {
+              "text": "のように、"
+            },
+            {
+              "text": "両方",
+              "reading": "りょうほう"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "使い分ける",
+              "reading": "つかいわける"
+            },
+            {
+              "text": "べきです。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2280,7 +5680,19 @@
           "value": "以上のように"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "以上",
+          "reading": "いじょう"
+        },
+        {
+          "text": "のことから、"
+        },
+        {
+          "text": "〜"
+        }
+      ]
     },
     {
       "id": "EXP-P5-15",
@@ -2301,12 +5713,88 @@
         {
           "ja": "結論として、私は週四日勤務制に賛成です。",
           "ko": "결론적으로 저는 주 4일 근무제에 찬성합니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "結論",
+              "reading": "けつろん"
+            },
+            {
+              "text": "として、"
+            },
+            {
+              "text": "私",
+              "reading": "わたし"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "週",
+              "reading": "しゅう"
+            },
+            {
+              "text": "四",
+              "reading": "よん"
+            },
+            {
+              "text": "日",
+              "reading": "にち"
+            },
+            {
+              "text": "勤務",
+              "reading": "きんむ"
+            },
+            {
+              "text": "制",
+              "reading": "せい"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "賛成",
+              "reading": "さんせい"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         },
         {
           "ja": "結論から言うと、使い分けが大切です。",
           "ko": "결론부터 말하면, 나눠 쓰는 것이 중요합니다.",
-          "blank": "結論から言うと"
+          "blank": "結論から言うと",
+          "ja_furigana": [
+            {
+              "text": "結論",
+              "reading": "けつろん"
+            },
+            {
+              "text": "から"
+            },
+            {
+              "text": "言う",
+              "reading": "いう"
+            },
+            {
+              "text": "と、"
+            },
+            {
+              "text": "使い分け",
+              "reading": "つかいわけ"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "大切",
+              "reading": "たいせつ"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2323,7 +5811,19 @@
           "regex": "(?:^|[。、])結論"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "結論",
+          "reading": "けつろん"
+        },
+        {
+          "text": "として、"
+        },
+        {
+          "text": "〜"
+        }
+      ]
     },
     {
       "id": "EXP-P5-16",
@@ -2341,12 +5841,83 @@
         {
           "ja": "紙の本より電子書籍の方が軽いです。",
           "ko": "종이책보다 전자책이 더 가볍습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "紙",
+              "reading": "かみ"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "本",
+              "reading": "ほん"
+            },
+            {
+              "text": "より"
+            },
+            {
+              "text": "電子",
+              "reading": "でんし"
+            },
+            {
+              "text": "書籍",
+              "reading": "しょせき"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "方",
+              "reading": "ほう"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "軽い",
+              "reading": "かるい"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         },
         {
           "ja": "夜より朝の方が集中できます。",
           "ko": "밤보다 아침이 더 집중됩니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "夜",
+              "reading": "よる"
+            },
+            {
+              "text": "より"
+            },
+            {
+              "text": "朝",
+              "reading": "あさ"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "方",
+              "reading": "ほう"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "集中",
+              "reading": "しゅうちゅう"
+            },
+            {
+              "text": "できます。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2355,7 +5926,28 @@
           "regex": "より[\\s\\S]{1,24}方が"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "より"
+        },
+        {
+          "text": "〜"
+        },
+        {
+          "text": "の"
+        },
+        {
+          "text": "方",
+          "reading": "ほう"
+        },
+        {
+          "text": "が"
+        }
+      ]
     },
     {
       "id": "EXP-P5-17",
@@ -2373,12 +5965,83 @@
         {
           "ja": "紙の本に比べて、電子書籍は場所をとりません。",
           "ko": "종이책에 비해 전자책은 자리를 차지하지 않습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "紙",
+              "reading": "かみ"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "本",
+              "reading": "ほん"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "比べ",
+              "reading": "くらべ"
+            },
+            {
+              "text": "て、"
+            },
+            {
+              "text": "電子",
+              "reading": "でんし"
+            },
+            {
+              "text": "書籍",
+              "reading": "しょせき"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "場所",
+              "reading": "ばしょ"
+            },
+            {
+              "text": "をとりません。"
+            }
+          ]
         },
         {
           "ja": "都会と比べると、地方は静かです。",
           "ko": "도시에 비해 지방은 조용합니다.",
-          "blank": "と比べると"
+          "blank": "と比べると",
+          "ja_furigana": [
+            {
+              "text": "都会",
+              "reading": "とかい"
+            },
+            {
+              "text": "と"
+            },
+            {
+              "text": "比べる",
+              "reading": "くらべる"
+            },
+            {
+              "text": "と、"
+            },
+            {
+              "text": "地方",
+              "reading": "ちほう"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "静か",
+              "reading": "しずか"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2395,7 +6058,22 @@
           "value": "と比べると"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "に"
+        },
+        {
+          "text": "比べ",
+          "reading": "くらべ"
+        },
+        {
+          "text": "て"
+        }
+      ]
     },
     {
       "id": "EXP-P5-18",
@@ -2413,12 +6091,83 @@
         {
           "ja": "費用という点では、電車の方が安いです。",
           "ko": "비용이라는 점에서는 전철이 더 쌉니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "費用",
+              "reading": "ひよう"
+            },
+            {
+              "text": "という"
+            },
+            {
+              "text": "点",
+              "reading": "てん"
+            },
+            {
+              "text": "では、"
+            },
+            {
+              "text": "電車",
+              "reading": "でんしゃ"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "方",
+              "reading": "ほう"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "安い",
+              "reading": "やすい"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         },
         {
           "ja": "持ち運びという点で、電子書籍が有利です。",
           "ko": "휴대라는 점에서 전자책이 유리합니다.",
-          "blank": "という点で"
+          "blank": "という点で",
+          "ja_furigana": [
+            {
+              "text": "持ち運び",
+              "reading": "もちはこび"
+            },
+            {
+              "text": "という"
+            },
+            {
+              "text": "点",
+              "reading": "てん"
+            },
+            {
+              "text": "で、"
+            },
+            {
+              "text": "電子",
+              "reading": "でんし"
+            },
+            {
+              "text": "書籍",
+              "reading": "しょせき"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "有利",
+              "reading": "ゆうり"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2433,6 +6182,21 @@
       ],
       "questions": [
         "Q6-04"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "という"
+        },
+        {
+          "text": "点",
+          "reading": "てん"
+        },
+        {
+          "text": "では"
+        }
       ]
     },
     {
@@ -2451,12 +6215,57 @@
         {
           "ja": "どちらも便利ですが、私は電車を選びます。",
           "ko": "둘 다 편리하지만 저는 전철을 고릅니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "どちらも"
+            },
+            {
+              "text": "便利",
+              "reading": "べんり"
+            },
+            {
+              "text": "ですが、"
+            },
+            {
+              "text": "私",
+              "reading": "わたし"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "電車",
+              "reading": "でんしゃ"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "選び",
+              "reading": "えらび"
+            },
+            {
+              "text": "ます。"
+            }
+          ]
         },
         {
           "ja": "どちらにもよい点があります。",
           "ko": "둘 다 좋은 점이 있습니다.",
-          "blank": "どちらにも"
+          "blank": "どちらにも",
+          "ja_furigana": [
+            {
+              "text": "どちらにもよい"
+            },
+            {
+              "text": "点",
+              "reading": "てん"
+            },
+            {
+              "text": "があります。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2469,6 +6278,17 @@
         "Q6-09",
         "Q6-13",
         "Q6-24"
+      ],
+      "ja_furigana": [
+        {
+          "text": "どちらも"
+        },
+        {
+          "text": "〜"
+        },
+        {
+          "text": "ですが"
+        }
       ]
     },
     {
@@ -2487,12 +6307,61 @@
         {
           "ja": "メリットは時間を節約できることです。",
           "ko": "장점은 시간을 아낄 수 있다는 것입니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "メリットは"
+            },
+            {
+              "text": "時間",
+              "reading": "じかん"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "節約",
+              "reading": "せつやく"
+            },
+            {
+              "text": "できることです。"
+            }
+          ]
         },
         {
           "ja": "デメリットは顔を合わせる機会が減ることです。",
           "ko": "단점은 얼굴을 마주할 기회가 줄어든다는 것입니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "デメリットは"
+            },
+            {
+              "text": "顔",
+              "reading": "かお"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "合わせる",
+              "reading": "あわせる"
+            },
+            {
+              "text": "機会",
+              "reading": "きかい"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "減る",
+              "reading": "へる"
+            },
+            {
+              "text": "ことです。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2505,6 +6374,17 @@
         "Q6-01",
         "Q6-04",
         "Q6-10"
+      ],
+      "ja_furigana": [
+        {
+          "text": "メリットは"
+        },
+        {
+          "text": "〜"
+        },
+        {
+          "text": "です"
+        }
       ]
     },
     {
@@ -2528,12 +6408,44 @@
         {
           "ja": "日程を変更していただけますでしょうか。",
           "ko": "일정을 바꿔 주실 수 있으실까요?",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "日程",
+              "reading": "にってい"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "変更",
+              "reading": "へんこう"
+            },
+            {
+              "text": "していただけますでしょうか。"
+            }
+          ]
         },
         {
           "ja": "資料を送っていただけますでしょうか。",
           "ko": "자료를 보내 주실 수 있으실까요?",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "資料",
+              "reading": "しりょう"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "送っ",
+              "reading": "おくっ"
+            },
+            {
+              "text": "ていただけますでしょうか。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2550,6 +6462,14 @@
         "Q3-16",
         "Q3-19",
         "Q4-08"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "していただけますでしょうか"
+        }
       ]
     },
     {
@@ -2573,12 +6493,51 @@
         {
           "ja": "部屋の変更をお願いしたいのですが。",
           "ko": "방 변경을 부탁드리고 싶은데요.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "部屋",
+              "reading": "へや"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "変更",
+              "reading": "へんこう"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "お願い",
+              "reading": "おねがい"
+            },
+            {
+              "text": "したいのですが。"
+            }
+          ]
         },
         {
           "ja": "見積もりをお願いしたいのですが。",
           "ko": "견적을 부탁드리고 싶은데요.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "見積もり",
+              "reading": "みつもり"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "お願い",
+              "reading": "おねがい"
+            },
+            {
+              "text": "したいのですが。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2594,6 +6553,21 @@
       "questions": [
         "Q3-10",
         "Q4-14"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "を"
+        },
+        {
+          "text": "お願い",
+          "reading": "おねがい"
+        },
+        {
+          "text": "したいのですが"
+        }
       ]
     },
     {
@@ -2617,12 +6591,55 @@
         {
           "ja": "恐れ入りますが、もう一度お願いできますか。",
           "ko": "죄송하지만 한 번만 더 부탁드려도 될까요?",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "恐れ入り",
+              "reading": "おそれいり"
+            },
+            {
+              "text": "ますが、"
+            },
+            {
+              "text": "もう一度",
+              "reading": "もういちど"
+            },
+            {
+              "text": "お願い",
+              "reading": "おねがい"
+            },
+            {
+              "text": "できますか。"
+            }
+          ]
         },
         {
           "ja": "恐れ入りますが、お名前を教えてください。",
           "ko": "죄송하지만 성함을 알려 주시겠습니까?",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "恐れ入り",
+              "reading": "おそれいり"
+            },
+            {
+              "text": "ますが、お"
+            },
+            {
+              "text": "名前",
+              "reading": "なまえ"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "教え",
+              "reading": "おしえ"
+            },
+            {
+              "text": "てください。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2640,6 +6657,15 @@
         "Q3-13",
         "Q3-15",
         "Q3-20"
+      ],
+      "ja_furigana": [
+        {
+          "text": "恐れ入り",
+          "reading": "おそれいり"
+        },
+        {
+          "text": "ますが"
+        }
       ]
     },
     {
@@ -2662,12 +6688,76 @@
         {
           "ja": "実は、昨日届いた品が動かないのです。",
           "ko": "사실 어제 도착한 물건이 작동하지 않습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "実は",
+              "reading": "じつは"
+            },
+            {
+              "text": "、"
+            },
+            {
+              "text": "昨日",
+              "reading": "きのう"
+            },
+            {
+              "text": "届い",
+              "reading": "とどい"
+            },
+            {
+              "text": "た"
+            },
+            {
+              "text": "品",
+              "reading": "しな"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "動か",
+              "reading": "うごか"
+            },
+            {
+              "text": "ないのです。"
+            }
+          ]
         },
         {
           "ja": "実は、隣の部屋が夜うるさいのです。",
           "ko": "사실 옆방이 밤에 시끄럽습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "実は",
+              "reading": "じつは"
+            },
+            {
+              "text": "、"
+            },
+            {
+              "text": "隣",
+              "reading": "となり"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "部屋",
+              "reading": "へや"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "夜",
+              "reading": "よる"
+            },
+            {
+              "text": "うるさいのです。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2676,7 +6766,19 @@
           "regex": "実は[\\s\\S]{0,40}(?:のです|んです)"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "実は",
+          "reading": "じつは"
+        },
+        {
+          "text": "〜"
+        },
+        {
+          "text": "のです"
+        }
+      ]
     },
     {
       "id": "EXP-P6-05",
@@ -2698,12 +6800,54 @@
         {
           "ja": "電源が入らなくて困っています。",
           "ko": "전원이 켜지지 않아서 곤란합니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "電源",
+              "reading": "でんげん"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "入ら",
+              "reading": "はいら"
+            },
+            {
+              "text": "なくて"
+            },
+            {
+              "text": "困っ",
+              "reading": "こまっ"
+            },
+            {
+              "text": "ています。"
+            }
+          ]
         },
         {
           "ja": "サイズが違って困っています。",
           "ko": "사이즈가 달라서 곤란합니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "サイズが"
+            },
+            {
+              "text": "違っ",
+              "reading": "ちがっ"
+            },
+            {
+              "text": "て"
+            },
+            {
+              "text": "困っ",
+              "reading": "こまっ"
+            },
+            {
+              "text": "ています。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2712,7 +6856,22 @@
           "regex": "(?:て|で)困って(?:います|おります)"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "て"
+        },
+        {
+          "text": "困っ",
+          "reading": "こまっ"
+        },
+        {
+          "text": "ています"
+        }
+      ]
     },
     {
       "id": "EXP-P6-06",
@@ -2734,12 +6893,37 @@
         {
           "ja": "新しいものに交換していただけますか。",
           "ko": "새것으로 교환해 주시겠습니까?",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "新しい",
+              "reading": "あたらしい"
+            },
+            {
+              "text": "ものに"
+            },
+            {
+              "text": "交換",
+              "reading": "こうかん"
+            },
+            {
+              "text": "していただけますか。"
+            }
+          ]
         },
         {
           "ja": "返金していただけますでしょうか。",
           "ko": "환불해 주실 수 있으실까요?",
-          "blank": "返金して"
+          "blank": "返金して",
+          "ja_furigana": [
+            {
+              "text": "返金",
+              "reading": "へんきん"
+            },
+            {
+              "text": "していただけますでしょうか。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2750,6 +6934,15 @@
       ],
       "questions": [
         "Q3-16"
+      ],
+      "ja_furigana": [
+        {
+          "text": "交換",
+          "reading": "こうかん"
+        },
+        {
+          "text": "していただけますか"
+        }
       ]
     },
     {
@@ -2771,12 +6964,51 @@
         {
           "ja": "料金について伺いたいのですが。",
           "ko": "요금에 대해 여쭙고 싶은데요.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "料金",
+              "reading": "りょうきん"
+            },
+            {
+              "text": "について"
+            },
+            {
+              "text": "伺い",
+              "reading": "うかがい"
+            },
+            {
+              "text": "たいのですが。"
+            }
+          ]
         },
         {
           "ja": "予約の条件についてお聞きしたいのですが。",
           "ko": "예약 조건에 대해 여쭙고 싶은데요.",
-          "blank": "お聞きしたい"
+          "blank": "お聞きしたい",
+          "ja_furigana": [
+            {
+              "text": "予約",
+              "reading": "よやく"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "条件",
+              "reading": "じょうけん"
+            },
+            {
+              "text": "についてお"
+            },
+            {
+              "text": "聞き",
+              "reading": "きき"
+            },
+            {
+              "text": "したいのですが。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2787,6 +7019,21 @@
       ],
       "questions": [
         "Q4-01"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "について"
+        },
+        {
+          "text": "伺い",
+          "reading": "うかがい"
+        },
+        {
+          "text": "たいのですが"
+        }
       ]
     },
     {
@@ -2808,12 +7055,38 @@
         {
           "ja": "参加費はいくらですか。",
           "ko": "참가비는 얼마입니까?",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "参加",
+              "reading": "さんか"
+            },
+            {
+              "text": "費",
+              "reading": "ひ"
+            },
+            {
+              "text": "はいくらですか。"
+            }
+          ]
         },
         {
           "ja": "一泊はいくらでしょうか。",
           "ko": "1박은 얼마입니까?",
-          "blank": "いくらでしょうか"
+          "blank": "いくらでしょうか",
+          "ja_furigana": [
+            {
+              "text": "一",
+              "reading": "いち"
+            },
+            {
+              "text": "泊",
+              "reading": "はく"
+            },
+            {
+              "text": "はいくらでしょうか。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2835,6 +7108,14 @@
         "Q4-15",
         "Q4-17",
         "Q4-18"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "はいくらですか"
+        }
       ]
     },
     {
@@ -2856,12 +7137,51 @@
         {
           "ja": "当日のキャンセルは可能でしょうか。",
           "ko": "당일 취소가 가능할까요?",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "当日",
+              "reading": "とうじつ"
+            },
+            {
+              "text": "のキャンセルは"
+            },
+            {
+              "text": "可能",
+              "reading": "かのう"
+            },
+            {
+              "text": "でしょうか。"
+            }
+          ]
         },
         {
           "ja": "禁煙の部屋は可能でしょうか。",
           "ko": "금연실이 가능할까요?",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "禁煙",
+              "reading": "きんえん"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "部屋",
+              "reading": "へや"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "可能",
+              "reading": "かのう"
+            },
+            {
+              "text": "でしょうか。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2874,6 +7194,21 @@
         "Q4-02",
         "Q4-09",
         "Q4-14"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "は"
+        },
+        {
+          "text": "可能",
+          "reading": "かのう"
+        },
+        {
+          "text": "でしょうか"
+        }
       ]
     },
     {
@@ -2895,12 +7230,50 @@
         {
           "ja": "せっかくですが、その日は先約があります。",
           "ko": "모처럼이지만 그날은 선약이 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "せっかくですが、その"
+            },
+            {
+              "text": "日",
+              "reading": "ひ"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "先約",
+              "reading": "せんやく"
+            },
+            {
+              "text": "があります。"
+            }
+          ]
         },
         {
           "ja": "せっかくですが、今回は参加できません。",
           "ko": "모처럼이지만 이번에는 참가할 수 없습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "せっかくですが、"
+            },
+            {
+              "text": "今回",
+              "reading": "こんかい"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "参加",
+              "reading": "さんか"
+            },
+            {
+              "text": "できません。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2911,6 +7284,11 @@
       ],
       "questions": [
         "Q3-11"
+      ],
+      "ja_furigana": [
+        {
+          "text": "せっかくですが"
+        }
       ]
     },
     {
@@ -2932,12 +7310,47 @@
         {
           "ja": "今回は遠慮させていただきます。",
           "ko": "이번에는 사양하겠습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "今回",
+              "reading": "こんかい"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "遠慮",
+              "reading": "えんりょ"
+            },
+            {
+              "text": "させていただきます。"
+            }
+          ]
         },
         {
           "ja": "そのお話は辞退させていただきます。",
           "ko": "그 말씀은 사양하겠습니다.",
-          "blank": "辞退させていただきます"
+          "blank": "辞退させていただきます",
+          "ja_furigana": [
+            {
+              "text": "その"
+            },
+            {
+              "text": "お話",
+              "reading": "おはなし"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "辞退",
+              "reading": "じたい"
+            },
+            {
+              "text": "させていただきます。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2946,7 +7359,16 @@
           "regex": "遠慮させていただき|辞退させていただき"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "遠慮",
+          "reading": "えんりょ"
+        },
+        {
+          "text": "させていただきます"
+        }
+      ]
     },
     {
       "id": "EXP-P6-12",
@@ -2967,12 +7389,51 @@
         {
           "ja": "別の日にしていただけませんか。",
           "ko": "다른 날로 해 주시겠습니까?",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "別",
+              "reading": "べつ"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "日",
+              "reading": "ひ"
+            },
+            {
+              "text": "にしていただけませんか。"
+            }
+          ]
         },
         {
           "ja": "日を改めてご連絡してもよろしいでしょうか。",
           "ko": "날짜를 바꿔 연락드려도 될까요?",
-          "blank": "日を改めて"
+          "blank": "日を改めて",
+          "ja_furigana": [
+            {
+              "text": "日",
+              "reading": "ひ"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "改めて",
+              "reading": "あらためて"
+            },
+            {
+              "text": "ご"
+            },
+            {
+              "text": "連絡",
+              "reading": "れんらく"
+            },
+            {
+              "text": "してもよろしいでしょうか。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -2985,7 +7446,26 @@
           "value": "日を改めて"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "別",
+          "reading": "べつ"
+        },
+        {
+          "text": "の"
+        },
+        {
+          "text": "日",
+          "reading": "ひ"
+        },
+        {
+          "text": "に"
+        },
+        {
+          "text": "〜"
+        }
+      ]
     },
     {
       "id": "EXP-P6-13",
@@ -3003,12 +7483,47 @@
         {
           "ja": "受付には佐藤がおります。",
           "ko": "접수에는 사토가 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "受付",
+              "reading": "うけつけ"
+            },
+            {
+              "text": "には"
+            },
+            {
+              "text": "佐藤",
+              "reading": "さとう"
+            },
+            {
+              "text": "がおります。"
+            }
+          ]
         },
         {
           "ja": "ただいま席を外しております。",
           "ko": "지금 자리를 비우고 있습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "ただいま"
+            },
+            {
+              "text": "席",
+              "reading": "せき"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "外し",
+              "reading": "はずし"
+            },
+            {
+              "text": "ております。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -3028,6 +7543,14 @@
         "Q4-01",
         "Q6-01",
         "Q6-02"
+      ],
+      "ja_furigana": [
+        {
+          "text": "〜"
+        },
+        {
+          "text": "おります"
+        }
       ]
     },
     {
@@ -3046,12 +7569,48 @@
         {
           "ja": "先生は会議室にいらっしゃいます。",
           "ko": "선생님은 회의실에 계십니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "先生",
+              "reading": "せんせい"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "会議",
+              "reading": "かいぎ"
+            },
+            {
+              "text": "室",
+              "reading": "しつ"
+            },
+            {
+              "text": "にいらっしゃいます。"
+            }
+          ]
         },
         {
           "ja": "お客様が玄関にいらっしゃいました。",
           "ko": "손님이 현관에 오셨습니다.",
-          "blank": "いらっしゃいました"
+          "blank": "いらっしゃいました",
+          "ja_furigana": [
+            {
+              "text": "お客様",
+              "reading": "おきゃくさま"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "玄関",
+              "reading": "げんかん"
+            },
+            {
+              "text": "にいらっしゃいました。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -3068,7 +7627,12 @@
           "value": "いらっしゃる"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "いらっしゃいます"
+        }
+      ]
     },
     {
       "id": "EXP-P6-15",
@@ -3086,12 +7650,51 @@
         {
           "ja": "資料を拝見しました。",
           "ko": "자료를 봤습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "資料",
+              "reading": "しりょう"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "拝見",
+              "reading": "はいけん"
+            },
+            {
+              "text": "しました。"
+            }
+          ]
         },
         {
           "ja": "明日、資料を拝見いたします。",
           "ko": "내일 자료를 보겠습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "明日",
+              "reading": "あした"
+            },
+            {
+              "text": "、"
+            },
+            {
+              "text": "資料",
+              "reading": "しりょう"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "拝見",
+              "reading": "はいけん"
+            },
+            {
+              "text": "いたします。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -3100,7 +7703,16 @@
           "regex": "拝見(?:します|しました|して|いたします)"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "拝見",
+          "reading": "はいけん"
+        },
+        {
+          "text": "します"
+        }
+      ]
     },
     {
       "id": "EXP-P6-16",
@@ -3118,12 +7730,51 @@
         {
           "ja": "かしこまりました。禁煙の部屋をご用意します。",
           "ko": "알겠습니다. 금연실을 준비하겠습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "かしこまりました。"
+            },
+            {
+              "text": "禁煙",
+              "reading": "きんえん"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "部屋",
+              "reading": "へや"
+            },
+            {
+              "text": "をご"
+            },
+            {
+              "text": "用意",
+              "reading": "ようい"
+            },
+            {
+              "text": "します。"
+            }
+          ]
         },
         {
           "ja": "三時ですね。かしこまりました。",
           "ko": "3시군요. 알겠습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "三",
+              "reading": "さん"
+            },
+            {
+              "text": "時",
+              "reading": "じ"
+            },
+            {
+              "text": "ですね。かしこまりました。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -3132,7 +7783,12 @@
           "value": "かしこまりました"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "かしこまりました"
+        }
+      ]
     },
     {
       "id": "EXP-P7-01",
@@ -3154,12 +7810,78 @@
         {
           "ja": "ある日、男性がカフェに入りました。",
           "ko": "어느 날 남성이 카페에 들어갔습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "ある"
+            },
+            {
+              "text": "日",
+              "reading": "ひ"
+            },
+            {
+              "text": "、"
+            },
+            {
+              "text": "男性",
+              "reading": "だんせい"
+            },
+            {
+              "text": "がカフェに"
+            },
+            {
+              "text": "入り",
+              "reading": "はいり"
+            },
+            {
+              "text": "ました。"
+            }
+          ]
         },
         {
           "ja": "ある朝、傘を持たずに家を出ました。",
           "ko": "어느 아침, 우산 없이 집을 나섰습니다.",
-          "blank": "ある朝"
+          "blank": "ある朝",
+          "ja_furigana": [
+            {
+              "text": "ある"
+            },
+            {
+              "text": "朝",
+              "reading": "あさ"
+            },
+            {
+              "text": "、"
+            },
+            {
+              "text": "傘",
+              "reading": "かさ"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "持た",
+              "reading": "もた"
+            },
+            {
+              "text": "ずに"
+            },
+            {
+              "text": "家",
+              "reading": "いえ"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "出",
+              "reading": "で"
+            },
+            {
+              "text": "ました。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -3175,6 +7897,21 @@
         "Q5-07",
         "Q5-10",
         "Q5-12"
+      ],
+      "ja_furigana": [
+        {
+          "text": "ある"
+        },
+        {
+          "text": "日",
+          "reading": "ひ"
+        },
+        {
+          "text": "、"
+        },
+        {
+          "text": "〜"
+        }
       ]
     },
     {
@@ -3195,12 +7932,57 @@
         {
           "ja": "ポケットを探しました。すると、財布がありませんでした。",
           "ko": "주머니를 뒤졌습니다. 그러자 지갑이 없었습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "ポケットを"
+            },
+            {
+              "text": "探し",
+              "reading": "さがし"
+            },
+            {
+              "text": "ました。すると、"
+            },
+            {
+              "text": "財布",
+              "reading": "さいふ"
+            },
+            {
+              "text": "がありませんでした。"
+            }
+          ]
         },
         {
           "ja": "ドアを開けました。すると、雨が降っていました。",
           "ko": "문을 열었습니다. 그러자 비가 오고 있었습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "ドアを"
+            },
+            {
+              "text": "開け",
+              "reading": "あけ"
+            },
+            {
+              "text": "ました。すると、"
+            },
+            {
+              "text": "雨",
+              "reading": "あめ"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "降っ",
+              "reading": "ふっ"
+            },
+            {
+              "text": "ていました。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -3213,6 +7995,14 @@
         "Q5-08",
         "Q5-09",
         "Q5-12"
+      ],
+      "ja_furigana": [
+        {
+          "text": "すると、"
+        },
+        {
+          "text": "〜"
+        }
       ]
     },
     {
@@ -3233,12 +8023,72 @@
         {
           "ja": "天気がよかったです。ところが、急に雨が降りました。",
           "ko": "날씨가 좋았습니다. 그런데 갑자기 비가 왔습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "天気",
+              "reading": "てんき"
+            },
+            {
+              "text": "がよかったです。ところが、"
+            },
+            {
+              "text": "急",
+              "reading": "きゅう"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "雨",
+              "reading": "あめ"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "降り",
+              "reading": "おり"
+            },
+            {
+              "text": "ました。"
+            }
+          ]
         },
         {
           "ja": "間に合うと思いました。ところが、電車が遅れていました。",
           "ko": "맞출 수 있다고 생각했습니다. 그런데 전철이 늦어 있었습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "間に合う",
+              "reading": "まにあう"
+            },
+            {
+              "text": "と"
+            },
+            {
+              "text": "思い",
+              "reading": "おもい"
+            },
+            {
+              "text": "ました。ところが、"
+            },
+            {
+              "text": "電車",
+              "reading": "でんしゃ"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "遅れ",
+              "reading": "おくれ"
+            },
+            {
+              "text": "ていました。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -3255,6 +8105,14 @@
         "Q6-09",
         "Q6-13",
         "Q6-24"
+      ],
+      "ja_furigana": [
+        {
+          "text": "ところが、"
+        },
+        {
+          "text": "〜"
+        }
       ]
     },
     {
@@ -3275,12 +8133,65 @@
         {
           "ja": "雨が強くなりました。そこで、コンビニで傘を買いました。",
           "ko": "비가 세졌습니다. 그래서 편의점에서 우산을 샀습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "雨",
+              "reading": "あめ"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "強く",
+              "reading": "つよく"
+            },
+            {
+              "text": "なりました。そこで、コンビニで"
+            },
+            {
+              "text": "傘",
+              "reading": "かさ"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "買い",
+              "reading": "かい"
+            },
+            {
+              "text": "ました。"
+            }
+          ]
         },
         {
           "ja": "財布がありませんでした。そこで、店員に相談しました。",
           "ko": "지갑이 없었습니다. 그래서 점원에게 상담했습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "財布",
+              "reading": "さいふ"
+            },
+            {
+              "text": "がありませんでした。そこで、"
+            },
+            {
+              "text": "店員",
+              "reading": "てんいん"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "相談",
+              "reading": "そうだん"
+            },
+            {
+              "text": "しました。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -3294,6 +8205,14 @@
         "Q5-06",
         "Q5-07",
         "Q5-10"
+      ],
+      "ja_furigana": [
+        {
+          "text": "そこで、"
+        },
+        {
+          "text": "〜"
+        }
       ]
     },
     {
@@ -3314,12 +8233,75 @@
         {
           "ja": "ケーキを注文しました。しかし、財布を忘れていました。",
           "ko": "케이크를 주문했습니다. 그러나 지갑을 잊고 있었습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "ケーキを"
+            },
+            {
+              "text": "注文",
+              "reading": "ちゅうもん"
+            },
+            {
+              "text": "しました。しかし、"
+            },
+            {
+              "text": "財布",
+              "reading": "さいふ"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "忘れ",
+              "reading": "わすれ"
+            },
+            {
+              "text": "ていました。"
+            }
+          ]
         },
         {
           "ja": "急いで駅へ行きました。しかし、電車は出ていました。",
           "ko": "서둘러 역에 갔습니다. 그러나 전철은 떠나 있었습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "急い",
+              "reading": "いそい"
+            },
+            {
+              "text": "で"
+            },
+            {
+              "text": "駅",
+              "reading": "えき"
+            },
+            {
+              "text": "へ"
+            },
+            {
+              "text": "行き",
+              "reading": "いき"
+            },
+            {
+              "text": "ました。しかし、"
+            },
+            {
+              "text": "電車",
+              "reading": "でんしゃ"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "出",
+              "reading": "で"
+            },
+            {
+              "text": "ていました。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -3345,6 +8327,14 @@
         "Q6-26",
         "Q6-27",
         "Q6-29"
+      ],
+      "ja_furigana": [
+        {
+          "text": "しかし、"
+        },
+        {
+          "text": "〜"
+        }
       ]
     },
     {
@@ -3366,12 +8356,51 @@
         {
           "ja": "幸い、カードで払うことができました。",
           "ko": "다행히 카드로 낼 수 있었습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "幸い",
+              "reading": "さいわい"
+            },
+            {
+              "text": "、カードで"
+            },
+            {
+              "text": "払う",
+              "reading": "はらう"
+            },
+            {
+              "text": "ことができました。"
+            }
+          ]
         },
         {
           "ja": "幸い、傘が売っていました。",
           "ko": "다행히 우산이 팔리고 있었습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "幸い",
+              "reading": "さいわい"
+            },
+            {
+              "text": "、"
+            },
+            {
+              "text": "傘",
+              "reading": "かさ"
+            },
+            {
+              "text": "が"
+            },
+            {
+              "text": "売っ",
+              "reading": "うっ"
+            },
+            {
+              "text": "ていました。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -3391,6 +8420,18 @@
         "Q5-02",
         "Q5-04",
         "Q5-10"
+      ],
+      "ja_furigana": [
+        {
+          "text": "幸い",
+          "reading": "さいわい"
+        },
+        {
+          "text": "、"
+        },
+        {
+          "text": "〜"
+        }
       ]
     },
     {
@@ -3413,12 +8454,62 @@
         {
           "ja": "結局、スマホで支払いました。",
           "ko": "결국 휴대폰으로 냈습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "結局",
+              "reading": "けっきょく"
+            },
+            {
+              "text": "、スマホで"
+            },
+            {
+              "text": "支払い",
+              "reading": "しはらい"
+            },
+            {
+              "text": "ました。"
+            }
+          ]
         },
         {
           "ja": "最終的には、傘を買って帰りました。",
           "ko": "최종적으로는 우산을 사서 돌아갔습니다.",
-          "blank": "最終的には"
+          "blank": "最終的には",
+          "ja_furigana": [
+            {
+              "text": "最終",
+              "reading": "さいしゅう"
+            },
+            {
+              "text": "的",
+              "reading": "てき"
+            },
+            {
+              "text": "には、"
+            },
+            {
+              "text": "傘",
+              "reading": "かさ"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "買っ",
+              "reading": "かっ"
+            },
+            {
+              "text": "て"
+            },
+            {
+              "text": "帰り",
+              "reading": "かえり"
+            },
+            {
+              "text": "ました。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -3437,6 +8528,18 @@
       ],
       "questions": [
         "Q5-01"
+      ],
+      "ja_furigana": [
+        {
+          "text": "結局",
+          "reading": "けっきょく"
+        },
+        {
+          "text": "、"
+        },
+        {
+          "text": "〜"
+        }
       ]
     },
     {
@@ -3458,12 +8561,47 @@
         {
           "ja": "おかげで、濡れずに歩けました。",
           "ko": "덕분에 젖지 않고 걸을 수 있었습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "おかげで、"
+            },
+            {
+              "text": "濡れ",
+              "reading": "ぬれ"
+            },
+            {
+              "text": "ずに"
+            },
+            {
+              "text": "歩け",
+              "reading": "あるけ"
+            },
+            {
+              "text": "ました。"
+            }
+          ]
         },
         {
           "ja": "教えてもらったおかげで、間に合いました。",
           "ko": "알려 주신 덕분에 시간에 맞췄습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "教え",
+              "reading": "おしえ"
+            },
+            {
+              "text": "てもらったおかげで、"
+            },
+            {
+              "text": "間に合い",
+              "reading": "まにあい"
+            },
+            {
+              "text": "ました。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -3479,6 +8617,14 @@
       "questions": [
         "Q5-07",
         "Q5-09"
+      ],
+      "ja_furigana": [
+        {
+          "text": "おかげで、"
+        },
+        {
+          "text": "〜"
+        }
       ]
     },
     {
@@ -3501,12 +8647,61 @@
         {
           "ja": "男性は慌てて家に戻りました。",
           "ko": "남성은 허둥지둥 집으로 돌아갔습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "男性",
+              "reading": "だんせい"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "慌て",
+              "reading": "あわて"
+            },
+            {
+              "text": "て"
+            },
+            {
+              "text": "家",
+              "reading": "いえ"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "戻り",
+              "reading": "もどり"
+            },
+            {
+              "text": "ました。"
+            }
+          ]
         },
         {
           "ja": "あわてて電車に飛び乗りました。",
           "ko": "허둥지둥 전철에 뛰어올랐습니다.",
-          "blank": "あわてて"
+          "blank": "あわてて",
+          "ja_furigana": [
+            {
+              "text": "あわてて"
+            },
+            {
+              "text": "電車",
+              "reading": "でんしゃ"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "飛び乗り",
+              "reading": "とびのり"
+            },
+            {
+              "text": "ました。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -3530,6 +8725,18 @@
         "Q5-02",
         "Q5-04",
         "Q5-08"
+      ],
+      "ja_furigana": [
+        {
+          "text": "慌て",
+          "reading": "あわて"
+        },
+        {
+          "text": "て、"
+        },
+        {
+          "text": "〜"
+        }
       ]
     },
     {
@@ -3551,12 +8758,76 @@
         {
           "ja": "最後に、二人で写真を撮りました。",
           "ko": "마지막으로 둘이 사진을 찍었습니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "最後",
+              "reading": "さいご"
+            },
+            {
+              "text": "に、"
+            },
+            {
+              "text": "二",
+              "reading": "に"
+            },
+            {
+              "text": "人",
+              "reading": "にん"
+            },
+            {
+              "text": "で"
+            },
+            {
+              "text": "写真",
+              "reading": "しゃしん"
+            },
+            {
+              "text": "を"
+            },
+            {
+              "text": "撮り",
+              "reading": "とり"
+            },
+            {
+              "text": "ました。"
+            }
+          ]
         },
         {
           "ja": "最後は、無事に家に着きました。",
           "ko": "마지막에는 무사히 집에 도착했습니다.",
-          "blank": "最後は"
+          "blank": "最後は",
+          "ja_furigana": [
+            {
+              "text": "最後",
+              "reading": "さいご"
+            },
+            {
+              "text": "は、"
+            },
+            {
+              "text": "無事",
+              "reading": "ぶじ"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "家",
+              "reading": "いえ"
+            },
+            {
+              "text": "に"
+            },
+            {
+              "text": "着き",
+              "reading": "つき"
+            },
+            {
+              "text": "ました。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -3586,6 +8857,18 @@
         "Q4-16",
         "Q5-11",
         "Q4N-12"
+      ],
+      "ja_furigana": [
+        {
+          "text": "最後",
+          "reading": "さいご"
+        },
+        {
+          "text": "に、"
+        },
+        {
+          "text": "〜"
+        }
       ]
     },
     {
@@ -3604,12 +8887,61 @@
         {
           "ja": "そうですね、私は電車の方がいいと思います。",
           "ko": "그렇죠, 저는 전철이 더 낫다고 생각합니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "そうですね、"
+            },
+            {
+              "text": "私",
+              "reading": "わたし"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "電車",
+              "reading": "でんしゃ"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "方",
+              "reading": "ほう"
+            },
+            {
+              "text": "がいいと"
+            },
+            {
+              "text": "思い",
+              "reading": "おもい"
+            },
+            {
+              "text": "ます。"
+            }
+          ]
         },
         {
           "ja": "そうですね、少し考えさせてください。",
           "ko": "그렇죠, 잠시 생각하게 해 주세요.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "そうですね、"
+            },
+            {
+              "text": "少し",
+              "reading": "すこし"
+            },
+            {
+              "text": "考え",
+              "reading": "かんがえ"
+            },
+            {
+              "text": "させてください。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -3618,7 +8950,12 @@
           "regex": "そうですね[えー]?"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "そうですね"
+        }
+      ]
     },
     {
       "id": "EXP-P0-02",
@@ -3636,12 +8973,43 @@
         {
           "ja": "えーと、名前はキムです。",
           "ko": "음, 이름은 김입니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "えーと、"
+            },
+            {
+              "text": "名前",
+              "reading": "なまえ"
+            },
+            {
+              "text": "はキムです。"
+            }
+          ]
         },
         {
           "ja": "えーと、趣味は読書です。",
           "ko": "음, 취미는 독서입니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "えーと、"
+            },
+            {
+              "text": "趣味",
+              "reading": "しゅみ"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "読書",
+              "reading": "どくしょ"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -3650,7 +9018,12 @@
           "regex": "えーと+|えーっと+|えっと+"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "えーと"
+        }
+      ]
     },
     {
       "id": "EXP-P0-03",
@@ -3668,12 +9041,36 @@
         {
           "ja": "あのう、少しよろしいですか。",
           "ko": "저기, 잠깐 괜찮으실까요?",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "あのう、"
+            },
+            {
+              "text": "少し",
+              "reading": "すこし"
+            },
+            {
+              "text": "よろしいですか。"
+            }
+          ]
         },
         {
           "ja": "あのう、駅はどちらですか。",
           "ko": "저기, 역은 어느 쪽입니까?",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "あのう、"
+            },
+            {
+              "text": "駅",
+              "reading": "えき"
+            },
+            {
+              "text": "はどちらですか。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -3684,6 +9081,11 @@
       ],
       "questions": [
         "Q3-13"
+      ],
+      "ja_furigana": [
+        {
+          "text": "あのう"
+        }
       ]
     },
     {
@@ -3702,12 +9104,55 @@
         {
           "ja": "少し考えさせてください。",
           "ko": "잠시 생각하게 해 주세요.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "少し",
+              "reading": "すこし"
+            },
+            {
+              "text": "考え",
+              "reading": "かんがえ"
+            },
+            {
+              "text": "させてください。"
+            }
+          ]
         },
         {
           "ja": "すぐに答えるのは難しいので、少し考えさせてください。",
           "ko": "바로 대답하기는 어려워서, 잠시 생각하게 해 주세요.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "すぐに"
+            },
+            {
+              "text": "答える",
+              "reading": "こたえる"
+            },
+            {
+              "text": "のは"
+            },
+            {
+              "text": "難しい",
+              "reading": "むずかしい"
+            },
+            {
+              "text": "ので、"
+            },
+            {
+              "text": "少し",
+              "reading": "すこし"
+            },
+            {
+              "text": "考え",
+              "reading": "かんがえ"
+            },
+            {
+              "text": "させてください。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -3716,7 +9161,20 @@
           "value": "考えさせてください"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "少し",
+          "reading": "すこし"
+        },
+        {
+          "text": "考え",
+          "reading": "かんがえ"
+        },
+        {
+          "text": "させてください"
+        }
+      ]
     },
     {
       "id": "EXP-P0-05",
@@ -3734,12 +9192,62 @@
         {
           "ja": "難しい質問ですね。私は賛成です。",
           "ko": "어려운 질문이네요. 저는 찬성합니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "難しい",
+              "reading": "むずかしい"
+            },
+            {
+              "text": "質問",
+              "reading": "しつもん"
+            },
+            {
+              "text": "ですね。"
+            },
+            {
+              "text": "私",
+              "reading": "わたし"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "賛成",
+              "reading": "さんせい"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         },
         {
           "ja": "それは難しい質問です。場合によります。",
           "ko": "그건 어려운 질문입니다. 경우에 따라 다릅니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "それは"
+            },
+            {
+              "text": "難しい",
+              "reading": "むずかしい"
+            },
+            {
+              "text": "質問",
+              "reading": "しつもん"
+            },
+            {
+              "text": "です。"
+            },
+            {
+              "text": "場合",
+              "reading": "ばあい"
+            },
+            {
+              "text": "によります。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -3752,7 +9260,20 @@
           "value": "難しい質問です"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "難しい",
+          "reading": "むずかしい"
+        },
+        {
+          "text": "質問",
+          "reading": "しつもん"
+        },
+        {
+          "text": "ですね"
+        }
+      ]
     },
     {
       "id": "EXP-P0-06",
@@ -3770,12 +9291,65 @@
         {
           "ja": "一概には言えませんが、私は賛成です。",
           "ko": "일률적으로 말할 수는 없지만, 저는 찬성합니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "一概",
+              "reading": "いちがい"
+            },
+            {
+              "text": "には"
+            },
+            {
+              "text": "言え",
+              "reading": "いえ"
+            },
+            {
+              "text": "ませんが、"
+            },
+            {
+              "text": "私",
+              "reading": "わたし"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "賛成",
+              "reading": "さんせい"
+            },
+            {
+              "text": "です。"
+            }
+          ]
         },
         {
           "ja": "一概には言えません。場面によります。",
           "ko": "일률적으로 말할 수는 없습니다. 상황에 따라 다릅니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "一概",
+              "reading": "いちがい"
+            },
+            {
+              "text": "には"
+            },
+            {
+              "text": "言え",
+              "reading": "いえ"
+            },
+            {
+              "text": "ません。"
+            },
+            {
+              "text": "場面",
+              "reading": "ばめん"
+            },
+            {
+              "text": "によります。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -3794,6 +9368,22 @@
       ],
       "questions": [
         "Q6-26"
+      ],
+      "ja_furigana": [
+        {
+          "text": "一概",
+          "reading": "いちがい"
+        },
+        {
+          "text": "には"
+        },
+        {
+          "text": "言え",
+          "reading": "いえ"
+        },
+        {
+          "text": "ませんが"
+        }
       ]
     },
     {
@@ -3812,12 +9402,40 @@
         {
           "ja": "そうですね、場合によります。",
           "ko": "그렇죠, 경우에 따라 다릅니다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "そうですね、"
+            },
+            {
+              "text": "場合",
+              "reading": "ばあい"
+            },
+            {
+              "text": "によります。"
+            }
+          ]
         },
         {
           "ja": "好き嫌いは人によります。",
           "ko": "좋고 싫음은 사람마다 다릅니다.",
-          "blank": "人によります"
+          "blank": "人によります",
+          "ja_furigana": [
+            {
+              "text": "好き嫌い",
+              "reading": "すききらい"
+            },
+            {
+              "text": "は"
+            },
+            {
+              "text": "人",
+              "reading": "ひと"
+            },
+            {
+              "text": "によります。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -3834,7 +9452,16 @@
           "value": "人によります"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "場合",
+          "reading": "ばあい"
+        },
+        {
+          "text": "によります"
+        }
+      ]
     },
     {
       "id": "EXP-P0-08",
@@ -3852,12 +9479,43 @@
         {
           "ja": "なるほど、それで遅れたんですね。",
           "ko": "그렇군요, 그래서 늦었군요.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "なるほど、それで"
+            },
+            {
+              "text": "遅れ",
+              "reading": "おくれ"
+            },
+            {
+              "text": "たんですね。"
+            }
+          ]
         },
         {
           "ja": "なるほど。では、別の日にしましょう。",
           "ko": "그렇군요. 그럼 다른 날로 합시다.",
-          "blank": null
+          "blank": null,
+          "ja_furigana": [
+            {
+              "text": "なるほど。では、"
+            },
+            {
+              "text": "別",
+              "reading": "べつ"
+            },
+            {
+              "text": "の"
+            },
+            {
+              "text": "日",
+              "reading": "ひ"
+            },
+            {
+              "text": "にしましょう。"
+            }
+          ]
         }
       ],
       "matchers": [
@@ -3866,7 +9524,12 @@
           "value": "なるほど"
         }
       ],
-      "questions": []
+      "questions": [],
+      "ja_furigana": [
+        {
+          "text": "なるほど"
+        }
+      ]
     }
   ]
 }
