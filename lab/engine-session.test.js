@@ -11,7 +11,7 @@ test("generation does not start when reload returns without a model", async () =
       ensureLoaded({
         modelId: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC",
         chatOpts: { context_window_size: 2048 },
-        loadedId: "Qwen2.5-0.5B-Instruct-q4f16_1-MLC",
+        loadedId: "Qwen3.5-2B-q4f16_1-MLC",
         reload: async () => {},
         confirm: async () => false,
       }),
@@ -57,9 +57,9 @@ test("switching models reloads before each generation", async () => {
     confirm: async (modelId) => session.loadedId === modelId,
   };
   for (const modelId of [
-    "Qwen2.5-0.5B-Instruct-q4f16_1-MLC",
+    "Qwen3.5-2B-q4f16_1-MLC",
     "Qwen2.5-1.5B-Instruct-q4f16_1-MLC",
-    "gemma3-1b-it-q4f16_1-MLC",
+    "gemma-2-2b-jpn-it-q4f16_1-MLC",
   ]) {
     const outcome = await generateAfterLoad({ ...session, modelId }, async () => {
       generated.push(modelId);
@@ -68,15 +68,15 @@ test("switching models reloads before each generation", async () => {
     assert.equal(outcome.result.raw, "{}");
   }
   assert.deepEqual(loaded, [
-    "Qwen2.5-0.5B-Instruct-q4f16_1-MLC",
+    "Qwen3.5-2B-q4f16_1-MLC",
     "Qwen2.5-1.5B-Instruct-q4f16_1-MLC",
-    "gemma3-1b-it-q4f16_1-MLC",
+    "gemma-2-2b-jpn-it-q4f16_1-MLC",
   ]);
   assert.deepEqual(generated, loaded);
 });
 
-test("cached 0.5B then 1.5B reloads, and a missing model reloads before retry", async () => {
-  let resident = "Qwen2.5-0.5B-Instruct-q4f16_1-MLC";
+test("a cached model then another model reloads, and a missing model reloads before retry", async () => {
+  let resident = "Qwen3.5-2B-q4f16_1-MLC";
   const reloads = [];
   let attempts = 0;
   const outcome = await generateAfterLoad(
@@ -107,9 +107,9 @@ test("cached 0.5B then 1.5B reloads, and a missing model reloads before retry", 
 test("an already confirmed model is not reloaded", async () => {
   let reloads = 0;
   const outcome = await ensureLoaded({
-    modelId: "Qwen2.5-0.5B-Instruct-q4f16_1-MLC",
+    modelId: "Qwen3.5-2B-q4f16_1-MLC",
     chatOpts: {},
-    loadedId: "Qwen2.5-0.5B-Instruct-q4f16_1-MLC",
+    loadedId: "Qwen3.5-2B-q4f16_1-MLC",
     reload: async () => {
       reloads += 1;
     },

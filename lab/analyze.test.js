@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { analyzeJapanese, applyRuleFixes, parseFeedback, repairTruncatedJson } from "./analyze.js";
+import { analyzeJapanese, applyRuleFixes, josa, parseFeedback, repairTruncatedJson } from "./analyze.js";
 
 function tok(surface, pos, detail, form, basic) {
   return {
@@ -74,6 +74,7 @@ test("flags a missing particle and いる on 予定います", () => {
   assert.ok(iru);
   assert.equal(iru.span, "予定います");
   assert.equal(iru.fix, "予定があります");
+  assert.match(iru.message, /ある를/);
   assert.equal(findings.some((item) => item.kind === "particle"), false);
   assert.equal(applyRuleFixes(text, findings).includes("予定があります"), true);
 });
@@ -93,6 +94,7 @@ test("flags ますない and ますた without treating ました as broken", ()
   assert.equal(broken.filter((item) => item.kind === "conjugation").length, 2);
   assert.equal(broken.find((item) => item.span === "行きますない")?.fix, "行きません");
   assert.equal(broken.find((item) => item.span === "しますた")?.fix, "しました");
+  assert.match(broken.find((item) => item.span === "行きますない").message, /「ません」으로/);
   assert.equal(
     analyzeJapanese("参加しました。", [
       tok("参加", "名詞", "サ変接続", "*"),
@@ -127,6 +129,9 @@ test("flags mixed politeness and fillers, and leaves a polite answer alone", () 
   ]);
   assert.ok(mixed.some((item) => item.kind === "politeness" && item.message.includes("섞여")));
   assert.ok(mixed.some((item) => item.kind === "filler"));
+  const polite = applyRuleFixes("えーと、その日はちょっと無理だ。ごめんね。でも行けません。", mixed);
+  assert.equal(polite.includes("すみませんね"), false);
+  assert.match(polite, /すみません。/);
 
   const clean = analyzeJapanese("すみません、その日は先約がありますので、うかがえません。", [
     tok("すみません", "感動詞", "*", "*"),
@@ -160,6 +165,16 @@ test("a truncated JSON object is closed and then parsed", () => {
   assert.equal(midString.explanations[0].id, "1");
   assert.match(midString.explanations[0].ko, /조사를 빠뜨/);
   assert.equal(JSON.parse(repairTruncatedJson('{"score":2,"rew')).score, 2);
+});
+
+test("josa follows the final consonant, including Japanese ん", () => {
+  assert.equal(josa("ある", "을를"), "를");
+  assert.equal(josa("ません", "으로로"), "으로");
+  assert.equal(josa("ました", "으로로"), "로");
+  assert.equal(josa("を", "이가"), "가");
+  assert.equal(josa("ん", "은는"), "은");
+  assert.equal(josa("학교", "과와"), "와");
+  assert.equal(josa("집", "과와"), "과");
 });
 
 test("an empty fix deletes the span and a following comma", () => {

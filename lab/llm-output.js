@@ -8,64 +8,36 @@
  */
 
 const GRAMMAR_KINDS = new Set(["particle", "iru", "conjugation", "politeness"]);
-const EXAMPLE_REWRITE = "水を飲みます。";
 
-/** Schema for one request. `id` is an enum of the rule ids, and the array length is fixed. */
-export function feedbackSchema(findings = []) {
-  const ids = findings.map((item) => item?.id).filter(Boolean);
-  const idSchema = ids.length ? { type: "string", enum: ids } : { type: "string" };
+/** The model only rewrites. Rule text is the explanation. */
+export function feedbackSchema() {
   return {
     type: "object",
     properties: {
-      explanations: {
-        type: "array",
-        minItems: ids.length,
-        maxItems: ids.length,
-        items: {
-          type: "object",
-          properties: {
-            id: idSchema,
-            ko: { type: "string" },
-          },
-          required: ["id", "ko"],
-        },
-      },
       rewrite: { type: "string" },
-      notes: {
-        type: "array",
-        items: {
-          type: "object",
-          properties: {
-            span: { type: "string" },
-            ko: { type: "string" },
-          },
-          required: ["ko"],
-        },
-      },
       score: { type: "integer" },
     },
-    required: ["explanations", "rewrite", "score"],
+    required: ["rewrite", "score"],
   };
 }
 
 export const FEEDBACK_SCHEMA = JSON.stringify(feedbackSchema([]));
 
-export function jsonObjectFormat(findings) {
-  const schema = findings ? JSON.stringify(feedbackSchema(findings)) : FEEDBACK_SCHEMA;
-  return { type: "json_object", schema };
+export function jsonObjectFormat() {
+  return { type: "json_object", schema: FEEDBACK_SCHEMA };
 }
 
-/** Rules own the spans. The model only explains them in Korean and rewrites once. */
+/** Rules own the explanation. The model only rewrites the whole answer. */
 export const TASK = "친구의 주말 파티 초대를 정중하게 거절하기";
 
-export const SYSTEM_PROMPT = `JSONのみ。idは規則のidをそのまま書け。説明は韓国語で1文。rewriteは日本語の丁寧体で1文。notesは答えの中の語だけ、韓国語。scoreは1から5。
-例:{"explanations":[{"id":"f1","ko":"조사가 빠졌습니다."}],"rewrite":"${EXAMPLE_REWRITE}","notes":[],"score":2}`;
+export const SYSTEM_PROMPT = `JSONのみ。キーはrewriteとscoreだけ。rewriteは日本語の丁寧体の全文。scoreは1から5。`;
 
 export function userPrompt(answer, findings = []) {
-  const rules = findings.length
-    ? findings.map((item) => `${item.id} ${item.span || ""}→${item.fix || (item.span ? "削除" : "")}`).join("\n")
-    : "なし";
-  return `課題:${TASK}\n答え:${answer}\n規則:\n${rules}`;
+  const fixes = (findings || [])
+    .filter((item) => item.span)
+    .map((item) => `${item.span}→${item.fix || "削除"}`)
+    .join(" ");
+  return fixes ? `答え:${answer}\n直し:${fixes}` : `答え:${answer}`;
 }
 
 function compact(text) {
@@ -123,144 +95,92 @@ export function overlapRatio(left, right) {
   return shared / Math.max(a.length, b.length);
 }
 
-export function divergesWildly(answer, rewrite) {
+/** A rewrite that is much shorter than the answer, or shares little of it, is a fragment. */
+export function isFragmentRewrite(answer, rewrite) {
   const left = compact(answer);
   const right = compact(rewrite);
   if (!left || !right) return true;
-  const ratio = right.length / left.length;
-  if (ratio < 0.45 || ratio > 2.2) return true;
+  if (right.length < left.length * 0.6) return true;
   return overlapRatio(left, right) < 0.4;
 }
 
-function echoesExample(rewrite, answer) {
-  return rewrite.includes(EXAMPLE_REWRITE) && !String(answer || "").includes(EXAMPLE_REWRITE);
-}
-
-function echoesTask(text) {
-  const note = compact(text);
-  const task = compact(TASK);
-  if (!note || !task) return false;
-  if (note.includes(task) || (task.includes(note) && note.length >= 8)) return true;
-  return overlapRatio(note, task) >= 0.6;
-}
-
-function idCompatible(expected, got) {
-  const want = String(expected || "").trim();
-  const have = String(got || "").trim();
-  if (!want || !have || want === have) return false;
-  if (have.startsWith(`${want} `) || have.startsWith(`${want}:`)) return true;
-  const num = /^f(\d+)$/.exec(want);
-  if (!num) return false;
-  return have === num[1] || have.startsWith(`${num[1]} `) || have.startsWith(`${num[1]}:`);
-}
-
-function assignExplanations(findings, raw) {
-  const pool = (raw || []).map((item, index) => ({ ...item, index, used: false }));
-  const take = (pred) => {
-    const found = pool.find((item) => !item.used && pred(item));
-    if (found) found.used = true;
-    return found || null;
-  };
-  return findings.map((finding, index) => {
-    return (
-      take((item) => item.id === finding.id) ||
-      take((item) => idCompatible(finding.id, item.id)) ||
-      take((item) => item.index === index)
-    );
-  });
-}
-
-function settleScore(modelScore, findings) {
-  const grammar = findings.some((item) => GRAMMAR_KINDS.has(item.kind));
-  const any = findings.length > 0;
-  let score = modelScore;
-  let scoreCapped = false;
-  if (score == null) score = grammar ? 3 : any ? 4 : 5;
-  if (grammar && score > 3) {
-    score = 3;
-    scoreCapped = true;
-  } else if (!grammar && any && score > 4) {
-    score = 4;
-    scoreCapped = true;
+export function leftoverSpan(rewrite, findings) {
+  const text = String(rewrite || "");
+  for (const finding of findings || []) {
+    for (const part of String(finding.span || "").split("·")) {
+      const piece = part.trim();
+      if (piece && text.includes(piece)) return piece;
+    }
   }
-  if (score < 1) score = 1;
-  if (score > 5) score = 5;
-  return { score, scoreCapped };
+  return "";
+}
+
+function awkwardPolite(rewrite) {
+  return /すみません[ねな]/.test(String(rewrite || ""));
+}
+
+function ruleBase(findings) {
+  if (!findings.length) return 5;
+  const grammar = findings.filter((item) => GRAMMAR_KINDS.has(item.kind)).length;
+  const other = findings.length - grammar;
+  let score = grammar ? 3 : 4;
+  score -= Math.min(2, Math.max(0, grammar - 1) + other);
+  return Math.max(1, score);
+}
+
+/** Rule count sets the score. The model can nudge it by one, inside the floor and cap. */
+export function settleScore(modelScore, findings) {
+  const has = findings.length > 0;
+  let base = ruleBase(findings);
+  if (has) base = Math.min(base, 3);
+  let score = base;
+  if (modelScore != null) {
+    const delta = Math.max(-1, Math.min(1, modelScore - base));
+    score = base + delta;
+  }
+  score = has ? Math.min(3, Math.max(1, score)) : Math.min(5, Math.max(4, score));
+  return { score, scoreCapped: modelScore != null && score !== modelScore };
 }
 
 /**
- * Keep rule spans as truth. Match explanation ids loosely, drop non-Korean text,
- * and replace a rewrite that is not polite Japanese.
+ * Accept a Japanese rewrite only when it is long enough, keeps the answer,
+ * and no longer contains a rule span. Otherwise use the rule fixes.
  */
 export function validateHybrid(answer, findings, parsed, applyFixes) {
   const warnings = [];
   const list = Array.isArray(findings) ? findings : [];
   const source = parsed?.ok ? parsed : null;
-  const haystack = String(answer || "");
   if (!source) warnings.push("LLM JSON을 읽지 못했습니다.");
   if (source?.repairedJson) warnings.push("잘린 JSON을 이어서 읽었습니다.");
-  for (const error of source?.errors || []) {
-    if (error?.span && !haystack.includes(error.span)) {
-      warnings.push(`답에 없는 범위를 지적했습니다: ${error.span}`);
-    }
-  }
-  const matched = assignExplanations(list, source?.explanations || []);
-  const explanations = list.map((finding, index) => {
-    const ko = matched[index]?.ko || "";
-    if (!ko) {
-      warnings.push(`한국어 설명이 없습니다: ${finding.id}`);
-      return { ...finding, ko: finding.message || "", koSource: "rule" };
-    }
-    if (!koreanEnough(ko)) {
-      warnings.push(`설명이 한국어가 아닙니다: ${finding.id}`);
-      return { ...finding, ko: finding.message || "", koSource: "rule" };
-    }
-    return { ...finding, ko, koSource: "ai" };
-  });
-  const notes = [];
-  for (const note of source?.notes || []) {
-    if (note.span && !haystack.includes(note.span)) {
-      warnings.push(`답에 없는 범위를 지적했습니다: ${note.span}`);
-      continue;
-    }
-    if (note.ko && echoesTask(note.ko)) {
-      warnings.push("추가 설명이 과제 문장을 반복합니다.");
-      continue;
-    }
-    if (note.ko && !koreanEnough(note.ko)) {
-      warnings.push("추가 설명이 한국어가 아닙니다.");
-      continue;
-    }
-    if (note.ko) notes.push(note);
-  }
   let rewrite = source?.rewrite || "";
   let repairedRewrite = false;
   let rewriteSource = "llm";
   const same = compact(rewrite) === compact(answer);
   const japanese = japaneseEnough(rewrite);
-  const echoed = echoesExample(rewrite, answer);
+  const stuck = leftoverSpan(rewrite, list);
+  const fragment = isFragmentRewrite(answer, rewrite);
+  const polite = awkwardPolite(rewrite);
   const apply = typeof applyFixes === "function" ? applyFixes : (text) => text;
-  if (list.length) {
-    if (!rewrite || !japanese || same || echoed) {
-      warnings.push(
-        !rewrite ? "고친 문장이 없습니다." : !japanese || echoed ? "고친 문장이 일본어가 아닙니다." : "고친 문장이 입력과 같습니다.",
-      );
+  const bad = !rewrite || !japanese || same || Boolean(stuck) || fragment || polite;
+  if (bad) {
+    if (!rewrite) warnings.push("고친 문장이 없습니다.");
+    else if (!japanese || polite) warnings.push("고친 문장이 일본어가 아닙니다.");
+    else if (stuck) warnings.push(`고친 문장에 틀린 부분이 남아 있습니다: ${stuck}`);
+    else if (fragment) warnings.push("고친 문장이 너무 짧거나 원문과 다릅니다.");
+    else warnings.push("고친 문장이 입력과 같습니다.");
+    if (list.length) {
       const repaired = apply(answer, list);
       rewrite = compact(repaired) === compact(answer) ? answer : repaired;
-      repairedRewrite = true;
       rewriteSource = compact(rewrite) === compact(answer) ? "original" : "rules";
+    } else {
+      rewrite = answer;
+      rewriteSource = "original";
     }
-  } else if (!rewrite || !japanese || divergesWildly(answer, rewrite) || echoed) {
-    warnings.push(rewrite ? "고친 문장을 쓰지 않고 원문을 유지했습니다." : "고친 문장이 없습니다.");
-    rewrite = answer;
     repairedRewrite = true;
-    rewriteSource = "original";
   }
   const settled = settleScore(source?.score ?? null, list);
-  if (settled.scoreCapped) warnings.push("문법 오류가 있어 자연스러움 점수를 낮췄습니다.");
+  if (settled.scoreCapped) warnings.push(list.length ? "오류가 있어 점수를 3 이하로 맞췄습니다." : "맞는 문장이라 점수를 4 이상으로 맞췄습니다.");
   return {
-    explanations,
-    notes,
     rewrite,
     score: settled.score,
     scoreCapped: settled.scoreCapped,
