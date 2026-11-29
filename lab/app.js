@@ -1,4 +1,5 @@
 import { analyzeJapanese, FINDING_LABELS, parseFeedback } from "./analyze.js";
+import { runJsonThenPlain } from "./llm-output.js";
 import {
   DEFAULT_MODEL_ID,
   MODELS,
@@ -740,41 +741,15 @@ async function resetEngine() {
   currentWorker?.terminate();
 }
 
-async function generateFeedback(answer, model) {
-  const messages = [
-    { role: "system", content: SYSTEM_PROMPT },
-    { role: "user", content: userPrompt(answer) },
-  ];
+async function readStream(request) {
   const started = performance.now();
   let ttftMs = null;
   let raw = "";
   let usage = null;
-  const request = {
-    messages,
-    temperature: 0.2,
-    top_p: 0.9,
-    max_tokens: 320,
-    stream: true,
-    stream_options: { include_usage: true },
-  };
-  if (model.qwen3) request.extra_body = { enable_thinking: false };
-
-  let jsonMode = false;
-  let stream;
-  try {
-    stream = await engine.chat.completions.create({
-      ...request,
-      response_format: { type: "json_object" },
-    });
-    jsonMode = true;
-  } catch {
-    stream = await engine.chat.completions.create(request);
-  }
-
   const streamNode = document.createElement("pre");
   streamNode.id = "llm-stream";
   els.llmOut.replaceChildren(streamNode);
-
+  const stream = await engine.chat.completions.create(request);
   for await (const chunk of stream) {
     const delta = chunk.choices?.[0]?.delta?.content || "";
     if (delta) {
@@ -784,9 +759,41 @@ async function generateFeedback(answer, model) {
     }
     if (chunk.usage) usage = chunk.usage;
   }
-  const totalMs = performance.now() - started;
-  const parsed = parseFeedback(raw);
-  return { ttftMs, totalMs, usage, raw, parsed, jsonMode };
+  return { ttftMs, totalMs: performance.now() - started, usage, raw };
+}
+
+async function generateFeedback(answer, model) {
+  const request = {
+    messages: [
+      { role: "system", content: SYSTEM_PROMPT },
+      { role: "user", content: userPrompt(answer) },
+    ],
+    temperature: 0.2,
+    top_p: 0.9,
+    max_tokens: 320,
+    stream: true,
+    stream_options: { include_usage: true },
+  };
+  if (model.qwen3) request.extra_body = { enable_thinking: false };
+
+  const attempt = await runJsonThenPlain(async (nextRequest) => {
+    if (!nextRequest.response_format) {
+      try {
+        engine?.interruptGenerate?.();
+      } catch {
+        /* the failed request already released the engine */
+      }
+      els.llmTime.textContent = "JSON 모드가 실패해 일반 생성으로 다시 시도합니다…";
+    }
+    return readStream(nextRequest);
+  }, request);
+  const parsed = parseFeedback(attempt.result.raw);
+  return {
+    ...attempt.result,
+    parsed,
+    outputPath: attempt.outputPath,
+    jsonModeError: attempt.jsonModeError,
+  };
 }
 
 function renderLlm(result) {
@@ -833,10 +840,24 @@ function renderLlm(result) {
   rawBox.className = "raw-box";
   const summary = document.createElement("p");
   summary.className = "hint";
-  summary.textContent = result.jsonMode ? "JSON 모드 원문" : "원문";
+  summary.textContent =
+    result.outputPath === "json_object"
+      ? "생성 경로: json_object (스키마 문자열)"
+      : result.jsonModeError
+        ? "생성 경로: 일반 텍스트 (JSON 모드 실패 후 재시도)"
+        : "생성 경로: 일반 텍스트";
   const pre = document.createElement("pre");
   pre.textContent = result.raw || "(빈 출력)";
   rawBox.append(summary, pre);
+  if (result.jsonModeError) {
+    const details = document.createElement("details");
+    const errorSummary = document.createElement("summary");
+    errorSummary.textContent = "JSON 모드 오류";
+    const errorPre = document.createElement("pre");
+    errorPre.textContent = result.jsonModeError;
+    details.append(errorSummary, errorPre);
+    rawBox.append(details);
+  }
   if (engineTtft !== null || prefill !== null) {
     const extraLine = document.createElement("p");
     extraLine.className = "hint";
@@ -887,7 +908,9 @@ function buildReportText() {
     lines.push(`loadMs: ${Math.round(llm.loadMs)}`);
     lines.push(`loadProgressTail: ${llm.progressTail}`);
     lines.push(`worker: ${llm.worker}`);
-    lines.push(`jsonMode: ${llm.jsonMode}`);
+    lines.push(`outputPath: ${llm.outputPath || "unknown"}`);
+    lines.push(`jsonMode: ${llm.outputPath === "json_object"}`);
+    lines.push(`jsonModeError: ${llm.jsonModeError || "none"}`);
     lines.push(`ttftMs: ${llm.ttftMs === null ? "none" : Math.round(llm.ttftMs)}`);
     lines.push(`engineTtftS: ${extra.time_to_first_token_s ?? "none"}`);
     lines.push(`decodeTokensPerSec: ${extra.decode_tokens_per_s ?? "none"}`);
