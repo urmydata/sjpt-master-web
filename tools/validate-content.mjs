@@ -223,8 +223,8 @@ function structureErrors(question) {
   if (task === "dialogue") {
     if (!question.interlocutor) errors.push({ code: "missing-field", id, message: "missing interlocutor" });
     if (!question.expected_act) errors.push({ code: "missing-field", id, message: "missing expected_act" });
-    if (question.image != null && question.image !== "") {
-      errors.push({ code: "missing-image", id, message: "part 3 dialogue image must be null in this build" });
+    if (question.part !== 3 && question.image != null && question.image !== "") {
+      errors.push({ code: "missing-image", id, message: "non-part-3 dialogue image must be null" });
     }
   }
   if (task === "situation" && question.subtype === "three-questions") {
@@ -318,10 +318,10 @@ function japaneseScriptErrors(question) {
 
 function imageErrors(question, imageExists) {
   const id = question.id ?? "(no id)";
-  const needsImage = question.part === 2 || question.part === 7;
+  const needsImage = question.part === 2 || question.part === 3 || question.part === 7;
   if (needsImage) {
     if (typeof question.image !== "string" || !question.image) {
-      return [{ code: "missing-image", id, message: "part 2 and part 7 need an image path" }];
+      return [{ code: "missing-image", id, message: "part 2, part 3, and part 7 need an image path" }];
     }
     if (!imageExists(question.image)) {
       return [{ code: "missing-image", id, message: `image not found: ${question.image}` }];
@@ -329,7 +329,7 @@ function imageErrors(question, imageExists) {
     return [];
   }
   if (question.image) {
-    return [{ code: "missing-image", id, message: "image is only for part 2 and part 7" }];
+    return [{ code: "missing-image", id, message: "image is only for part 2, part 3, and part 7" }];
   }
   return [];
 }

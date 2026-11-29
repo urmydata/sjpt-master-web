@@ -380,7 +380,7 @@ export function finalizeQuestion(question) {
     next.level = "초급";
     next.grading = { ...next.grading, syllables: { min: 8, max: 18 } };
     next.image = `assets/img/${id}.webp`;
-  } else if (officialPart === 7) {
+  } else if (officialPart === 7 || officialPart === 3) {
     next.image = `assets/img/${id}.webp`;
   } else if (task === "dialogue") {
     next.image = null;
@@ -513,6 +513,12 @@ function parseQuestion(block) {
 
   const interlocutor = interlocutorField?.inline.trim() || null;
   const expectedAct = actField?.inline.trim() || null;
+  const imageField = field("이미지");
+  const imageFromField = imageField?.inline.trim() || "";
+  const defaultImage = part === 2 || part === 5 || /^Q3N-/.test(id) ? `assets/img/${id}.webp` : null;
+  if (imageFromField && imageFromField !== `assets/img/${id}.webp`) {
+    throw new Error(`${id} unexpected image path: ${imageFromField}`);
+  }
 
   const question = {
     id,
@@ -524,7 +530,7 @@ function parseQuestion(block) {
     register,
     interlocutor,
     expected_act: expectedAct,
-    image: part === 2 || part === 5 ? `assets/img/${id}.webp` : null,
+    image: imageFromField || defaultImage,
     question: {
       ja,
       ja_furigana: furigana,

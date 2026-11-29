@@ -47,11 +47,15 @@ test("level, timing, and images follow the part rules", () => {
     assert.ok(question.task);
   }
   assert.equal(doc.questions.filter((question) => question.part === 2).every((q) => q.level === "초급"), true);
-  for (const question of doc.questions.filter((q) => q.part === 2 || q.part === 7)) {
+  for (const question of doc.questions.filter((q) => q.part === 2 || q.part === 3 || q.part === 7)) {
     assert.equal(question.image, `assets/img/${question.id}.webp`);
   }
   for (const question of doc.questions.filter((item) => item.task === "dialogue")) {
-    assert.equal(question.image, null);
+    if (question.part === 3) {
+      assert.equal(question.image, `assets/img/${question.id}.webp`);
+    } else {
+      assert.equal(question.image, null);
+    }
     assert.ok(question.interlocutor);
   }
   for (const question of doc.questions.filter((item) => item.subtype === "three-questions")) {
