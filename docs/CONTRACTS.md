@@ -196,66 +196,75 @@ Agent A does not write `localStorage` and does not call `gradeAnswer`.
 
 ## Agent B — grader and AI
 
-`gradeAnswer(attempt)` returns `GradeResult`. `expectedLevel(total)` is already final. Keep the bands: 92+ `Lv9–10`, 80–91 `Lv7–8`, 65–79 `Lv5–6`, 50–64 `Lv3–4`, under 50 `Lv1–2`. The label is `예상 등급 (참고용)`.
+`gradeAnswer(attempt)` is rules-only and synchronous. It never calls WebLLM. Version 2 is current; `grade_version: 2` is stored on new history rows. Rows with the legacy breakdown keys (`keywords`, `amount`, `fluency`, `completion`) and no `grade_version` render as version 1. `expectedLevel(total)` remains in the file for version 1 rows (`예상 등급 (참고용)`, five bands).
+
+On screen the practice score is labelled `앱 연습 배점`. Pronunciation is not a slice; skill row shows `측정 불가`.
+
+`SCORE_WEIGHTS` is `{ task: 35, grammar: 20, vocab: 15, fluency: 30 }`.
 
 ```js
 {
-  total,                    // 0–100, equal to the sum of the breakdown
-  breakdown: {
-    keywords,               // 0–40
-    amount,                 // 0–30
-    fluency,                // 0–15
-    completion              // 0–15
+  grade_version: 2,
+  total,                         // 0–100
+  breakdown: { task, grammar, vocab, fluency },
+  validity: "missing" | "invalid" | "ok",
+  validity_label: "과제 불성립" | null,
+  keywords: { matched, missed },
+  elements: { covered, missed },
+  expected_level: {
+    label: "예상 레벨",
+    level: 4,                    // 1–10 after caps
+    band: "Lv4",
+    capped_from: 10,
+    cap_reason: "question_level" | "part" | "validity" | null
   },
-  keywords: { matched, missed },   // group `source` strings
-  elements: { covered, missed },   // labels listed below
-  expected_level: { label, band, min, max },
+  skills: {
+    grammar: { points, max: 20, mark: "상"|"중"|"하" },
+    vocab: { points, max: 15, mark },
+    pronunciation: { points: null, max: null, mark: null, label: "측정 불가" },
+    fluency: { points, max: 30, mark }
+  },
+  grammar_source: "kuromoji" | "endings",
+  vocab_source: "kuromoji" | "surface",
+  grammar_warning: string | null,
   source: "rules"
 }
 ```
 
-`SCORE_WEIGHTS` stays `{ keywords: 40, amount: 30, fluency: 15, completion: 15 }`.
+### Validity (runs before totals)
 
-### Keywords and patterns (40)
+- `missing`: empty transcript. All slices 0. Level 1. `cap_reason` `validity`.
+- `invalid`: topic element for the task missed. `task` is 0; fluency amount term is 0; other fluency terms still score. Level capped at 2. Screen shows `과제 불성립`. Fluency skill mark cannot be `상`.
+- `ok`: topic element hit.
 
-Give the keyword groups 32 points, split evenly. A group scores its full share when any matcher hits, otherwise 0.
+Topic gates match `docs/SEVEN_PART_PLAN.md` section 3 (intro keywords, picture fact, dialogue `expected_act`, explain topic, opinion keywords, situation variants, story panel count).
 
-- `text`: whitespace-insensitive substring. If the synonym is at least 3 characters and ends in `くぐすつぬぶむるう`, also accept the synonym without that last kana (`曲がる` hits `曲がって`). This is a stem hint, not a morphological analyzer.
-- `pattern`: test `regex` against the whitespace-stripped transcript.
-- `@place`, `@work`: hit when an `examples` entry hits as text, or the transcript has a katakana run of at least 2 characters.
-- `@time`, `@date`: hit on an example, or on a digit next to `時`, `分`, `年`, `月`, or `日`.
-- `@season`, `@transport`, `@action`, `@moment`, `@choice`, and any other `@` kind: hit on an example, or on a kanji/katakana run of at least 2 characters that is not required to be one of the literal synonyms in the same question. An empty or kana-only particle string does not hit.
+### Practice slices
 
-The pattern block is the other 8 points: full when any `alternatives[].regex` hits, else 0. If `alternatives` is empty, add those 8 points to the keyword pool instead of leaving them stranded.
+| Slice | Max | Notes |
+| --- | --- | --- |
+| task | 35 | Keywords 20, pattern 5 (fold 5 into keywords when no pattern), elements 10 |
+| grammar | 20 | kuromoji findings 12 −3 each (skip `filler`; skip `politeness` on `casual` unless message contains `섞여`) + completion 8 |
+| vocab | 15 | Warm: standard-answer lemma coverage 9 + variety 6. Cold: keyword ratio × 9 + kanji/katakana variety |
+| fluency | 30 | Amount `scoreAmount × 14/30` (0 unless `ok`), rate 8 (3.5–5.5 mora/s), pauses 5, fillers 3 |
 
-`keywords.matched` / `keywords.missed` list group `source` strings, not every synonym.
+Level: `levelFromPracticeScore(total)` then `min` with question cap (초급 4, 중급 8, 상급 10), part caps (1→4 … 7→9), validity cap.
 
-### Amount (30)
+Skill marks: slice ratio — `상` ≥ 0.80, `중` ≥ 0.50, else `하`. Caption on the result screen: `문항 기준`.
 
-Mora estimate against `grading.syllables`:
+### Task dispatch (`question.task`)
 
-- Each hiragana or katakana is 1 mora.
-- Small yoon kana (`ゃゅょぁぃぅぇぉ` and the katakana forms) add 0.
-- `っ`, `ッ`, and `ー` add 1.
-- Each kanji adds 1.8. The bank has no per-keyword mora table; do not invent one.
-- Ignore whitespace, punctuation, digits, and Latin.
+Elements and validity dispatch on `intro`, `picture-fact`, `dialogue`, `explain`, `opinion`, `situation` (`speech-act` / `three-questions`), `story`. Rubrics match section 3 of `docs/SEVEN_PART_PLAN.md`.
 
-Let `mora` be that total and `{ min, max }` the question range. Score `30` from `min` through a ceiling. The ceiling is the greater of `1.6 × max` and, when `answerLimitSec` is known, `answerLimitSec × 5.5` (the mora that fit in the allotted time at the fast end of a natural rate). Below `min`, score `30 * mora / min`. Above the ceiling, subtract 8 points for each extra multiple of the ceiling (`30 - 8 * (mora / ceiling - 1)`) and do not go below 15. Clamp every case to 0–30. Speaking past `max` but inside the ceiling does not cost amount points. `elapsedMs` does not change amount; silence stays in fluency.
+### Keywords, mora, matchers
 
-### Fluency (15)
+Same matcher rules as before (text stem hint, `pattern`, `@` slots, kuromoji lemma boost). Keyword groups share 20 points evenly; pattern alternatives add 5 or fold into keywords.
 
-Start at 15. Subtract 3 for each entry in `silence.pauseMs` (pauses of at least 2.5 seconds). Subtract 2 for each filler after the second. Floor at 0.
+Mora and `scoreAmount` use `grading.syllables` and the ceiling `max(1.6 × max, answer_sec × 5.5)`. The amount term inside fluency uses that curve at weight 14/30.
 
-### Completion and politeness (15)
+### Disclaimer
 
-Empty text scores 0. A finished plain ending scores 3. A finished です/ます-style ending (`です`, `ます`, `ました`, `でした`, `ません`, `ましょう`, `ください`, `ござ`) scores 6. A final particle (`をにでへとがは`) subtracts 5. Up to 9 further points reward a well-formed answer that runs past `max`: that slice is full at about `1.55 × max`, with a small bump for an honorific (`ございます`, `いただけ`, `申し上げ`, `おります`), a connector (`まず`, `そこで`, `したがって`, and the same family), or three or more sentences. Cap at 15. On part 6, a complete sentence that also contains `ございます`, `いただけ`, or `申し上げ` still scores the full 15.
-
-### Elements
-
-- Part 4: the three `segments[].guide` strings, in order. Count sentences that end in `か` or `？`. That many guides from the start are covered; the rest are missed.
-- Part 5: one element per connector step, labeled with `options[0].ja`. A step is covered when any `options[].ja` hits as text.
-- Part 6: `주장`, `이유 1`, `이유 2`, `결론`. `주장` is covered when the transcript contains `思います` or `考えます` (stem rule applies). A reason marker (`まず`, `第一`, `次に`, `また`, `理由`) covers one reason slot, in order. `したがって`, `だから`, or `結論` covers `결론`.
-- Other parts: both arrays empty.
+Result and exam report show the Korean disclaimer from `DISCLAIMER_KO` in `js/grader.js`. AI control copy adds: `AI 코멘트는 점수와 레벨을 바꾸지 않습니다.`
 
 ### AI comment
 

@@ -130,6 +130,34 @@ export const PARAPHRASES = [
   ["リアルなコミュニケーション", "対面での"],
   ["希薄化", "希薄"],
   ["疲れ", "疲労"],
+  ["利便性", "便利", "恩恵"],
+  ["スピーディー", "効率的", "スムーズ", "効率化"],
+  ["停電", "システム障害", "障害"],
+  ["よく行く", "行き", "散歩", "出かけ"],
+  ["お気に入り", "好き", "好み"],
+  ["カフェ", "喫茶店", "公園"],
+  ["秋", "紅葉", "食欲"],
+  ["涼しい", "和らぎ", "過ごしやす"],
+  ["から", "ので", "ため", "利点", "一方"],
+  ["生活リズム", "起床", "睡眠", "夜型", "朝型"],
+  ["集中", "集中力", "認知"],
+  ["効率", "効率的", "有効"],
+  ["休みの日", "休日", "週末", "自宅"],
+  ["ありがとう", "褒め", "恐縮", "お礼", "精進"],
+  ["励み", "期待", "努力"],
+  ["まだ", "引き続き", "次回"],
+  ["友達", "サークル", "仲間"],
+  ["きっかけ", "大学時代", "触れ", "始め"],
+  ["散歩", "歩き", "歩く", "ジム"],
+  ["音楽", "お茶", "落ち着"],
+  ["連絡", "メール", "チャット"],
+  ["地図", "予定", "確認"],
+  ["少なく", "見ない", "以外"],
+  ["ルール", "深呼吸", "大切"],
+  ["趣味", "散歩", "写真", "旅"],
+  ["優先", "緊急度", "一番"],
+  ["予定", "準備", "タスク"],
+  ["睡眠", "休み", "夜"],
 ];
 
 const PLACE_NAMES = ["東京", "大阪", "京都", "北海道", "名古屋", "神戸", "福岡", "横浜", "沖縄", "ソウル", "釜山", "日本", "韓国"];
@@ -340,7 +368,9 @@ function surfaceVariantsWithoutParaphrase(word) {
 
 export function textHits(transcript, synonym) {
   const hay = compact(transcript);
-  if (!hay || !compact(synonym)) return false;
+  const word = compact(synonym);
+  if (!hay || !word) return false;
+  if ([...word].length === 1 && hay.includes(word)) return true;
   return surfaceVariants(synonym).some((form) => form && hay.includes(form));
 }
 
@@ -435,11 +465,21 @@ function matcherHits(transcript, matcher, tokens, tokenize) {
  * @param {object[] | null} [tokens] kuromoji tokens for the transcript
  * @param {(text: string) => object[] | null} [tokenize]
  */
+export const VARIETY_TARGETS = {
+  intro: 4,
+  "picture-fact": 3,
+  dialogue: 6,
+  explain: 8,
+  situation: 10,
+  opinion: 12,
+  story: 16,
+};
+
 export function matchKeywords(question, transcript, tokens = null, tokenize = null) {
   const groups = question?.grading?.keyword_groups || [];
   const alternatives = question?.grading?.patterns?.alternatives || [];
-  const patternWeight = alternatives.length ? 8 : 0;
-  const keywordWeight = 32 + (alternatives.length ? 0 : 8);
+  const patternWeight = alternatives.length ? 5 : 0;
+  const keywordWeight = 20 + (alternatives.length ? 0 : 5);
   const share = groups.length ? keywordWeight / groups.length : 0;
   const matched = [];
   const missed = [];
@@ -458,11 +498,42 @@ export function matchKeywords(question, transcript, tokens = null, tokenize = nu
   return { points, matched, missed, patternOk };
 }
 
+/** @deprecated Version-1 fluency slice; version 2 uses `scoreFluencyV2`. */
 export function scoreFluency(silence, fillers) {
   const pauses = Array.isArray(silence?.pauseMs) ? silence.pauseMs.length : 0;
   const fillerCount = Array.isArray(fillers) ? fillers.length : 0;
   const extraFillers = Math.max(0, fillerCount - 2);
   return clamp(15 - 3 * pauses - 2 * extraFillers, 0, 15);
+}
+
+export function scoreFluencyRate(mora, elapsedMs) {
+  const ms = Number(elapsedMs);
+  const value = Number(mora) || 0;
+  if (!Number.isFinite(ms) || ms <= 0 || value <= 0) return 0;
+  const r = value / (ms / 1000);
+  if (r >= 3.5 && r <= 5.5) return 8;
+  if (r < 2 || r > 7) return 0;
+  if (r < 3.5) return clamp((8 * (r - 2)) / 1.5, 0, 8);
+  return clamp((8 * (7 - r)) / 1.5, 0, 8);
+}
+
+export function scoreFluencyV2({ mora, syllables, answerLimitSec, elapsedMs, silence, fillers, validity }) {
+  const pauses = Array.isArray(silence?.pauseMs) ? silence.pauseMs.length : 0;
+  const fillerCount = Array.isArray(fillers) ? fillers.length : 0;
+  const rawAmount = scoreAmount(mora, syllables, answerLimitSec);
+  const amount = validity === "ok" ? clamp((rawAmount * 14) / 30, 0, 14) : 0;
+  const rate = scoreFluencyRate(mora, elapsedMs);
+  const pausePts = clamp(5 - 2 * pauses, 0, 5);
+  const fillerPts = clamp(3 - Math.max(0, fillerCount - 1), 0, 3);
+  return clamp(amount + rate + pausePts + fillerPts, 0, 30);
+}
+
+export function scoreElementPoints(elements) {
+  const covered = elements?.covered?.length || 0;
+  const missed = elements?.missed?.length || 0;
+  const required = covered + missed;
+  if (!required) return 10;
+  return clamp((10 * covered) / required, 0, 10);
 }
 
 const SENTENCE_ENDINGS = [
@@ -516,8 +587,102 @@ export function scoreCompletion(question, transcript, mora = 0) {
     if (sentences >= 3) rich += 0.5;
     score += Math.min(9, rich);
   }
-  if (question?.task === "opinion" && ended && /ございます|いただけ|申し上げ/.test(trimmed)) score = 15;
   return clamp(score, 0, 15);
+}
+
+const GRAMMAR_COMPLETION_MAX = 8;
+const SKIP_LEMMAS = new Set(["する", "できる", "いる", "ある", "です", "ます"]);
+const VOCAB_POS = new Set(["名詞", "動詞", "形容詞"]);
+
+export function grammarCompletionPoints(transcript, register = "polite") {
+  const trimmed = String(transcript || "").trim();
+  if (!trimmed) return 0;
+  const ended = hasSentenceEnding(trimmed);
+  if (!ended) return 0;
+  const plainEnding = /だ$|た$|ない$|ね$|よ$/.test(stripTailPunctuation(trimmed));
+  const polite = POLITE_STYLE.test(trimmed);
+  const honorific = HONORIFIC.test(trimmed);
+  const last = chars(trimmed).at(-1) || "";
+  let score = 0;
+  if (polite) score = 6;
+  else if (plainEnding) score = 4;
+  else score = 2;
+  if (register === "casual" && plainEnding && !polite) score = 6;
+  if (register !== "casual" && honorific) score = Math.min(GRAMMAR_COMPLETION_MAX, score + 2);
+  if (PARTICLES.has(last)) score = Math.max(0, score - 3);
+  return clamp(score, 0, GRAMMAR_COMPLETION_MAX);
+}
+
+export function grammarFindingPoints(findings, register, warm) {
+  if (!warm) return null;
+  let points = 12;
+  for (const finding of findings || []) {
+    if (!finding || finding.kind === "filler") continue;
+    if (
+      finding.kind === "politeness"
+      && register === "casual"
+      && !String(finding.message || "").includes("섞여")
+    ) continue;
+    points -= 3;
+  }
+  return clamp(points, 0, 12);
+}
+
+export function scoreGrammar({ transcript, register, findings, warm }) {
+  const completion = grammarCompletionPoints(transcript, register);
+  const findingPts = grammarFindingPoints(findings, register, warm);
+  if (findingPts == null) {
+    return {
+      points: clamp((completion * 20) / GRAMMAR_COMPLETION_MAX, 0, 20),
+      completion,
+      findings: 0,
+      grammar_source: "endings",
+      warning: "문법 사전을 아직 읽지 못했습니다. 문법 점수는 문장 완결과 경어만 반영했습니다.",
+    };
+  }
+  const points = clamp(findingPts + completion, 0, 20);
+  return { points, completion, findings: findingPts, grammar_source: "kuromoji", warning: null };
+}
+
+function contentLemmaSet(tokens) {
+  const lemmas = new Set();
+  for (const token of tokens || []) {
+    if (!token || !VOCAB_POS.has(token.pos)) continue;
+    const basic = token.basic_form;
+    if (!basic || basic === "*" || SKIP_LEMMAS.has(basic)) continue;
+    lemmas.add(basic);
+  }
+  return lemmas;
+}
+
+function countVarietyCold(transcript) {
+  const hay = String(transcript || "");
+  const matches = hay.match(/[一-龯]{2,}|[ァ-ヶー]{2,}/g) || [];
+  return new Set(matches).size;
+}
+
+export function scoreVocabulary({ question, transcript, keywords, tokenize, tokens, warm }) {
+  const task = question?.task || "intro";
+  const target = VARIETY_TARGETS[task] ?? 8;
+  const groups = question?.grading?.keyword_groups || [];
+  if (warm && typeof tokenize === "function") {
+    const standard = question?.answers?.standard?.ja || "";
+    const answerTokens = tokenize(standard);
+    const answerLemmas = contentLemmaSet(answerTokens);
+    const transcriptTokens = tokens?.length ? tokens : tokenize(transcript);
+    const spoken = contentLemmaSet(transcriptTokens);
+    let hits = 0;
+  for (const lemma of answerLemmas) {
+    if (spoken.has(lemma) || textHits(transcript, lemma)) hits += 1;
+  }
+    const coverage = answerLemmas.size ? clamp((9 * hits) / answerLemmas.size, 0, 9) : 9;
+    const variety = clamp((6 * spoken.size) / target, 0, 6);
+    return { points: clamp(coverage + variety, 0, 15), vocab_source: "kuromoji" };
+  }
+  const ratio = groups.length ? keywords.matched.length / groups.length : 0;
+  const coverage = clamp(9 * ratio, 0, 9);
+  const variety = clamp((6 * countVarietyCold(transcript)) / target, 0, 6);
+  return { points: clamp(coverage + variety, 0, 15), vocab_source: "surface" };
 }
 
 function questionCount(transcript) {
@@ -567,6 +732,50 @@ function pictureFactElements(question, matched) {
   if (!groups.length) return { covered: [], missed: [] };
   const hit = groups.some((group) => matched.has(group.source));
   return hit ? { covered: ["사실"], missed: [] } : { covered: [], missed: ["사실"] };
+}
+
+function introElements(question, transcript, matched) {
+  const groups = question?.grading?.keyword_groups || [];
+  const answer = groups.length ? groups.some((group) => matched.has(group.source)) : false;
+  const sentence = hasSentenceEnding(transcript);
+  const polite = POLITE_STYLE.test(transcript);
+  const covered = [];
+  const missed = [];
+  (answer ? covered : missed).push("답");
+  (sentence ? covered : missed).push("문장");
+  (polite ? covered : missed).push("경어");
+  return { covered, missed };
+}
+
+function situationSpeechElements(question, transcript, matched) {
+  const groups = question?.grading?.keyword_groups || [];
+  const act = groups.some((group) => matched.has(group.source));
+  const polite = POLITE_STYLE.test(transcript) || HONORIFIC.test(transcript);
+  const sentence = hasSentenceEnding(transcript);
+  const covered = [];
+  const missed = [];
+  (act ? covered : missed).push("화행");
+  (polite ? covered : missed).push("경어");
+  (sentence ? covered : missed).push("문장");
+  return { covered, missed };
+}
+
+export function storyPanelsCovered(question, matched) {
+  const panels = question?.panels || [];
+  const groups = question?.grading?.keyword_groups || [];
+  let count = 0;
+  panels.forEach((panel, index) => {
+    const own = [];
+    if (groups.length <= panels.length) {
+      if (groups[index]) own.push(groups[index].source);
+    } else if (index < panels.length - 1) {
+      if (groups[index]) own.push(groups[index].source);
+    } else {
+      for (let i = index; i < groups.length; i += 1) own.push(groups[i].source);
+    }
+    if (own.some((source) => matched.has(source))) count += 1;
+  });
+  return count;
 }
 
 function part2Elements(question, matched) {
@@ -685,12 +894,43 @@ function part6Elements(transcript) {
   };
 }
 
+export function assessValidity(question, transcript, keywords, elements, matchedSources) {
+  const trimmed = String(transcript || "").trim();
+  if (!trimmed) return "missing";
+  const matched = matchedSources instanceof Set ? matchedSources : new Set(matchedSources || []);
+  const task = question?.task;
+  const groups = question?.grading?.keyword_groups || [];
+  if (task === "intro" || task === "opinion" || (task === "situation" && question?.subtype === "speech-act")) {
+    if (!keywords.matched.length) return "invalid";
+    return "ok";
+  }
+  if (task === "picture-fact") {
+    return groups.some((group) => matched.has(group.source)) ? "ok" : "invalid";
+  }
+  if (task === "dialogue") {
+    return elements.covered.includes("화행") ? "ok" : "invalid";
+  }
+  if (task === "explain") {
+    return elements.covered.includes("설명") ? "ok" : "invalid";
+  }
+  if (task === "situation" && question?.subtype === "three-questions") {
+    return questionCount(transcript) > 0 ? "ok" : "invalid";
+  }
+  if (task === "story") {
+    return storyPanelsCovered(question, matched) >= 2 ? "ok" : "invalid";
+  }
+  if (!keywords.matched.length && groups.length) return "invalid";
+  return "ok";
+}
+
 export function scoreElements(question, transcript, matchedSources) {
   const matched = matchedSources instanceof Set ? matchedSources : new Set(matchedSources || []);
   const task = question?.task;
+  if (task === "intro") return introElements(question, transcript, matched);
   if (task === "picture-fact") return pictureFactElements(question, matched);
   if (task === "dialogue") return dialogueElements(question, transcript, matched);
   if (task === "explain") return explainElements(question, transcript, matched);
+  if (task === "situation" && question?.subtype === "speech-act") return situationSpeechElements(question, transcript, matched);
   if (task === "situation" && question?.subtype === "three-questions") return part4Elements(question, transcript);
   if (task === "story") return part5Elements(question, transcript, matched);
   if (task === "opinion") return part6Elements(transcript);
@@ -701,6 +941,7 @@ export function scoreElements(question, transcript, matchedSources) {
   return { covered: [], missed: [] };
 }
 
+/** Version-1 part scores for tests that still need the old slice layout. */
 export function gradeParts(attempt, tokenize = null) {
   const question = attempt?.question || {};
   const transcript = String(attempt?.transcript || "");
@@ -721,5 +962,57 @@ export function gradeParts(attempt, tokenize = null) {
     fluency,
     completion,
     elements,
+  };
+}
+
+export function scoreAttemptV2(attempt, tokenize, analyzeJapanese) {
+  const question = attempt?.question || {};
+  const transcript = String(attempt?.transcript || "");
+  const tokens = Array.isArray(attempt?.tokens) ? attempt.tokens : null;
+  const warm = Boolean(tokenize);
+  const keywords = matchKeywords(question, transcript, tokens, tokenize);
+  const elements = scoreElements(question, transcript, keywords.matched);
+  const validity = assessValidity(question, transcript, keywords, elements, keywords.matched);
+  const mora = estimateMora(transcript);
+  const answerLimitSec = attempt?.answerLimitSec ?? question?.timing?.answer_sec;
+  const syllables = question?.grading?.syllables;
+  const elementPts = scoreElementPoints(elements);
+  const keywordPts = keywords.points;
+  const taskPts = validity === "missing" || validity === "invalid"
+    ? 0
+    : clamp(keywordPts + elementPts, 0, 35);
+  const findings = warm && typeof analyzeJapanese === "function"
+    ? analyzeJapanese(transcript, tokens || tokenize(transcript))
+    : [];
+  const grammar = scoreGrammar({
+    transcript,
+    register: question?.register || "polite",
+    findings,
+    warm,
+  });
+  const vocab = scoreVocabulary({ question, transcript, keywords, tokenize, tokens, warm });
+  const fluency = validity === "missing"
+    ? 0
+    : scoreFluencyV2({
+      mora,
+      syllables,
+      answerLimitSec,
+      elapsedMs: attempt?.elapsedMs,
+      silence: attempt?.silence,
+      fillers: attempt?.fillers,
+      validity,
+    });
+  const pace = speechRate(mora, attempt?.elapsedMs);
+  return {
+    mora,
+    pace,
+    keywords,
+    elements,
+    validity,
+    task: taskPts,
+    grammar,
+    vocab,
+    fluency,
+    findings,
   };
 }

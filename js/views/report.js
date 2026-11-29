@@ -4,14 +4,28 @@
  */
 
 import { LABEL_AI, LABEL_CLEAN, LABEL_RULES } from "../ai-comment.js?v=__BUILD_SHA__";
-import { SCORE_WEIGHTS } from "../grader.js?v=__BUILD_SHA__";
+import { PRACTICE_SCORE_LABEL, SCORE_WEIGHTS, SCORE_WEIGHTS_V1 } from "../grader.js?v=__BUILD_SHA__";
 import { isWeakAttempt } from "../store.js?v=__BUILD_SHA__";
 
-export const BREAKDOWN_ROWS = [
+export const BREAKDOWN_ROWS_V2 = [
+  { key: "task", label: "과제 수행" },
+  { key: "grammar", label: "문법" },
+  { key: "vocab", label: "어휘" },
+  { key: "fluency", label: "유창성" },
+];
+
+export const BREAKDOWN_ROWS_V1 = [
   { key: "keywords", label: "키워드·문형" },
   { key: "amount", label: "발화량" },
   { key: "fluency", label: "유창성" },
   { key: "completion", label: "완성·경어" },
+];
+
+export const SKILL_ROWS = [
+  { key: "grammar", label: "문법" },
+  { key: "vocab", label: "어휘" },
+  { key: "pronunciation", label: "발음" },
+  { key: "fluency", label: "유창성" },
 ];
 
 const PHASE_LABELS = {
@@ -98,14 +112,61 @@ export function scoreBadge(item) {
 
 /**
  * @param {object | null | undefined} breakdown
+ * @param {number} [gradeVersion]
  */
-export function breakdownRows(breakdown) {
+export function breakdownRows(breakdown, gradeVersion = 0) {
   if (!breakdown || typeof breakdown !== "object") return [];
-  return BREAKDOWN_ROWS.map((row) => ({
+  const v2 = gradeVersion === 2 || (gradeVersion !== 1 && "task" in breakdown);
+  const rows = v2 ? BREAKDOWN_ROWS_V2 : BREAKDOWN_ROWS_V1;
+  const weights = v2 ? SCORE_WEIGHTS : SCORE_WEIGHTS_V1;
+  return rows.map((row) => ({
     ...row,
     value: Number(breakdown[row.key]) || 0,
-    max: SCORE_WEIGHTS[row.key],
+    max: weights[row.key],
   }));
+}
+
+/**
+ * @param {object | null | undefined} skills
+ */
+export function skillRows(skills) {
+  if (!skills || typeof skills !== "object") return [];
+  return SKILL_ROWS.map((row) => {
+    const slot = skills[row.key];
+    if (!slot) return { ...row, mark: "–", label: row.label, detail: "–" };
+    if (slot.label === "측정 불가") {
+      return { ...row, mark: null, label: row.label, detail: slot.label };
+    }
+    return {
+      ...row,
+      mark: slot.mark ?? "–",
+      detail: typeof slot.points === "number" ? `${formatScore(slot.points)}/${slot.max}` : "–",
+    };
+  });
+}
+
+/**
+ * @param {object | null | undefined} item
+ */
+export function resultHeadline(item) {
+  if (!item) return { practiceLabel: PRACTICE_SCORE_LABEL, levelLabel: "예상 레벨", band: "–", level: null, v1: true };
+  const v2 = item.grade_version === 2 || (item.breakdown && "task" in item.breakdown);
+  if (!v2) {
+    return {
+      practiceLabel: "점수",
+      levelLabel: item.expected_level?.label || "예상 등급 (참고용)",
+      band: item.expected_level?.band || "–",
+      level: null,
+      v1: true,
+    };
+  }
+  return {
+    practiceLabel: PRACTICE_SCORE_LABEL,
+    levelLabel: item.expected_level?.label || "예상 레벨",
+    band: item.expected_level?.band || (item.expected_level?.level != null ? `Lv${item.expected_level.level}` : "–"),
+    level: item.expected_level?.level ?? null,
+    v1: false,
+  };
 }
 
 /**

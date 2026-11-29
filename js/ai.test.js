@@ -27,6 +27,8 @@ const GOOD = "申し訳ございませんが、週末は予定がありますの
 
 test("a rules-only comment leaves the grade untouched", async () => {
   const grade = emptyGrade(70);
+  grade.breakdown = { task: 20, grammar: 15, vocab: 12, fluency: 23 };
+  grade.total = 70;
   const before = structuredClone(grade);
   const result = await commentOnAnswer({
     transcript: IRU,
