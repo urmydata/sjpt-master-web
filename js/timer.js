@@ -75,16 +75,27 @@ export function playBeep(freq = BEEP_HZ, durationMs = 180) {
   const AudioCtx = globalThis.AudioContext || globalThis.webkitAudioContext;
   if (!AudioCtx) return;
   const ctx = new AudioCtx();
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.frequency.value = freq;
-  osc.type = "sine";
-  gain.gain.value = 0.08;
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start();
-  osc.stop(ctx.currentTime + durationMs / 1000);
-  osc.onended = () => ctx.close();
+  const startTone = () => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.frequency.value = freq;
+    osc.type = "sine";
+    gain.gain.value = 0.08;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    const seconds = Math.max(0.05, durationMs / 1000);
+    osc.stop(ctx.currentTime + seconds);
+    osc.onended = () => {
+      ctx.close?.();
+    };
+  };
+  // The answer beep often runs after TTS, outside the click gesture.
+  if (ctx.state === "suspended" && typeof ctx.resume === "function") {
+    ctx.resume().then(startTone).catch(() => {});
+    return;
+  }
+  startTone();
 }
 
 /**

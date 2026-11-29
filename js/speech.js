@@ -2,10 +2,23 @@
  * Speech boundary for the practice flow.
  * Agent A owns this file. Agent C calls these functions and does not reimplement them.
  *
- * M0 implements permission checks, the denied-mic how-to, TTS, and playback.
- * `startCapture` stays a stub until Agent A wires ja-JP SpeechRecognition,
- * MediaRecorder, and RMS levels together. See docs/CONTRACTS.md.
+ * Permission checks, TTS, ja-JP recognition, MediaRecorder, and RMS levels live here.
+ * See docs/CONTRACTS.md.
  */
+
+/** RMS below this, from an AnalyserNode time-domain frame, counts as silence. */
+export const SILENCE_RMS = 0.02;
+
+/** Pauses at least this long are reported to the grader. */
+export const LONG_PAUSE_MS = 2500;
+
+/**
+ * Fillers the fluency score counts. Longer forms come first so あのー is not
+ * also stored as あの. Bare あの is omitted: it is a normal determiner.
+ */
+export const FILLER_PATTERN = /えーと+|えーっと+|えっと+|あのう|あのー+|そのー+|そのう+|まぁ+|まあ+|うーん+/g;
+
+let activeUtterance = null;
 
 export function micDeniedHelp() {
   return "마이크가 차단되어 있습니다. 데스크톱 Chrome에서는 주소창 왼쪽의 자물쇠를 누르고, 사이트 설정에서 마이크를 허용으로 바꾼 뒤 이 페이지를 새로고침하세요.";
@@ -76,46 +89,393 @@ export function pickJapaneseVoice(voices) {
 }
 
 /**
- * Speak Japanese with speechSynthesis. Resolves when playback ends or fails.
+ * Speak Japanese with speechSynthesis. Resolves when playback ends, fails,
+ * or a watchdog expires. Headless Chrome sometimes never fires onend.
  * @param {string} text Use question.ja_tts, not the furigana markup.
  * @param {number} [rate] 0.75 slow, 1 exam, 1.2 fast
  * @returns {Promise<void>}
  */
 export async function speakJapanese(text, rate = 1) {
   const synth = globalThis.speechSynthesis;
-  if (!synth || !text) return;
+  const Utterance = globalThis.SpeechSynthesisUtterance;
+  if (!synth || !text || typeof Utterance !== "function") return;
   const voices = await japaneseVoices(synth);
   await new Promise((resolve) => {
-    const utter = new SpeechSynthesisUtterance(text);
+    let settled = false;
+    let timer = 0;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve();
+    };
+    const utter = new Utterance(text);
+    activeUtterance = utter;
     utter.lang = "ja-JP";
-    utter.rate = rate;
+    utter.rate = typeof rate === "number" && rate > 0 ? rate : 1;
     const voice = pickJapaneseVoice(voices);
     if (voice) utter.voice = voice;
-    utter.onend = () => resolve();
-    utter.onerror = () => resolve();
-    synth.cancel();
-    synth.speak(utter);
+    utter.onend = finish;
+    utter.onerror = finish;
+    const budget = Math.min(15000, Math.max(2500, String(text).length * 280));
+    timer = setTimeout(finish, budget);
+    try {
+      synth.cancel();
+      synth.resume?.();
+      synth.speak(utter);
+    } catch {
+      finish();
+    }
+    if (settled) clearTimeout(timer);
   });
 }
 
 export function stopSpeaking() {
+  activeUtterance = null;
   globalThis.speechSynthesis?.cancel();
 }
 
 /**
- * Agent A replaces this stub.
- * Start ja-JP recognition (interim results) and MediaRecorder on the same stream.
- * On Android Chrome, if recognition ends while the answer timer is still running,
- * start it again.
- *
- * @param {object} opts
- * @param {MediaStream} opts.stream
- * @param {(info: { text: string, interim: boolean }) => void} opts.onTranscript
- * @param {(sample: { rms: number, at: number }) => void} [opts.onLevel]
- * @returns {{ stop: () => Promise<{ blob: Blob, elapsedMs: number, levels: { rms: number, at: number }[] }> }}
+ * Chrome's ja-JP recognizer sends audio to a server. Offline, it errors with `network`.
+ * @returns {string}
  */
-export function startCapture() {
-  throw new Error("startCapture는 아직 연결되지 않았습니다. js/speech.js의 Agent A가 녹음과 받아쓰기를 구현합니다.");
+export function recognitionNetworkHelp() {
+  return "음성 인식에 인터넷 연결이 필요합니다. 데스크톱 Chrome은 음성을 서버로 보내 일본어로 받아씁니다. 연결을 확인하거나, 답을 텍스트로 입력하세요.";
+}
+
+/**
+ * @param {string} code SpeechRecognition error code
+ * @returns {string}
+ */
+export function recognitionErrorHelp(code) {
+  if (code === "network" || code === "network-error") return recognitionNetworkHelp();
+  if (code === "not-allowed" || code === "service-not-allowed") return micDeniedHelp();
+  if (code === "audio-capture") {
+    return "음성 인식을 시작하지 못했습니다. 녹음은 계속되며, 텍스트로 답을 적을 수 있습니다.";
+  }
+  if (code === "unsupported" || code === "language-not-supported" || code === "start") {
+    return "이 브라우저는 일본어 음성 인식을 제공하지 않습니다. 녹음은 계속되며, 텍스트로 답을 적을 수 있습니다.";
+  }
+  return "음성 인식을 계속하지 못했습니다. 녹음은 유지되며, 아래 칸에 답을 적을 수 있습니다.";
+}
+
+/**
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function findFillers(text) {
+  if (!text) return [];
+  return String(text).match(FILLER_PATTERN) ?? [];
+}
+
+/**
+ * Counts fillers seen in interim hypotheses without counting the same token
+ * once per partial result. Tokens that fall out of the hypothesis are kept.
+ * @returns {{ pushInterim: (text: string) => void, pushFinal: (text: string) => void, list: () => string[] }}
+ */
+export function createFillerTally() {
+  const committed = [];
+  let pending = [];
+  return {
+    pushInterim(text) {
+      const next = findFillers(text);
+      committed.push(...droppedFillers(pending, next));
+      pending = next;
+    },
+    pushFinal(text) {
+      const finals = findFillers(text);
+      committed.push(...droppedFillers(pending, finals));
+      committed.push(...finals);
+      pending = [];
+    },
+    list() {
+      return committed.concat(pending);
+    },
+  };
+}
+
+/**
+ * @param {Uint8Array | number[]} bytes AnalyserNode time-domain bytes, 0–255
+ * @returns {number}
+ */
+export function rmsFromTimeDomain(bytes) {
+  if (!bytes?.length) return 0;
+  let sum = 0;
+  for (let i = 0; i < bytes.length; i += 1) {
+    const centered = (bytes[i] - 128) / 128;
+    sum += centered * centered;
+  }
+  return Math.sqrt(sum / bytes.length);
+}
+
+/**
+ * @param {{ rms: number, at: number }[]} levels
+ * @param {{ threshold?: number, minMs?: number }} [opts]
+ * @returns {{ longPauses: number, pauseMs: number[] }}
+ */
+export function silenceFromLevels(levels, opts = {}) {
+  const threshold = opts.threshold ?? SILENCE_RMS;
+  const minMs = opts.minMs ?? LONG_PAUSE_MS;
+  const pauseMs = [];
+  let runStart = null;
+  for (const sample of levels ?? []) {
+    if (sample.rms < threshold) {
+      if (runStart == null) runStart = sample.at;
+      continue;
+    }
+    if (runStart != null) {
+      const duration = sample.at - runStart;
+      if (duration >= minMs) pauseMs.push(duration);
+      runStart = null;
+    }
+  }
+  if (runStart != null && levels?.length) {
+    const duration = levels[levels.length - 1].at - runStart;
+    if (duration >= minMs) pauseMs.push(duration);
+  }
+  return { longPauses: pauseMs.length, pauseMs };
+}
+
+/**
+ * Gaps between recognition events. `marks` are milliseconds when speech was heard.
+ * @param {number[]} marks
+ * @param {{ minMs?: number, endAt?: number }} [opts]
+ * @returns {{ longPauses: number, pauseMs: number[] }}
+ */
+export function silenceFromMarks(marks, opts = {}) {
+  const minMs = opts.minMs ?? LONG_PAUSE_MS;
+  const times = [...(marks ?? [])].filter((value) => Number.isFinite(value)).sort((a, b) => a - b);
+  const endAt = Number.isFinite(opts.endAt) ? opts.endAt : times.length ? times[times.length - 1] : 0;
+  const pauseMs = [];
+  let cursor = 0;
+  for (const time of times) {
+    const gap = time - cursor;
+    if (gap >= minMs) pauseMs.push(gap);
+    cursor = time;
+  }
+  const tail = endAt - cursor;
+  if (tail >= minMs) pauseMs.push(tail);
+  return { longPauses: pauseMs.length, pauseMs };
+}
+
+/**
+ * Prefer audio levels when they show any speech. Otherwise use recognition
+ * timestamps. With neither, report no pauses: silence has to be detectable.
+ * @param {{ levels?: { rms: number, at: number }[], speechMarks?: number[], endAt?: number, threshold?: number, minMs?: number }} [input]
+ * @returns {{ longPauses: number, pauseMs: number[] }}
+ */
+export function detectSilence(input = {}) {
+  const levels = input.levels ?? [];
+  const marks = input.speechMarks ?? [];
+  const threshold = input.threshold ?? SILENCE_RMS;
+  const heard = levels.some((sample) => sample.rms >= threshold);
+  if (levels.length && heard) return silenceFromLevels(levels, input);
+  if (marks.length) return silenceFromMarks(marks, input);
+  if (levels.length) return silenceFromLevels(levels, input);
+  return { longPauses: 0, pauseMs: [] };
+}
+
+/**
+ * Start ja-JP recognition (interim results) and MediaRecorder on the same stream.
+ * If recognition ends while the caller still wants audio, start it again.
+ * `stop()` resolves `{ blob, elapsedMs, levels }`. `blob` is null when recording
+ * could not start. Level `at` is milliseconds since capture started.
+ *
+ * @param {object} [opts]
+ * @param {MediaStream} opts.stream
+ * @param {(info: { text: string, interim: boolean }) => void} [opts.onTranscript]
+ * @param {(sample: { rms: number, at: number }) => void} [opts.onLevel]
+ * @param {(error: { type: string, message: string }) => void} [opts.onError]
+ * @param {() => boolean} [opts.shouldRestart]
+ * @returns {{ stop: () => Promise<{ blob: Blob | null, elapsedMs: number, levels: { rms: number, at: number }[] }> }}
+ */
+export function startCapture(opts = {}) {
+  if (!opts.stream) {
+    throw new TypeError("startCapture에는 마이크 스트림이 필요합니다.");
+  }
+  const stream = opts.stream;
+  const onTranscript = opts.onTranscript ?? (() => {});
+  const onLevel = opts.onLevel ?? (() => {});
+  const onError = opts.onError ?? (() => {});
+  const shouldRestart = opts.shouldRestart ?? (() => true);
+  const clock = opts.now ?? defaultNow;
+  const schedule = opts.scheduleLevel ?? defaultScheduleLevel;
+  const cancelSchedule = opts.cancelLevel ?? defaultCancelLevel;
+  const later = opts.setTimeout ?? setTimeout;
+  const cancelLater = opts.clearTimeout ?? clearTimeout;
+  const Recorder = opts.MediaRecorder ?? globalThis.MediaRecorder;
+  const Rec = opts.SpeechRecognition ?? globalThis.SpeechRecognition ?? globalThis.webkitSpeechRecognition;
+  const AudioCtx = opts.AudioContext ?? globalThis.AudioContext ?? globalThis.webkitAudioContext;
+
+  const levels = [];
+  const startedAt = clock();
+  let stopped = false;
+  let fatal = false;
+  let levelHandle = 0;
+  let restartTimer = 0;
+  let audioCtx = null;
+  let recognition = null;
+  let rapid = 0;
+  let lastStart = 0;
+
+  if (AudioCtx) {
+    try {
+      audioCtx = new AudioCtx();
+      const source = audioCtx.createMediaStreamSource(stream);
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 2048;
+      source.connect(analyser);
+      const data = new Uint8Array(analyser.fftSize);
+      const sample = () => {
+        if (stopped) return;
+        analyser.getByteTimeDomainData(data);
+        const point = { rms: rmsFromTimeDomain(data), at: Math.max(0, clock() - startedAt) };
+        levels.push(point);
+        try {
+          onLevel(point);
+        } catch {
+          /* a listener must not stop the meter */
+        }
+        levelHandle = schedule(sample);
+      };
+      audioCtx.resume?.();
+      levelHandle = schedule(sample);
+    } catch {
+      onError({ type: "analyser", message: "소리 크기를 재지 못했습니다. 받아쓰기와 녹음은 계속합니다." });
+    }
+  }
+
+  let recorder = null;
+  const chunks = [];
+  if (Recorder) {
+    try {
+      recorder = createMediaRecorder(Recorder, stream);
+      recorder.ondataavailable = (event) => {
+        if (event?.data?.size) chunks.push(event.data);
+      };
+      recorder.start();
+    } catch {
+      recorder = null;
+      onError({ type: "recorder", message: "녹음을 시작하지 못했습니다. 받아쓰기는 계속합니다." });
+    }
+  } else {
+    onError({ type: "recorder", message: "이 브라우저는 녹음(MediaRecorder)을 지원하지 않습니다." });
+  }
+
+  function deliverTranscript(info) {
+    try {
+      onTranscript(info);
+    } catch {
+      /* a listener must not stop recognition */
+    }
+  }
+
+  function startRecognition() {
+    if (stopped || fatal || !Rec) return;
+    let session;
+    try {
+      session = new Rec();
+    } catch {
+      fatal = true;
+      onError({ type: "unsupported", message: recognitionErrorHelp("unsupported") });
+      return;
+    }
+    recognition = session;
+    session.lang = "ja-JP";
+    session.interimResults = true;
+    session.continuous = true;
+    session.onresult = (event) => {
+      let interim = "";
+      const results = event?.results;
+      if (!results) return;
+      const startIndex = event.resultIndex ?? 0;
+      for (let i = startIndex; i < results.length; i += 1) {
+        const piece = results[i]?.[0]?.transcript ?? "";
+        if (results[i]?.isFinal) deliverTranscript({ text: piece, interim: false });
+        else interim += piece;
+      }
+      if (interim) deliverTranscript({ text: interim, interim: true });
+    };
+    session.onerror = (event) => {
+      const code = event?.error || "unknown";
+      if (
+        code === "network" ||
+        code === "network-error" ||
+        code === "not-allowed" ||
+        code === "service-not-allowed" ||
+        code === "audio-capture" ||
+        code === "language-not-supported"
+      ) {
+        fatal = true;
+      }
+      if (code === "no-speech" || code === "aborted") return;
+      onError({ type: code, message: recognitionErrorHelp(code) });
+    };
+    session.onend = () => {
+      if (stopped || fatal || recognition !== session) return;
+      let restart = true;
+      try {
+        restart = shouldRestart() !== false;
+      } catch {
+        restart = false;
+      }
+      if (!restart) return;
+      const since = clock() - lastStart;
+      if (since < 500) rapid += 1;
+      else rapid = 0;
+      if (rapid > 6) {
+        fatal = true;
+        onError({
+          type: "restart",
+          message: "음성 인식이 반복해서 끊겼습니다. 녹음은 유지되며, 텍스트로 답을 적을 수 있습니다.",
+        });
+        return;
+      }
+      restartTimer = later(() => startRecognition(), 200);
+    };
+    try {
+      lastStart = clock();
+      session.start();
+    } catch {
+      fatal = true;
+      onError({ type: "start", message: recognitionErrorHelp("start") });
+    }
+  }
+
+  if (!Rec) {
+    onError({ type: "unsupported", message: recognitionErrorHelp("unsupported") });
+  } else {
+    startRecognition();
+  }
+
+  return {
+    stop() {
+      stopped = true;
+      cancelSchedule(levelHandle);
+      cancelLater(restartTimer);
+      try {
+        recognition?.abort?.();
+      } catch {
+        /* already ended */
+      }
+      const elapsedMs = Math.max(0, clock() - startedAt);
+      const build = () => {
+        const type = recorder?.mimeType || "audio/webm";
+        const blob = recorder ? new Blob(chunks, { type }) : null;
+        audioCtx?.close?.();
+        return { blob, elapsedMs, levels: levels.slice() };
+      };
+      if (!recorder || recorder.state === "inactive") return Promise.resolve(build());
+      return new Promise((resolve) => {
+        recorder.onstop = () => resolve(build());
+        try {
+          recorder.stop();
+        } catch {
+          resolve(build());
+        }
+      });
+    },
+  };
 }
 
 /**
@@ -135,6 +495,45 @@ export function playBlob(blob) {
     audio.onerror = done;
     audio.play().catch(done);
   });
+}
+
+function droppedFillers(previous, next) {
+  const left = [...next];
+  const dropped = [];
+  for (const token of previous) {
+    const index = left.indexOf(token);
+    if (index === -1) dropped.push(token);
+    else left.splice(index, 1);
+  }
+  return dropped;
+}
+
+function createMediaRecorder(Recorder, stream) {
+  const types = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"];
+  for (const type of types) {
+    try {
+      if (typeof Recorder.isTypeSupported === "function" && Recorder.isTypeSupported(type)) {
+        return new Recorder(stream, { mimeType: type });
+      }
+    } catch {
+      /* try the next mime */
+    }
+  }
+  return new Recorder(stream);
+}
+
+function defaultNow() {
+  return typeof performance !== "undefined" ? performance.now() : Date.now();
+}
+
+function defaultScheduleLevel(fn) {
+  if (typeof requestAnimationFrame === "function") return requestAnimationFrame(fn);
+  return setTimeout(() => fn(defaultNow()), 50);
+}
+
+function defaultCancelLevel(id) {
+  if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(id);
+  clearTimeout(id);
 }
 
 function japaneseVoices(synth) {
