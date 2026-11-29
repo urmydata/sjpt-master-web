@@ -1,15 +1,40 @@
 /**
  * Exam paper drawing. Pure — no DOM or storage.
  * Draw counts live in EXAM_BLUEPRINTS; bank size is read from questions at draw time.
- * See docs/MOCK_EXAM_PLAN.md and docs/CONTRACTS.md.
+ * Part order follows `PART_META` (see js/content.js). See docs/MOCK_EXAM_PLAN.md and docs/CONTRACTS.md.
  */
+
+import { PART_META } from "./content.js";
 
 export const EXAM_BLUEPRINTS = {
   standard: { 1: 4, 2: 4, 3: 5, 4: 3, 5: 1, 6: 4 },
   smoke: { 1: 1, 2: 0, 3: 0, 4: 1, 5: 1, 6: 0 },
 };
 
-const PARTS = [1, 2, 3, 4, 5, 6];
+/** @returns {number[]} */
+export function partNumbersFromMeta() {
+  return Object.keys(PART_META)
+    .map((key) => Number(key))
+    .filter((part) => Number.isFinite(part))
+    .sort((a, b) => a - b);
+}
+
+/**
+ * @param {Record<number, number>} blueprint
+ * @returns {number[]}
+ */
+function blueprintPartOrder(blueprint) {
+  const inBlueprint = new Set(
+    Object.keys(blueprint || {})
+      .map((key) => Number(key))
+      .filter((part) => Number.isFinite(part)),
+  );
+  const ordered = partNumbersFromMeta().filter((part) => inBlueprint.has(part));
+  for (const part of inBlueprint) {
+    if (!ordered.includes(part)) ordered.push(part);
+  }
+  return ordered;
+}
 const LEVELS = ["초급", "중급", "상급"];
 
 const BORROW_ORDER = {
@@ -39,10 +64,11 @@ export function mulberry32(seed) {
  */
 export function resolveBlueprint(questions, mode) {
   if (mode === "full") {
-    const counts = Object.fromEntries(PARTS.map((part) => [part, 0]));
+    const counts = {};
     for (const question of questions || []) {
       const part = Number(question?.part);
-      if (counts[part] !== undefined) counts[part] += 1;
+      if (!Number.isFinite(part)) continue;
+      counts[part] = (counts[part] || 0) + 1;
     }
     return counts;
   }
@@ -70,7 +96,7 @@ export function drawExam(questions, options) {
   const byPart = [];
   const items = [];
 
-  for (const part of PARTS) {
+  for (const part of blueprintPartOrder(blueprint)) {
     const draw = Number(blueprint[part]) || 0;
     if (draw <= 0) continue;
 
@@ -192,7 +218,7 @@ export function examTimerSec(questions, blueprint, questionIds) {
     return total;
   }
   let total = 0;
-  for (const part of PARTS) {
+  for (const part of blueprintPartOrder(blueprint)) {
     const count = Number(blueprint[part]) || 0;
     if (count <= 0) continue;
     const sample = (questions || []).find((q) => Number(q.part) === part);

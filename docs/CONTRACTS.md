@@ -333,7 +333,7 @@ When the session reports `mic === "denied"` or `"unsupported"`, show `micHelp` i
 
 Implementer may edit `docs/CONTRACTS.md` to match `docs/MOCK_EXAM_PLAN.md`. Engine files: `js/exam-blueprint.js`, `js/exam-score.js`, `js/exam.js`, plus `exams` helpers in `js/store.js`.
 
-- `drawExam(questions, { blueprint, level, exclude, seed })` is pure. Draw counts live in `EXAM_BLUEPRINTS`; bank size is read from `questions`, not hard-coded totals.
+- `drawExam(questions, { blueprint, level, exclude, seed })` is pure. Draw counts live in `EXAM_BLUEPRINTS`; bank size is read from `questions`, not hard-coded totals. Part order follows `PART_META` in `js/content.js`.
 - `createExamRun` drives `createPracticeSession` with `mount: false`, `ttsRate: 1`, and `warmup() {}`. It does not skip, retry, or switch to text.
 - `gradeAnswer` is unchanged and is the only score. Call it once per finished item. Do not call `commentOnAnswer` while `status` is `running`.
 - `exams[]` is separate from `history`. Audio keys are `exam:${examId}:${questionId}` in IndexedDB `sjpt-audio`.

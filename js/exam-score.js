@@ -4,8 +4,7 @@
  */
 
 import { EXPECTED_LEVEL_LABEL, SCORE_WEIGHTS, expectedLevel } from "./grader.js";
-
-const PARTS = [1, 2, 3, 4, 5, 6];
+import { partNumbersFromMeta } from "./exam-blueprint.js";
 
 /**
  * @param {object} exam
@@ -14,13 +13,19 @@ const PARTS = [1, 2, 3, 4, 5, 6];
 export function examSummary(exam, opts = {}) {
   const defaultEmpty = opts.emptyLabel ?? "기록 없음";
   const graded = (exam?.items ?? []).filter((item) => item?.grade && typeof item.grade.total === "number");
-  const buckets = Object.fromEntries(PARTS.map((part) => [part, []]));
+  const partOrder = partNumbersFromMeta();
+  const buckets = Object.fromEntries(partOrder.map((part) => [part, []]));
   for (const item of graded) {
     const part = Number(item.part);
-    if (buckets[part]) buckets[part].push(item.grade.total);
+    if (!Number.isFinite(part)) continue;
+    if (!buckets[part]) buckets[part] = [];
+    buckets[part].push(item.grade.total);
   }
 
-  const parts = PARTS.map((part) => {
+  const seenParts = new Set([...partOrder, ...Object.keys(buckets).map(Number)]);
+  const orderedParts = [...seenParts].sort((a, b) => a - b);
+
+  const parts = orderedParts.map((part) => {
     const scores = buckets[part];
     if (!scores.length) {
       return {

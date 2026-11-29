@@ -6,6 +6,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   EXAM_BLUEPRINTS,
+  partNumbersFromMeta,
   borrowNotices,
   drawExam,
   excludeFromState,
@@ -80,7 +81,8 @@ test("mulberry32 is stable for a seed", () => {
 
 test("drawExam standard seed 1 returns 21 items in part order", () => {
   const drawn = drawExam(bank, { blueprint: EXAM_BLUEPRINTS.standard, seed: 1, level: null, exclude: [] });
-  assert.equal(drawn.items.length, 21);
+  const expectedCount = Object.values(EXAM_BLUEPRINTS.standard).reduce((sum, n) => sum + Number(n || 0), 0);
+  assert.equal(drawn.items.length, expectedCount);
   const parts = drawn.items.map((entry) => entry.part);
   assert.deepEqual(
   parts.filter((part) => part === 1).length,
@@ -401,7 +403,7 @@ test("excludeFromState reads the latest completed exam", () => {
 
 test("resolveBlueprint full uses bank sizes", () => {
   const full = resolveBlueprint(bank, "full");
-  for (const part of [1, 2, 3, 4, 5, 6]) {
+  for (const part of partNumbersFromMeta()) {
     const count = bank.filter((question) => question.part === part).length;
     assert.equal(full[part], count);
   }
