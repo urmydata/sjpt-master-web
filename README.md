@@ -18,7 +18,9 @@ Pages is already set to deploy from GitHub Actions. Paths in the pages are relat
 - A kuromoji baseline ([@patdx/kuromoji 1.0.4](https://github.com/patdx/kuromoji.js/) with the uncompressed dictionary from `@aiktb/kuromoji@1.0.2`) for politeness mixing, a missing-particle heuristic, broken `ます` conjugation, fillers, and a few unnatural loanwords.
 - Five SJPT-style refusals of a party invitation: particle error, broken conjugation, mixed polite/casual speech, unnatural wording, and one natural answer. Speech recognition (`ja-JP`) is used when the browser has it.
 - The model is asked for Korean feedback as JSON (errors, a polite rewrite, a 1–5 score). WebLLM 0.2.89 is first asked for `json_object` with the schema passed as a JSON string. If grammar setup fails (including `Cannot pass non-string to std::string` from a missing schema), the same prompt is sent again with no `response_format` and the text is parsed. Copied results include `outputPath` and `jsonModeError`. If that JSON cannot be parsed, the raw text is shown.
-- Copy results puts device info, timings, and feedback on the clipboard.
+- Copy results puts device info, the build id, timings (prompt tokens, prefill tokens/sec, decode tokens/sec), feedback, and any quality warning on the clipboard. The last baseline and LLM run are kept in sessionStorage, so a reload still copies them.
+- A build id is stamped at deploy time onto `app.js`, `worker.js`, and the local modules. Samsung Internet is labeled separately from Chrome. "새 버전 불러오기" drops page caches and service workers, then reloads with a new query string. It does not delete WebLLM weight caches. "받은 모델 삭제" does, after a confirm.
+- Gemma 3 1B (`gemma3-1b-it-q4f16_1-MLC`, about 600MB, 0.7GB VRAM) is an S24-class option. Gemma 4 E2B is `gemma-4-E2B-it-q4f16_1-MLC` when shader-f16 is present and `gemma-4-E2B-it-q4f32_1-MLC` otherwise (about 2.8GB download, 3.4GB or 3.9GB VRAM). If that exceeds maxBuffer or deviceMemory, the page warns and still allows the download.
 
 The model selector defaults to **Qwen2.5 0.5B Instruct**, the size meant to run on a Galaxy S24 (8GB) in Chrome. Larger models are labeled for flagship phones or desktops. On a phone, the desktop-tier options are visible but disabled so a thumb cannot start a multi-gigabyte download. On a wide screen the page is two columns; on a phone the actions stay in a bottom bar.
 
@@ -29,9 +31,12 @@ Sizes are Hugging Face repo totals measured 2026-11-29, plus about 6MB of WASM. 
 | Model | Download | VRAM | Where |
 | --- | --- | --- | --- |
 | Qwen2.5-0.5B-Instruct-q4f16_1-MLC | ~290MB | ~0.9GB | S24 default |
+| gemma3-1b-it-q4f16_1-MLC | ~600MB | ~0.7GB | S24, lighter runtime |
 | Qwen3-0.6B-q4f16_1-MLC | ~350MB | ~1.4GB | S24, tight |
 | Qwen2.5-1.5B-Instruct-q4f16_1-MLC | ~880MB | ~1.6GB | Flagship phone or PC |
 | gemma-2-2b-jpn-it-q4f16_1-MLC | ~1.5GB | ~1.9GB | Flagship or PC, needs shader-f16 |
+| gemma-4-E2B-it-q4f16_1-MLC | ~2.8GB | ~3.4GB | S26 Ultra or PC, needs shader-f16. Warns if VRAM exceeds maxBuffer, still allowed |
+| gemma-4-E2B-it-q4f32_1-MLC | ~2.8GB | ~3.9GB | Same download, for GPUs without shader-f16 |
 | Qwen3-1.7B-q4f16_1-MLC | ~1.0GB | ~2.0GB | Desktop |
 | Qwen2.5-3B-Instruct-q4f16_1-MLC | ~1.8GB | ~2.5GB | Desktop recommendation when shader-f16 is missing |
 | Qwen2.5-7B-Instruct-q4f16_1-MLC | ~4.3GB | ~5.1GB | High-end desktop only |

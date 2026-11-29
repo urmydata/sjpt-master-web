@@ -1,17 +1,26 @@
-import { analyzeJapanese, FINDING_LABELS, parseFeedback } from "./analyze.js";
-import { runJsonThenPlain } from "./llm-output.js";
+import { analyzeJapanese, FINDING_LABELS, parseFeedback } from "./analyze.js?v=__BUILD_SHA__";
+import { BUILD_SHA, BUILD_TIME, buildLabel } from "./build.js?v=__BUILD_SHA__";
+import { describeBrowser, isModelWeightCache } from "./browser.js?v=__BUILD_SHA__";
+import {
+  SYSTEM_PROMPT,
+  TASK,
+  qualityWarnings,
+  runJsonThenPlain,
+  userPrompt,
+} from "./llm-output.js?v=__BUILD_SHA__";
 import {
   DEFAULT_MODEL_ID,
   MODELS,
   WEBLLM_URL,
   formatSizeMB,
   isDesktopTier,
+  limitNotes,
   modelById,
   recommendedModelId,
   tierLabel,
-} from "./models.js";
+} from "./models.js?v=__BUILD_SHA__";
+import { REPORT_KEY, parseStoredReport, serializeReport } from "./report-store.js?v=__BUILD_SHA__";
 
-const TASK = "친구의 주말 파티 초대를 정중하게 거절하기";
 const DICT_URL = "https://cdn.jsdelivr.net/npm/@aiktb/kuromoji@1.0.2/dict/";
 
 const PRESETS = [
@@ -46,13 +55,6 @@ const PRESETS = [
     text: "すみません、その日は先約がありますので、うかがえません。また今度ぜひお願いします。",
   },
 ];
-
-const SYSTEM_PROMPT = `일본어 학습자의 답을 채점한다. 이유만 한국어로 쓰고, 고친 문장은 일본어로 쓴다.
-JSON 객체 하나만 출력한다. 마크다운과 다른 문장은 금지한다.
-{"errors":[{"span":"틀린 부분","issue":"20자 이내 이유","fix":"수정"}],"rewrite":"정중체 한 문장","score":3}
-errors는 최대 3개이고, 문제가 없으면 []이다.
-score는 1, 2, 3, 4, 5 중 하나다. 5는 자연스럽다.
-과제에 맞게 거절의 뜻은 유지한다.`;
 
 const $ = (id) => document.getElementById(id);
 
@@ -91,14 +93,20 @@ const els = {
   dialog: $("download-dialog"),
   dialogText: $("download-dialog-text"),
   copyStatus: $("copy-status"),
+  buildStamp: $("build-stamp"),
+  reloadBtn: $("btn-reload"),
+  deleteModelsBtn: $("btn-delete-models"),
+  dialogTitle: $("download-dialog-title"),
+  dialogOk: $("dialog-ok"),
 };
 
 const env = {
   ua: navigator.userAgent,
+  browser: describeBrowser(navigator.userAgent),
   mobile: /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent),
   ios: /iPhone|iPad|iPod/.test(navigator.userAgent),
   firefox: /Firefox\//.test(navigator.userAgent),
-  safari: /Safari\//.test(navigator.userAgent) && !/Chrome|Chromium|Edg|OPR|Android/.test(navigator.userAgent),
+  safari: /Safari\//.test(navigator.userAgent) && !/Chrome|Chromium|Edg|OPR|Android|SamsungBrowser/.test(navigator.userAgent),
   deviceMemory: typeof navigator.deviceMemory === "number" ? navigator.deviceMemory : null,
   cores: navigator.hardwareConcurrency ?? null,
   webgpu: null,
@@ -110,6 +118,8 @@ const report = {
   baseline: null,
   llm: null,
   presetId: "",
+  savedAt: "",
+  savedBuild: "",
 };
 
 let tokenizerPromise = null;
@@ -121,15 +131,6 @@ let usingWorker = false;
 let loadedModelId = null;
 let busy = false;
 let recognition = null;
-
-function userPrompt(answer) {
-  return `예시
-입력: 私は学校行きます。
-출력: {"errors":[{"span":"学校行きます","issue":"조사 に 빠짐","fix":"学校に行きます"}],"rewrite":"私は学校に行きます。","score":2}
-
-과제: ${TASK}
-학습자: ${answer}`;
-}
 
 function selectedModel() {
   return modelById(els.modelSelect.value);
@@ -218,17 +219,24 @@ function updateModelPanel() {
     els.modelSizes.append(item);
   }
 
+  const overLimit = limitNotes(model, {
+    maxBufferMB: env.webgpu?.maxBufferMB || 0,
+    deviceMemoryGB: env.deviceMemory,
+  });
   let warning = "처음 받을 때는 Wi-Fi를 쓰세요. 휴대폰 데이터로 받으면 요금과 시간이 커집니다.";
   let level = "warn";
   if (!env.webgpu?.ok) {
     warning = "이 브라우저에서는 WebGPU를 쓸 수 없어 LLM을 실행하지 않습니다. 규칙 검사는 그대로 쓸 수 있습니다.";
     level = "bad";
   } else if (missingShader) {
-    warning = "이 GPU에는 shader-f16이 없어 일본어 Gemma 2를 실행할 수 없습니다. Qwen 모델을 고르세요.";
+    warning = `이 GPU에는 shader-f16이 없어 ${model.name}을 실행할 수 없습니다. f32 또는 Qwen을 고르세요.`;
     level = "bad";
   } else if (blockedDesktop) {
     warning = "이 모델은 PC용이라 휴대폰에서는 받을 수 없게 막아 두었습니다. S24·S26에서는 위의 작은 모델을 쓰세요.";
     level = "bad";
+  } else if (overLimit.length) {
+    warning = `${warning} ${overLimit.join(" ")} 그래도 시도할 수 있습니다.`;
+    level = "warn";
   } else if (model.tier !== "s24") {
     warning = `${warning} ${tierLabel(model.tier)} 모델은 S24(8GB)에서 탭이 강제 종료될 수 있습니다.`;
     level = "warn";
@@ -348,13 +356,20 @@ function describePrompt(prompt) {
 
 function capabilityNote() {
   const notes = [];
+  if (env.browser.id === "samsung") {
+    notes.push(
+      "삼성 인터넷입니다. Chrome과 캐시가 따로라, 방금 배포된 화면이 아니면 새 버전 불러오기를 누르세요. deviceMemory와 UA의 Android 버전은 실제보다 낮게 나올 수 있습니다. Gemini Nano는 없습니다.",
+    );
+  }
   if (env.mobile) {
     notes.push("휴대폰으로 보입니다. 기본 선택된 Qwen2.5 0.5B부터 재세요. 큰 모델은 S24에서 탭이 죽을 수 있습니다.");
   } else if (env.webgpu?.ok) {
     const pick = modelById(recommendedModelId(env));
     notes.push(`PC로 보입니다. 품질 비교는 「${pick.name}」를 권합니다. 기본 선택은 그대로 S24용 0.5B입니다. deviceMemory는 반올림된 값이라 실제 RAM과 다를 수 있습니다.`);
   }
-  if (!env.webgpu?.ok && env.firefox) {
+  if (!env.webgpu?.ok && env.browser.id === "samsung") {
+    notes.push("이 삼성 인터넷에서는 WebGPU를 찾지 못했습니다. 규칙 검사는 동작합니다.");
+  } else if (!env.webgpu?.ok && env.firefox) {
     notes.push("Firefox는 WebGPU가 꺼져 있거나 불완전한 경우가 많습니다. LLM은 Chrome 또는 Edge에서 시험하세요.");
   } else if (!env.webgpu?.ok && env.safari) {
     notes.push("Safari는 WebGPU 지원 여부가 버전마다 다릅니다. 없어도 규칙 검사는 동작합니다.");
@@ -386,7 +401,10 @@ async function runCapabilityCheck() {
     memoryBits.push(`저장 공간 여유 약 ${formatBytes((env.storage.quota || 0) - (env.storage.usage || 0))}`);
   }
   els.capMemory.textContent = memoryBits.filter(Boolean).join(" · ");
-  els.capUa.textContent = env.ua;
+  const browserLine = env.browser.chromium
+    ? `${env.browser.label} · Chromium ${env.browser.chromium}`
+    : env.browser.label;
+  els.capUa.textContent = `${browserLine}\n${env.ua}`;
   els.capPrompt.textContent = describePrompt(env.prompt);
   els.capNote.textContent = capabilityNote();
   els.capStatus.textContent = env.webgpu.ok ? "WebGPU 사용 가능" : "WebGPU 없음";
@@ -505,6 +523,7 @@ async function runBaseline() {
         basic: token.basic_form,
       })),
     };
+    saveReport();
     renderBaseline(report.baseline);
   } catch (error) {
     els.baselineTime.textContent = "실패";
@@ -569,7 +588,20 @@ function confirmDownload(model, cached) {
   if (model.tier === "desktop-high") {
     lines.push("약 4GB 이상이며 GPU 메모리도 약 5GB가 필요합니다. 고사양 PC가 아니면 취소하세요.");
   }
-  els.dialogText.textContent = lines.join(" ");
+  const overLimit = limitNotes(model, {
+    maxBufferMB: env.webgpu?.maxBufferMB || 0,
+    deviceMemoryGB: env.deviceMemory,
+  });
+  if (overLimit.length) lines.push(`${overLimit.join(" ")} 그래도 시도할 수 있습니다.`);
+  return askConfirm("모델 다운로드", lines.join(" "), "받기", false);
+}
+
+function askConfirm(title, text, okLabel, danger) {
+  els.dialogTitle.textContent = title;
+  els.dialogText.textContent = text;
+  els.dialogOk.textContent = okLabel;
+  els.dialogOk.classList.toggle("danger", danger);
+  els.dialogOk.classList.toggle("primary", !danger);
   els.dialog.showModal();
   return new Promise((resolve) => {
     els.dialog.addEventListener(
@@ -638,8 +670,11 @@ async function runLlm() {
       loadMs,
       progressTail: progressLog.slice(-3).join(" | "),
       worker: usingWorker,
+      answer,
       ...generation,
+      qualityWarnings: generation.parsed?.ok ? qualityWarnings(generation.parsed, answer) : [],
     };
+    saveReport();
     renderLlm(report.llm);
     refreshCacheNote();
   } catch (error) {
@@ -654,6 +689,17 @@ async function runLlm() {
         ? `이 GPU가 모델 셰이더를 컴파일하지 못했습니다. 소프트웨어 WebGPU나 오래된 드라이버에서 자주 나고, 휴대폰 Chrome의 실제 GPU에서는 통과할 수 있습니다. (${text})`
         : text;
     els.llmOut.replaceChildren(paragraph(shown));
+    report.llm = {
+      failed: true,
+      error: shown,
+      modelId: model.id,
+      modelName: model.name,
+      worker: usingWorker,
+      outputPath: "failed",
+      jsonModeError: text,
+      answer,
+    };
+    saveReport();
     if (memory) await resetEngine();
   } finally {
     busy = false;
@@ -697,7 +743,9 @@ async function ensureEngine(webllm, model, onProgress) {
 }
 
 async function createWorkerEngine(webllm, model, config, chatOpts) {
-  const created = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
+  const created = new Worker(new URL(`./worker.js?v=${encodeURIComponent(BUILD_SHA)}`, import.meta.url), {
+    type: "module",
+  });
   let sawProgress = false;
   const workerConfig = {
     initProgressCallback(progress) {
@@ -741,6 +789,38 @@ async function resetEngine() {
   currentWorker?.terminate();
 }
 
+function asError(error) {
+  if (error instanceof Error) return error;
+  return new Error(errorText(error));
+}
+
+/** WebLLM's worker posts failures as strings. A dead worker fires error instead. */
+function nextChunk(iterator) {
+  const pending = iterator.next().then(
+    (value) => value,
+    (error) => {
+      throw asError(error);
+    },
+  );
+  if (!worker) return pending;
+  return new Promise((resolve, reject) => {
+    const onError = (event) => {
+      reject(new Error(event.message || "worker error"));
+    };
+    worker.addEventListener("error", onError);
+    pending.then(
+      (value) => {
+        worker?.removeEventListener("error", onError);
+        resolve(value);
+      },
+      (error) => {
+        worker?.removeEventListener("error", onError);
+        reject(asError(error));
+      },
+    );
+  });
+}
+
 async function readStream(request) {
   const started = performance.now();
   let ttftMs = null;
@@ -750,14 +830,18 @@ async function readStream(request) {
   streamNode.id = "llm-stream";
   els.llmOut.replaceChildren(streamNode);
   const stream = await engine.chat.completions.create(request);
-  for await (const chunk of stream) {
-    const delta = chunk.choices?.[0]?.delta?.content || "";
+  const iterator = stream[Symbol.asyncIterator]();
+  while (true) {
+    const step = await nextChunk(iterator);
+    if (step.done) break;
+    const chunk = step.value;
+    const delta = chunk?.choices?.[0]?.delta?.content || "";
     if (delta) {
       if (ttftMs === null) ttftMs = performance.now() - started;
       raw += delta;
       streamNode.textContent = raw;
     }
-    if (chunk.usage) usage = chunk.usage;
+    if (chunk?.usage) usage = chunk.usage;
   }
   return { ttftMs, totalMs: performance.now() - started, usage, raw };
 }
@@ -811,7 +895,23 @@ function renderLlm(result) {
   );
 
   const wrap = document.createElement("div");
-  if (result.parsed.ok) {
+  const warnings = result.qualityWarnings || [];
+  if (warnings.length) {
+    const box = document.createElement("div");
+    box.className = "warning";
+    const title = document.createElement("strong");
+    title.textContent = "품질 경고";
+    box.append(title);
+    const list = document.createElement("ul");
+    for (const warning of warnings) {
+      const item = document.createElement("li");
+      item.textContent = warning;
+      list.append(item);
+    }
+    box.append(list);
+    wrap.append(box);
+  }
+  if (result.parsed?.ok) {
     const score = document.createElement("p");
     score.className = "score-box";
     const strong = document.createElement("strong");
@@ -861,7 +961,7 @@ function renderLlm(result) {
   if (engineTtft !== null || prefill !== null) {
     const extraLine = document.createElement("p");
     extraLine.className = "hint";
-    extraLine.textContent = `엔진 기준 첫 토큰 ${engineTtft === null ? "—" : engineTtft.toFixed(2)}초 · 프리필 ${prefill === null ? "—" : prefill.toFixed(1)} 토큰/초 · 완료 토큰 ${result.usage?.completion_tokens ?? "—"}`;
+    extraLine.textContent = `프롬프트 토큰 ${result.usage?.prompt_tokens ?? "—"} · 엔진 첫 토큰 ${engineTtft === null ? "—" : engineTtft.toFixed(2)}초 · 프리필 ${prefill === null ? "—" : prefill.toFixed(1)} 토큰/초 · 디코드 ${decode === null ? "—" : decode.toFixed(1)} 토큰/초 · 완료 토큰 ${result.usage?.completion_tokens ?? "—"}`;
     rawBox.append(extraLine);
   }
   wrap.append(rawBox);
@@ -874,8 +974,14 @@ function buildReportText() {
   const baseline = report.baseline;
   const lines = [
     "SJPT on-device lab",
+    `build: ${buildLabel(BUILD_SHA, BUILD_TIME)}`,
+    `buildSha: ${BUILD_SHA.startsWith("__") ? "dev" : BUILD_SHA}`,
+    `resultsBuild: ${report.savedBuild || (BUILD_SHA.startsWith("__") ? "dev" : BUILD_SHA)}`,
+    `resultsSavedAt: ${report.savedAt || "this session"}`,
     `time: ${new Date().toISOString()}`,
     `page: ${location.href}`,
+    `browser: ${env.browser.label}`,
+    `chromium: ${env.browser.chromium || "none"}`,
     `ua: ${env.ua}`,
     `mobile: ${env.mobile}`,
     `ios: ${env.ios}`,
@@ -899,7 +1005,14 @@ function buildReportText() {
   } else {
     lines.push("baseline: not run");
   }
-  if (llm) {
+  if (llm?.failed) {
+    lines.push("llm: failed");
+    lines.push(`model: ${llm.modelId || "unknown"}`);
+    lines.push(`worker: ${llm.worker}`);
+    lines.push(`outputPath: ${llm.outputPath || "failed"}`);
+    lines.push(`jsonModeError: ${llm.jsonModeError || llm.error || "none"}`);
+    lines.push(`llmError: ${llm.error || "none"}`);
+  } else if (llm) {
     const extra = llm.usage?.extra || {};
     lines.push(`model: ${llm.modelId}`);
     lines.push(`downloadMB: ${llm.downloadMB}`);
@@ -912,10 +1025,14 @@ function buildReportText() {
     lines.push(`jsonMode: ${llm.outputPath === "json_object"}`);
     lines.push(`jsonModeError: ${llm.jsonModeError || "none"}`);
     lines.push(`ttftMs: ${llm.ttftMs === null ? "none" : Math.round(llm.ttftMs)}`);
+    lines.push(`promptTokens: ${llm.usage?.prompt_tokens ?? "none"}`);
     lines.push(`engineTtftS: ${extra.time_to_first_token_s ?? "none"}`);
-    lines.push(`decodeTokensPerSec: ${extra.decode_tokens_per_s ?? "none"}`);
     lines.push(`prefillTokensPerSec: ${extra.prefill_tokens_per_s ?? "none"}`);
+    lines.push(`decodeTokensPerSec: ${extra.decode_tokens_per_s ?? "none"}`);
     lines.push(`completionTokens: ${llm.usage?.completion_tokens ?? "none"}`);
+    lines.push("qualityWarnings:");
+    if (!llm.qualityWarnings?.length) lines.push("- none");
+    for (const warning of llm.qualityWarnings || []) lines.push(`- ${warning}`);
     lines.push(`totalMs: ${Math.round(llm.totalMs)}`);
     lines.push(`parsed: ${llm.parsed.ok}`);
     if (llm.parsed.ok) {
@@ -1009,6 +1126,109 @@ function errorText(error) {
   return error.message || String(error);
 }
 
+function saveReport() {
+  const sha = BUILD_SHA.startsWith("__") ? "dev" : BUILD_SHA;
+  report.savedAt = new Date().toISOString();
+  report.savedBuild = sha;
+  try {
+    sessionStorage.setItem(
+      REPORT_KEY,
+      serializeReport({
+        savedAt: report.savedAt,
+        build: sha,
+        presetId: report.presetId,
+        answer: els.answer.value,
+        baseline: report.baseline,
+        llm: report.llm,
+      }),
+    );
+  } catch {
+    /* private mode or a full quota */
+  }
+}
+
+function restoreReport() {
+  let stored = null;
+  try {
+    stored = parseStoredReport(sessionStorage.getItem(REPORT_KEY));
+  } catch {
+    stored = null;
+  }
+  if (!stored || (!stored.baseline && !stored.llm)) return false;
+  report.presetId = stored.presetId;
+  report.baseline = stored.baseline;
+  report.llm = stored.llm;
+  report.savedAt = stored.savedAt;
+  report.savedBuild = stored.build;
+  if (stored.answer) els.answer.value = stored.answer;
+  for (const button of els.presets.querySelectorAll("button")) {
+    button.setAttribute("aria-pressed", String(button.dataset.id === stored.presetId));
+  }
+  const preset = PRESETS.find((item) => item.id === stored.presetId);
+  els.presetHint.textContent = preset ? preset.hint : "";
+  if (stored.baseline) {
+    renderBaseline(stored.baseline);
+    els.baselineTime.textContent += " · 저장됨";
+  }
+  if (stored.llm?.failed) {
+    els.llmTime.textContent = "실패 · 저장됨";
+    els.llmOut.replaceChildren(paragraph(stored.llm.error || "이전 실행이 실패했습니다."));
+  } else if (stored.llm?.parsed) {
+    renderLlm(stored.llm);
+    els.llmTime.textContent += " · 저장됨";
+  }
+  updateAnswerMeta();
+  els.actionNote.textContent = "새로고침 전에 저장해 둔 검사 결과를 다시 보여 줍니다. 결과 복사에 포함됩니다.";
+  return true;
+}
+
+async function clearPageCaches() {
+  if (globalThis.caches?.keys) {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((key) => !isModelWeightCache(key)).map((key) => caches.delete(key)));
+  }
+  if (navigator.serviceWorker?.getRegistrations) {
+    const registrations = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(registrations.map((registration) => registration.unregister()));
+  }
+}
+
+async function reloadFresh() {
+  saveReport();
+  els.actionNote.textContent = "페이지 캐시를 지우고 다시 불러옵니다. 받아 둔 모델은 남깁니다.";
+  try {
+    await clearPageCaches();
+  } catch {
+    /* the query string still bypasses the HTTP cache */
+  }
+  const url = new URL(location.href);
+  const sha = BUILD_SHA.startsWith("__") ? "dev" : BUILD_SHA;
+  url.searchParams.set("v", `${sha}-${Date.now()}`);
+  location.replace(url.href);
+}
+
+async function deleteDownloadedModels() {
+  const accepted = await askConfirm(
+    "받은 모델 삭제",
+    "이 사이트에 받아 둔 모델 가중치와 WASM을 지웁니다. 페이지와 저장된 검사 기록은 남고, 다음에 모델을 다시 받습니다.",
+    "삭제",
+    true,
+  );
+  if (!accepted) return;
+  els.actionNote.textContent = "모델을 삭제하는 중…";
+  try {
+    await resetEngine();
+    const webllm = await ensureWebllm();
+    for (const model of MODELS) {
+      await webllm.deleteModelAllInfoInCache(model.id);
+    }
+    els.actionNote.textContent = "받은 모델을 삭제했습니다.";
+    await refreshCacheNote();
+  } catch (error) {
+    els.actionNote.textContent = `모델 삭제 실패: ${errorText(error)}`;
+  }
+}
+
 function bootWebllm() {
   import(WEBLLM_URL)
     .then((mod) => {
@@ -1022,13 +1242,18 @@ function bootWebllm() {
 
 renderPresets();
 renderModelSelect();
-updateAnswerMeta();
-applyPreset("particle");
+if (els.buildStamp) els.buildStamp.textContent = `빌드 ${buildLabel()}`;
+const restored = restoreReport();
+if (!restored) {
+  updateAnswerMeta();
+  applyPreset("particle");
+}
 setupMic();
 els.answer.addEventListener("input", () => {
   report.presetId = "";
   clearPresetPress();
   updateAnswerMeta();
+  saveReport();
 });
 els.modelSelect.addEventListener("change", updateModelPanel);
 els.recommend.addEventListener("click", () => {
@@ -1052,6 +1277,12 @@ els.llmBtn.addEventListener("click", () => {
 });
 els.copyBtn.addEventListener("click", () => {
   copyReport();
+});
+els.reloadBtn?.addEventListener("click", () => {
+  reloadFresh();
+});
+els.deleteModelsBtn?.addEventListener("click", () => {
+  deleteDownloadedModels();
 });
 runCapabilityCheck();
 bootWebllm();

@@ -88,6 +88,7 @@ h3 { margin: 0 0 0.5rem; font-size: 1.1rem; }
 .facts div { min-width: 0; }
 .facts dt { font-size: 0.78rem; color: var(--muted); }
 .facts dd { margin: 0.15rem 0 0; overflow-wrap: anywhere; }
+#cap-ua { white-space: pre-wrap; }
 
 .columns { display: block; }
 
@@ -138,6 +139,11 @@ button.primary {
 }
 
 button.ghost { background: transparent; }
+button.danger { color: var(--bad-ink); border-color: #e7b4ae; background: var(--bad-bg); }
+.cache-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.8rem; }
+.cache-actions button { white-space: normal; text-align: center; }
+.warning ul { margin: 0.35rem 0 0; padding-left: 1.1rem; }
+.warning strong { display: block; }
 
 .presets {
   display: flex;
