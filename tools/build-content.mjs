@@ -84,6 +84,7 @@ export const PLACEHOLDERS = {
   場所: "@place",
   趣味: "@hobby",
   goal: "@goal",
+  experience: "@experience",
   作品名: "@work",
   時間: "@time",
   何時: "@time",

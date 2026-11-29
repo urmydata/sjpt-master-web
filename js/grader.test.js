@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import {
   GRADE_VERSION,
   SCORE_WEIGHTS,
+  UNCERTAIN_VALIDITY_LABEL,
   applyLevelCaps,
   emptyGrade,
   expectedLevel,
@@ -92,6 +93,26 @@ test("amount curve still uses syllable bands", () => {
   assert.ok(scoreAmount(2, { min: 4, max: 8 }, 10) < 30);
 });
 
+test("uncertain validity shows the guidance note with a soft level cap", async () => {
+  const tokenizer = await warmNodeTokenizer();
+  if (tokenizer) setTokenizer(tokenizer);
+  try {
+    const question = questions.find((item) => item.id === "Q1-03");
+    const grade = gradeAnswer(attempt(question, "そうですね。", { elapsedMs: 4000 }));
+    assert.equal(grade.validity, "uncertain");
+    assert.equal(grade.validity_label, UNCERTAIN_VALIDITY_LABEL);
+    assert.ok(grade.breakdown.task >= 0);
+    assert.ok(grade.breakdown.grammar > 0);
+    assert.ok(grade.breakdown.fluency > 0);
+    assert.ok(grade.expected_level.level <= 3);
+    const capped = applyLevelCaps(5, question, "uncertain");
+    assert.equal(capped.level, 3);
+    assert.equal(capped.cap_reason, "validity_uncertain");
+  } finally {
+    if (tokenizer) setTokenizer(null);
+  }
+});
+
 test("empty transcript scores zero on every slice", () => {
   const question = questions.find((item) => item.id === "Q6-01");
   const grade = gradeAnswer(attempt(question, ""));
@@ -129,17 +150,21 @@ test("validity regression fixtures stay on- or off-topic", async () => {
       ["Q1-03", "料理をするのが好きです。"],
       ["Q1-03", "休みの日はギターを弾いています。"],
       ["Q1-03", "映画を見ることです。"],
+      ["Q1-03", "山に登ることです。"],
       ["Q1-03", "週末はよく本を読んでいます。"],
       ["Q1-09", "近所のスーパーです。"],
       ["Q1-09", "駅前のカフェによく行きます。"],
+      ["Q1-12", "いいえ、まだありません。"],
       ["Q1-14", "日本で働きたいです。"],
+      ["Q1-14", "来年、日本に留学するつもりです。"],
       ["Q1-14", "SJPTで7級を取りたいです。"],
       ["Q1-07", "春です。"],
     ];
     for (const [id, ja] of onTopic) {
       const question = questions.find((item) => item.id === id);
       const grade = gradeAnswer(attempt(question, ja, { elapsedMs: 5000 }));
-      assert.equal(grade.validity, "ok", `${id} on-topic: ${ja}`);
+      assert.notEqual(grade.validity, "invalid", `${id} on-topic: ${ja}`);
+      assert.ok(grade.validity === "ok" || grade.validity === "uncertain", `${id}: ${grade.validity}`);
     }
     const offTopic = [
       ["Q1-03", "春が一番好きです。"],
@@ -177,31 +202,33 @@ test("hand-written on-topic probes pass validity", async () => {
       assert.ok(question, `missing question ${id}`);
       const grade = gradeAnswer(attempt(question, ja, { elapsedMs: question.timing.answer_sec * 1000 }));
       probed += 1;
-      if (grade.validity !== "ok") {
-        falseNegatives.push({ id, ja });
+      if (grade.validity === "invalid") {
+        falseNegatives.push({ id, ja, validity: grade.validity });
       }
     }
     const rate = probed ? falseNegatives.length / probed : 0;
     console.log(
-      `validity false negatives (${falseNegatives.length}/${probed}, ${(rate * 100).toFixed(2)}%):`,
+      `on-topic probes marked invalid (${falseNegatives.length}/${probed}, ${(rate * 100).toFixed(2)}%):`,
       JSON.stringify(falseNegatives.slice(0, 40)),
     );
     assert.ok(
-      rate <= 0.05,
-      `on-topic probes must pass validity on at least 95% (${(rate * 100).toFixed(2)}% invalid): ${falseNegatives.map((item) => item.id).join(", ")}`,
+      rate === 0,
+      `on-topic probes must never be invalid (${(rate * 100).toFixed(2)}%): ${falseNegatives.map((item) => item.id).join(", ")}`,
     );
   } finally {
     setTokenizer(null);
   }
 });
 
-test("cross-question polite probes stay invalid", async () => {
+test("cross-question polite probes stay invalid or uncertain", async () => {
   const tokenizer = await warmNodeTokenizer();
   assert.ok(tokenizer);
   setTokenizer(tokenizer);
   try {
     const part1 = questions.filter((item) => item.part === 1);
     const falsePositives = [];
+    let invalidCount = 0;
+    let uncertainCount = 0;
     let probed = 0;
     for (const target of questions) {
       for (const donor of part1) {
@@ -212,17 +239,24 @@ test("cross-question polite probes stay invalid", async () => {
         probed += 1;
         if (grade.validity === "ok") {
           falsePositives.push({ id: target.id, donor: donor.id, probe });
+        } else if (grade.validity === "invalid") {
+          invalidCount += 1;
+        } else if (grade.validity === "uncertain") {
+          uncertainCount += 1;
         }
       }
     }
     const rate = probed ? falsePositives.length / probed : 0;
     console.log(
-      `validity false positives (${falsePositives.length}/${probed}, ${(rate * 100).toFixed(2)}%):`,
+      `cross-P1 ok rate (${falsePositives.length}/${probed}, ${(rate * 100).toFixed(2)}%); negatives invalid=${invalidCount} uncertain=${uncertainCount}`,
+    );
+    console.log(
+      `validity false positives:`,
       JSON.stringify(falsePositives.slice(0, 40)),
     );
     assert.ok(
       rate <= 0.03,
-      `off-topic P1 probes must fail validity on at most 3% (${(rate * 100).toFixed(2)}%): ${falsePositives.map((item) => item.id).join(", ")}`,
+      `off-topic P1 probes must be ok on at most 3% (${(rate * 100).toFixed(2)}%): ${falsePositives.map((item) => item.id).join(", ")}`,
     );
   } finally {
     setTokenizer(null);
@@ -243,7 +277,11 @@ test("broad matchers still fail minimal and off-topic answers", async () => {
     const gibberish = gradeAnswer(attempt(part3, "昨日映画を見ました。おいしかったです。", {
       elapsedMs: part3.timing.answer_sec * 1000,
     }));
-    assert.equal(gibberish.validity, "invalid");
+    assert.notEqual(gibberish.validity, "ok");
+    assert.ok(
+      gibberish.validity === "invalid" || gibberish.validity === "uncertain",
+      gibberish.validity,
+    );
     assert.ok(gibberish.total < 45, `off-topic dialogue should stay low (${gibberish.total})`);
     assert.ok(gibberish.expected_level.level <= 3);
   } finally {

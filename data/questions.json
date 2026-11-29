@@ -1496,8 +1496,12 @@
       "grading": {
         "keyword_groups": [
           {
-            "source": "地名",
+            "source": "[experience]/地名",
             "matchers": [
+              {
+                "kind": "@experience",
+                "label": "experience"
+              },
               {
                 "kind": "@place"
               }

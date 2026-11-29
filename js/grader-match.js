@@ -600,8 +600,11 @@ export function hobbySlotHit(transcript, matcher = {}, { anchor = false } = {}) 
   if (/のが好き/.test(hay)) {
     if (/(?:をする|弾|読|見|聴|撮|泳|走|書|歌|踊|練習|する|作る|料理)/.test(hay)) return true;
   }
-  if (/こと(?:です|だ|で|に|は)/.test(hay) && /(?:見る|読む|する|弾く|聴く|撮る|書く|泳ぐ|走る|作る)/.test(hay)) {
-    return true;
+  if (/こと(?:です|だ|で|に|は)/.test(hay)) {
+    if (/(?:見る|読む|する|弾く|聴く|撮る|書く|泳ぐ|走る|作る)/.test(hay)) return true;
+    if (/[ぁ-ん一-龯ァ-ヶー]{1,}[ぁ-ん一-龯ァ-ヶー]*(?:る|う|く|ぐ|す|つ|む|ぶ|ぬ)こと(?:です|だ)/.test(hay)) {
+      return true;
+    }
   }
   if (/(?:ています|てます|ております|んでいます|でいます|いています)/.test(hay)
     && /(?:弾|読|見|聴|撮|泳|走|歌|踊|練習|料理|作っ|描)/.test(hay)) {
@@ -623,11 +626,24 @@ export function goalSlotHit(transcript, matcher = {}) {
   if (examplesHit(transcript, matcher.examples)) return true;
   const hay = compact(transcript);
   if (!hay) return false;
-  if (/(?:目標|計画|将来|予定|夢|ビジョン)/.test(hay)) return true;
+  if (/(?:目標|計画|将来|予定|夢|ビジョン|希望)/.test(hay)) return true;
+  if (/つもり|ようと思|留学/.test(hay)) return true;
   if (/たい(?:です|と|な|った)/.test(hay)) return true;
   if (/(?:級|レベル).{0,16}(?:取|目指|合格|取得|達)/.test(hay)) return true;
   if (/(?:取|取得|目指|合格).{0,16}(?:級|レベル)/.test(hay)) return true;
   if (/達成/.test(hay)) return true;
+  return false;
+}
+
+/** Yes/no and experience patterns for travel / 〜たことがある questions. */
+export function experienceSlotHit(transcript, matcher = {}, { anchor = false } = {}) {
+  if (!anchor && examplesHit(transcript, matcher.examples)) return true;
+  const hay = compact(transcript);
+  if (!hay) return false;
+  if (/^(?:はい|いいえ)/.test(hay)) return true;
+  if (/いいえ/.test(hay) && /(?:まだ)?(?:ありません|ないです|ありませんでした)/.test(hay)) return true;
+  if (/たことがある|ったことが|行ったこと/.test(hay)) return true;
+  if (/行きたい/.test(hay)) return true;
   return false;
 }
 
@@ -655,6 +671,7 @@ function anchoringSlotHits(kind, transcript, matcher = {}, question = null) {
   if (!hay) return false;
   if (kind === "@hobby") return hobbySlotHit(transcript, matcher, { anchor: true });
   if (kind === "@goal") return goalSlotHit(transcript, matcher);
+  if (kind === "@experience") return experienceSlotHit(transcript, matcher, { anchor: true });
   if (kind === "@place") {
     return placeTopicHit(hay, question, true);
   }
@@ -684,6 +701,7 @@ export function slotHits(kind, transcript, matcher = {}) {
   }
   if (kind === "@hobby") return hobbySlotHit(transcript, matcher);
   if (kind === "@goal") return goalSlotHit(transcript, matcher);
+  if (kind === "@experience") return experienceSlotHit(transcript, matcher);
   if (kind === "@place") {
     if (/[ァ-ヶー]{2,}/.test(hay)) return true;
     return placeNounHit(hay);
@@ -1038,7 +1056,9 @@ export function scoreFluencyV2({ mora, syllables, answerLimitSec, elapsedMs, sil
   const pauses = Array.isArray(silence?.pauseMs) ? silence.pauseMs.length : 0;
   const fillerCount = Array.isArray(fillers) ? fillers.length : 0;
   const rawAmount = scoreAmount(mora, syllables, answerLimitSec);
-  const amount = validity === "ok" ? clamp((rawAmount * 14) / 30, 0, 14) : 0;
+  const amount = validity === "ok" || validity === "uncertain"
+    ? clamp((rawAmount * 14) / 30, 0, 14)
+    : 0;
   const rate = scoreFluencyRate(mora, elapsedMs);
   const pausePts = clamp(5 - 2 * pauses, 0, 5);
   const fillerPts = clamp(3 - Math.max(0, fillerCount - 1), 0, 3);
@@ -1475,6 +1495,64 @@ function part6Elements(transcript) {
   };
 }
 
+const MIN_VALID_MORA = 4;
+
+function collectQuestionTopicKinds(question) {
+  const kinds = new Set();
+  for (const group of question?.grading?.keyword_groups || []) {
+    for (const matcher of group.matchers || []) {
+      if (typeof matcher.kind === "string" && matcher.kind.startsWith("@")) {
+        kinds.add(matcher.kind);
+      }
+    }
+  }
+  const prompt = questionPromptHay(question);
+  if (/季節|好きな季/.test(prompt)) kinds.add("@season");
+  if (questionExpectsResidence(question)) kinds.add("@residence");
+  if (travelPlaceAnchorRequired(question)) {
+    kinds.add("@experience");
+  }
+  if (frequentPlaceAnchorRequired(question)) kinds.add("@frequent-place");
+  return kinds;
+}
+
+function collectTranscriptTopicKinds(transcript) {
+  const kinds = new Set();
+  const hay = compact(transcript);
+  if (!hay) return kinds;
+  if (hobbySlotHit(transcript, {}, { anchor: true })) kinds.add("@hobby");
+  if (goalSlotHit(transcript, {}) || /つもり|ようと思|留学/.test(hay)) kinds.add("@goal");
+  if (experienceSlotHit(transcript, {}, { anchor: true })) kinds.add("@experience");
+  if (slotHits("@season", transcript, {})) kinds.add("@season");
+  if (/に住|住んでい|住んでおり|暮らして|に暮ら/.test(hay)) kinds.add("@residence");
+  if (placeNounHit(hay)) {
+    if (/よく行|お気に入り|通っ|足を運/.test(hay)) kinds.add("@frequent-place");
+    else if (/行ったこと|行きたい|旅行|観光/.test(hay)) kinds.add("@travel-place");
+    else if (/会社|勤め|職場|オフィス|駅の近く|近くにあり/.test(hay)) kinds.add("@workplace-place");
+    else kinds.add("@place");
+  }
+  return kinds;
+}
+
+function topicKindExpected(expected, foundKind) {
+  if (expected.has(foundKind)) return true;
+  if (foundKind === "@travel-place" && (expected.has("@place") || expected.has("@experience"))) return true;
+  if (foundKind === "@experience" && expected.has("@place") && expected.has("@experience")) return true;
+  if (foundKind === "@place" && (expected.has("@place") || expected.has("@frequent-place"))) return true;
+  if (foundKind === "@workplace-place" && expected.has("@place")) return true;
+  return false;
+}
+
+function hasForeignTopicAnchor(question, transcript) {
+  const expected = collectQuestionTopicKinds(question);
+  const found = collectTranscriptTopicKinds(transcript);
+  if (!found.size) return false;
+  for (const kind of found) {
+    if (!topicKindExpected(expected, kind)) return true;
+  }
+  return false;
+}
+
 export function assessValidity(
   question,
   transcript,
@@ -1486,7 +1564,16 @@ export function assessValidity(
 ) {
   const trimmed = String(transcript || "").trim();
   if (!trimmed) return "missing";
-  if (!hasTopicAnchor(question, transcript, tokens, tokenize)) return "invalid";
+  const anchored = hasTopicAnchor(question, transcript, tokens, tokenize);
+  if (estimateMora(trimmed) < MIN_VALID_MORA && !anchored) return "invalid";
+  if (!anchored) {
+    if (hasForeignTopicAnchor(question, transcript)) return "invalid";
+    const task = question?.task;
+    const softUncertain = task === "intro"
+      || task === "opinion"
+      || (task === "situation" && question?.subtype === "speech-act");
+    return softUncertain ? "uncertain" : "invalid";
+  }
   const matched = matchedSources instanceof Set ? matchedSources : new Set(matchedSources || []);
   const task = question?.task;
   const groups = question?.grading?.keyword_groups || [];

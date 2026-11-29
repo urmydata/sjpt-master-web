@@ -30,6 +30,9 @@ export const PRACTICE_SCORE_LABEL = "앱 연습 배점";
 export const DISCLAIMER_KO =
   "이 결과는 공식 SJPT 성적이 아닙니다. 공식 시험은 문항 배점 없이 1–10레벨로 평가하고, 문법·어휘·발음·유창성을 그 레벨 안의 상·중·하로 보여 줍니다. 여기의 레벨과 상·중·하는 규칙으로 추정한 값입니다. 발음은 측정하지 않아 「측정 불가」로 표시합니다.";
 
+export const UNCERTAIN_VALIDITY_LABEL =
+  "질문 주제와 연결되는 내용이 보이지 않아요. 질문에 직접 답했는지 확인해 보세요.";
+
 const QUESTION_LEVEL_CAP = { 초급: 4, 중급: 8, 상급: 10 };
 const PART_LEVEL_CAP = { 1: 4, 2: 3, 3: 6, 4: 7, 5: 10, 6: 8, 7: 9 };
 
@@ -87,7 +90,7 @@ export function skillMark(points, max) {
 /**
  * @param {number} rawLevel
  * @param {object} question
- * @param {"missing"|"invalid"|"ok"} validity
+ * @param {"missing"|"invalid"|"ok"|"uncertain"} validity
  */
 export function applyLevelCaps(rawLevel, question, validity) {
   const caps = [];
@@ -96,6 +99,9 @@ export function applyLevelCaps(rawLevel, question, validity) {
   const partCap = PART_LEVEL_CAP[Number(question?.part)];
   if (partCap) caps.push({ level: partCap, reason: "part" });
   if (validity === "missing" || validity === "invalid") caps.push({ level: 2, reason: "validity" });
+  if (validity === "uncertain" && qCap && qCap > 1) {
+    caps.push({ level: qCap - 1, reason: "validity_uncertain" });
+  }
 
   let level = rawLevel;
   let capReason = null;
@@ -135,8 +141,9 @@ export function gradeAnswer(attempt) {
   const tokenizer = peekTokenizer();
   const tokenize = tokenizer ? (text) => tokenizer.tokenize(text) : null;
   const scored = scoreAttemptV2(attempt, tokenize, analyzeJapanese);
+  const taskCounted = scored.validity === "ok" || scored.validity === "uncertain";
   const breakdown = {
-    task: scored.validity === "ok" ? scored.task : 0,
+    task: taskCounted ? scored.task : 0,
     grammar: scored.validity === "missing" ? 0 : scored.grammar.points,
     vocab: scored.validity === "missing" ? 0 : scored.vocab.points,
     fluency: scored.fluency,
@@ -158,7 +165,11 @@ export function gradeAnswer(attempt) {
     keywords: { matched: scored.keywords.matched, missed: scored.keywords.missed },
     elements: scored.elements,
     validity: scored.validity,
-    validity_label: scored.validity === "invalid" ? "과제 불성립" : null,
+    validity_label: scored.validity === "invalid"
+      ? "과제 불성립"
+      : scored.validity === "uncertain"
+        ? UNCERTAIN_VALIDITY_LABEL
+        : null,
     expected_level,
     expected_level_v1: expectedLevel(total),
     skills: buildSkills(breakdown, scored.validity),

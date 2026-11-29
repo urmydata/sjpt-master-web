@@ -158,6 +158,17 @@ test("model cache state and device check do not require a GPU", async () => {
   assert.match(device.browser.label, /Chrome/);
 });
 
+test("uncertain validity alert fits narrow result layouts", async () => {
+  const { UNCERTAIN_VALIDITY_LABEL } = await import("./grader.js");
+  const css = readFileSync(new URL("../css/style.css", import.meta.url), "utf8");
+  const ui = readFileSync(new URL("./ui.js", import.meta.url), "utf8");
+  assert.ok(ui.includes("validity_label"));
+  assert.ok(ui.includes('class: "alert"'));
+  assert.match(css, /\.alert[\s\S]*overflow-wrap:\s*anywhere/);
+  assert.match(css, /@media \(max-width: 360px\)[\s\S]*\.alert/);
+  assert.ok(UNCERTAIN_VALIDITY_LABEL.length > 20);
+});
+
 test("the shell keeps the lab link, build stamp, and cache-bust imports", async () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const ui = readFileSync(new URL("./ui.js", import.meta.url), "utf8");

@@ -207,8 +207,8 @@ On screen the practice score is labelled `앱 연습 배점`. Pronunciation is n
   grade_version: 2,
   total,                         // 0–100
   breakdown: { task, grammar, vocab, fluency },
-  validity: "missing" | "invalid" | "ok",
-  validity_label: "과제 불성립" | null,
+  validity: "missing" | "invalid" | "uncertain" | "ok",
+  validity_label: "과제 불성립" | "질문 주제와 연결되는 내용이 보이지 않아요…" | null,
   keywords: { matched, missed },
   elements: { covered, missed },
   expected_level: {
@@ -216,7 +216,7 @@ On screen the practice score is labelled `앱 연습 배점`. Pronunciation is n
     level: 4,                    // 1–10 after caps
     band: "Lv4",
     capped_from: 10,
-    cap_reason: "question_level" | "part" | "validity" | null
+    cap_reason: "question_level" | "part" | "validity" | "validity_uncertain" | null
   },
   skills: {
     grammar: { points, max: 20, mark: "상"|"중"|"하" },
@@ -234,8 +234,9 @@ On screen the practice score is labelled `앱 연습 배점`. Pronunciation is n
 ### Validity (runs before totals)
 
 - `missing`: empty transcript. All slices 0. Level 1. `cap_reason` `validity`.
-- `invalid`: topic element for the task missed. `task` is 0; fluency amount term is 0; other fluency terms still score. Level capped at 2. Screen shows `과제 불성립`. Fluency skill mark cannot be `상`.
-- `ok`: topic element hit.
+- `invalid`: too short without a topic anchor, clearly off-topic (foreign-topic anchor), or required task element missed after an anchor. `task` is 0; fluency amount term is 0; other fluency terms still score. Level capped at 2. Screen shows `과제 불성립`. Fluency skill mark cannot be `상`.
+- `uncertain`: no topic anchor and no strong foreign-topic signal (intro / opinion / speech-act soft gate). Grammar, vocab, and fluency score normally; `task` is partial (matched keywords/elements only). Soft level cap at question band − 1. Screen shows the uncertain note.
+- `ok`: topic anchor hit and task validity passes.
 
 Topic gates match `docs/SEVEN_PART_PLAN.md` section 3 (intro keywords, picture fact, dialogue `expected_act`, explain topic, opinion keywords, situation variants, story panel count).
 
@@ -246,7 +247,7 @@ Topic gates match `docs/SEVEN_PART_PLAN.md` section 3 (intro keywords, picture f
 | task | 35 | Keywords 20, pattern 5 (fold 5 into keywords when no pattern), elements 10 |
 | grammar | 20 | kuromoji findings 12 −3 each (skip `filler`; skip `politeness` on `casual` unless message contains `섞여`) + completion 8 |
 | vocab | 15 | Warm: standard-answer lemma coverage 9 + variety 6. Cold: keyword ratio × 9 + kanji/katakana variety |
-| fluency | 30 | Amount `scoreAmount × 14/30` (0 unless `ok`), rate 8 (3.5–5.5 mora/s), pauses 5, fillers 3 |
+| fluency | 30 | Amount `scoreAmount × 14/30` (0 unless `ok` or `uncertain`), rate 8 (3.5–5.5 mora/s), pauses 5, fillers 3 |
 
 Level: `levelFromPracticeScore(total)` then `min` with question cap (초급 4, 중급 8, 상급 10), part caps (1→4 … 7→9), validity cap.
 
