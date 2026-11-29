@@ -26,7 +26,7 @@ jobs:
           time="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           mapfile -t files < <(grep -rlE '__BUILD_(SHA|TIME)__' \
             --include='*.html' --include='*.js' --include='*.css' \
-            index.html css js lab | grep -v '\.test\.js$')
+            index.html css js lab tools-ui | grep -v '\.test\.js$')
           test "${#files[@]}" -gt 0
           sed -i \
             -e "s/__BUILD_SHA__/${sha}/g" \

@@ -5,7 +5,7 @@
  * follow lab/.
  */
 import { stripEmptyThink } from "../lab/analyze.js?v=__BUILD_SHA__";
-import { generateAfterLoad, isModelNotLoadedError } from "../lab/engine-session.js?v=__BUILD_SHA__";
+import { ensureLoaded, generateAfterLoad, isModelNotLoadedError } from "../lab/engine-session.js?v=__BUILD_SHA__";
 import {
   QWEN35_F16_ID,
   QWEN35_F32_ID,
