@@ -1,6 +1,6 @@
 # SJPT Master Web
 
-Static site for a serverless Japanese speaking-test practice app. The app itself is not here yet. What is here is a phone-and-desktop lab that checks whether an in-browser model can comment on a learner's Japanese with no server and no API key.
+Static site for a serverless Japanese speaking-test practice app. The root page lists the 60-question bank. `lab/` is a phone-and-desktop experiment that checks whether an in-browser model can comment on a learner's Japanese with no server and no API key.
 
 After this is merged to `main`, GitHub Actions publishes the site to:
 
@@ -8,6 +8,19 @@ After this is merged to `main`, GitHub Actions publishes the site to:
 - Lab: https://urmydata.github.io/sjpt-master-web/lab/
 
 Pages is already set to deploy from GitHub Actions. Paths in the pages are relative, so the same files also open from a local static server.
+
+## App
+
+The root page is vanilla ES modules with no build step. `docs/CONTRACTS.md` is the interface for the practice flow, the rules-only grader, and the screens. `node --test` runs the lab tests, the content pipeline, and the module stubs.
+
+`tools/build-content.mjs` reads `content/source/question-bank.md` and writes `data/questions.json`. `tools/validate-content.mjs` checks that file. CI fails if the committed JSON drifts from the generator.
+
+```bash
+node tools/build-content.mjs
+node --test
+```
+
+Serve the repo root (`python3 -m http.server`) and open the site. The footer shows the build id (`dev` locally, the commit on Pages) and links to `lab/`.
 
 ## Lab
 
