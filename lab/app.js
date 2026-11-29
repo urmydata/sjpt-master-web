@@ -19,6 +19,7 @@ import {
   recommendedModelId,
   tierLabel,
 } from "./models.js?v=__BUILD_SHA__";
+import { ensureLoaded, isModelNotLoadedError } from "./engine-session.js?v=__BUILD_SHA__";
 import { REPORT_KEY, parseStoredReport, serializeReport } from "./report-store.js?v=__BUILD_SHA__";
 
 const DICT_URL = "https://cdn.jsdelivr.net/npm/@aiktb/kuromoji@1.0.2/dict/";
@@ -628,6 +629,8 @@ async function runLlm() {
   els.actionNote.textContent = "";
   els.llmTime.textContent = "준비 중…";
   showProgress(0, "WebLLM을 불러오는 중…");
+  const progressLog = [];
+  let loadStage = "start";
   try {
     const webllm = await ensureWebllm();
     let cached = false;
@@ -651,16 +654,45 @@ async function runLlm() {
       }
     }
     const loadStarted = performance.now();
-    const progressLog = [];
-    await ensureEngine(webllm, model, (reportProgress) => {
-      progressLog.push(reportProgress.text || "");
-      showProgress(reportProgress.progress ?? 0, reportProgress.text || "불러오는 중…");
+    const recordProgress = (text) => {
+      if (!text) return;
+      progressLog.push(text);
+      showProgress(progressLog.length ? Math.min(0.99, progressLog.length / 20) : 0, text);
+    };
+    loadStage = "reload";
+    await ensureLoaded({
+      modelId: model.id,
+      chatOpts: { context_window_size: contextWindowFor(model) },
+      loadedId: engine && loadedModelId === model.id ? loadedModelId : null,
+      onProgress: recordProgress,
+      reload: (modelId, chatOpts) => reloadSelectedModel(webllm, modelId, chatOpts, recordProgress),
+      confirm: (modelId) => confirmModelLoaded(engine, modelId),
     });
+    loadStage = "generate";
     const loadMs = performance.now() - loadStarted;
     loadedModelId = model.id;
     hideProgress();
     els.llmTime.textContent = "생성하는 중…";
-    const generation = await generateFeedback(answer, model);
+    let generation;
+    try {
+      generation = await generateFeedback(answer, model);
+    } catch (error) {
+      if (!isModelNotLoadedError(error)) throw error;
+      loadStage = "reload-after-error";
+      recordProgress(`생성 중 모델이 없어 다시 불러옵니다: ${errorText(error)}`);
+      loadedModelId = null;
+      await ensureLoaded({
+        modelId: model.id,
+        chatOpts: { context_window_size: contextWindowFor(model) },
+        loadedId: null,
+        onProgress: recordProgress,
+        reload: (modelId, chatOpts) => reloadSelectedModel(webllm, modelId, chatOpts, recordProgress),
+        confirm: (modelId) => confirmModelLoaded(engine, modelId),
+      });
+      loadedModelId = model.id;
+      loadStage = "generate-retry";
+      generation = await generateFeedback(answer, model);
+    }
     report.llm = {
       modelId: model.id,
       modelName: model.name,
@@ -668,7 +700,10 @@ async function runLlm() {
       context: contextWindowFor(model),
       cachedBeforeLoad: cached,
       loadMs,
-      progressTail: progressLog.slice(-3).join(" | "),
+      progressTail: progressLog.slice(-8).join(" | "),
+      progressLog,
+      loadStage,
+      loadError: "",
       worker: usingWorker,
       answer,
       ...generation,
@@ -683,15 +718,23 @@ async function runLlm() {
     const memory = /out of memory|device.?lost|DeviceLost|OOM/i.test(text);
     const shader = /ShaderModule|GPUPipelineError/i.test(text);
     els.llmTime.textContent = memory ? "메모리 부족" : "실패";
-    const shown = memory
+    const stage = error.loadStage || loadStage;
+    const tail = progressLog.slice(-2).join(" | ");
+    const detail = memory
       ? memoryMessage(text)
       : shader
         ? `이 GPU가 모델 셰이더를 컴파일하지 못했습니다. 소프트웨어 WebGPU나 오래된 드라이버에서 자주 나고, 휴대폰 Chrome의 실제 GPU에서는 통과할 수 있습니다. (${text})`
         : text;
+    const shown = `${detail}\n단계: ${stage}${tail ? `\n진행: ${tail}` : ""}`;
     els.llmOut.replaceChildren(paragraph(shown));
+    loadedModelId = null;
     report.llm = {
       failed: true,
       error: shown,
+      loadError: text,
+      loadStage: error.loadStage || loadStage,
+      progressLog,
+      progressTail: progressLog.slice(-8).join(" | "),
       modelId: model.id,
       modelName: model.name,
       worker: usingWorker,
@@ -700,7 +743,7 @@ async function runLlm() {
       answer,
     };
     saveReport();
-    if (memory) await resetEngine();
+    if (memory || isModelNotLoadedError(error)) await resetEngine();
   } finally {
     busy = false;
     updateModelPanel();
@@ -711,38 +754,42 @@ function memoryMessage(detail) {
   return `탭 메모리가 부족하거나 GPU 장치가 끊겼습니다. 다른 탭을 닫고 S24급이면 Qwen2.5 0.5B를 쓰세요. iPhone Safari는 같은 모델도 더 쉽게 종료됩니다. (${detail})`;
 }
 
-async function ensureEngine(webllm, model, onProgress) {
-  const chatOpts = { context_window_size: contextWindowFor(model) };
-  const config = { initProgressCallback: onProgress };
-  if (engine && loadedModelId === model.id) return engine;
-
-  if (engine) {
-    try {
-      engine.setInitProgressCallback(onProgress);
-      await engine.unload();
-      await engine.reload(model.id, chatOpts);
-      return engine;
-    } catch (error) {
-      await resetEngine();
-      throw error;
-    }
-  }
-
+async function confirmModelLoaded(activeEngine, modelId) {
+  if (!activeEngine || typeof activeEngine.runtimeStatsText !== "function") return false;
   try {
-    engine = await createWorkerEngine(webllm, model, config, chatOpts);
-    usingWorker = true;
-    return engine;
+    await activeEngine.runtimeStatsText(modelId);
+    return true;
   } catch (error) {
-    await resetEngine();
-    if (!error?.workerBoot) throw error;
-    usingWorker = false;
-    els.actionNote.textContent = "워커를 쓰지 못해 메인 스레드에서 실행합니다. 생성 중 화면이 잠깐 멈출 수 있습니다.";
-    engine = await webllm.CreateMLCEngine(model.id, config, chatOpts);
-    return engine;
+    if (isModelNotLoadedError(error)) return false;
+    throw error;
   }
 }
 
-async function createWorkerEngine(webllm, model, config, chatOpts) {
+async function reloadSelectedModel(webllm, modelId, chatOpts, onProgress) {
+  const config = {
+    initProgressCallback: (report) => onProgress(report?.text || ""),
+  };
+  if (!engine) {
+    try {
+      engine = await createWorkerEngine(webllm, modelId, config, chatOpts);
+      usingWorker = true;
+      return;
+    } catch (error) {
+      await resetEngine();
+      if (!error?.workerBoot) throw error;
+      usingWorker = false;
+      els.actionNote.textContent = "워커를 쓰지 못해 메인 스레드에서 실행합니다. 생성 중 화면이 잠깐 멈출 수 있습니다.";
+      engine = await webllm.CreateMLCEngine(modelId, config, chatOpts);
+      return;
+    }
+  }
+  if (typeof engine.setInitProgressCallback === "function") {
+    engine.setInitProgressCallback(config.initProgressCallback);
+  }
+  await engine.reload(modelId, chatOpts);
+}
+
+async function createWorkerEngine(webllm, modelId, config, chatOpts) {
   const created = new Worker(new URL(`./worker.js?v=${encodeURIComponent(BUILD_SHA)}`, import.meta.url), {
     type: "module",
   });
@@ -753,22 +800,23 @@ async function createWorkerEngine(webllm, model, config, chatOpts) {
       config.initProgressCallback(progress);
     },
   };
+  let bootError = null;
+  const onBootError = (event) => {
+    bootError = new Error(event.message || "worker error");
+  };
+  created.addEventListener("error", onBootError);
   try {
-    const instance = await Promise.race([
-      webllm.CreateWebWorkerMLCEngine(created, model.id, workerConfig, chatOpts),
-      new Promise((_, reject) => {
-        created.addEventListener(
-          "error",
-          (event) => reject(new Error(event.message || "worker error")),
-          { once: true },
-        );
-      }),
-    ]);
+    const instance = await webllm.CreateWebWorkerMLCEngine(created, modelId, workerConfig, chatOpts);
+    created.removeEventListener("error", onBootError);
     worker = created;
     return instance;
   } catch (error) {
+    created.removeEventListener("error", onBootError);
     created.terminate();
     const wrapped = error instanceof Error ? error : new Error(errorText(error));
+    if (bootError && !/ModelNotLoaded|out of memory|device.?lost/i.test(wrapped.message)) {
+      wrapped.message = `${wrapped.message} (worker: ${bootError.message})`;
+    }
     if (!sawProgress) wrapped.workerBoot = true;
     throw wrapped;
   }
@@ -862,11 +910,6 @@ async function generateFeedback(answer, model) {
 
   const attempt = await runJsonThenPlain(async (nextRequest) => {
     if (!nextRequest.response_format) {
-      try {
-        engine?.interruptGenerate?.();
-      } catch {
-        /* the failed request already released the engine */
-      }
       els.llmTime.textContent = "JSON 모드가 실패해 일반 생성으로 다시 시도합니다…";
     }
     return readStream(nextRequest);
@@ -1009,8 +1052,11 @@ function buildReportText() {
     lines.push("llm: failed");
     lines.push(`model: ${llm.modelId || "unknown"}`);
     lines.push(`worker: ${llm.worker}`);
+    lines.push(`loadStage: ${llm.loadStage || "unknown"}`);
+    lines.push(`loadError: ${llm.loadError || llm.error || "none"}`);
+    lines.push(`loadProgress: ${llm.progressTail || (llm.progressLog || []).slice(-8).join(" | ") || "none"}`);
     lines.push(`outputPath: ${llm.outputPath || "failed"}`);
-    lines.push(`jsonModeError: ${llm.jsonModeError || llm.error || "none"}`);
+    lines.push(`jsonModeError: ${llm.jsonModeError || "none"}`);
     lines.push(`llmError: ${llm.error || "none"}`);
   } else if (llm) {
     const extra = llm.usage?.extra || {};
@@ -1019,7 +1065,9 @@ function buildReportText() {
     lines.push(`context: ${llm.context}`);
     lines.push(`cachedBeforeLoad: ${llm.cachedBeforeLoad}`);
     lines.push(`loadMs: ${Math.round(llm.loadMs)}`);
-    lines.push(`loadProgressTail: ${llm.progressTail}`);
+    lines.push(`loadStage: ${llm.loadStage || "generate"}`);
+    lines.push(`loadError: ${llm.loadError || "none"}`);
+    lines.push(`loadProgress: ${llm.progressTail || "none"}`);
     lines.push(`worker: ${llm.worker}`);
     lines.push(`outputPath: ${llm.outputPath || "unknown"}`);
     lines.push(`jsonMode: ${llm.outputPath === "json_object"}`);
