@@ -571,7 +571,20 @@ export function slotHits(kind, transcript, matcher = {}) {
   if (kind === "@time" || kind === "@date") {
     return /[0-9０-９]+[時分年月日]/.test(hay) || /[一二三四五六七八九十百千]+[時分年月日]/.test(hay);
   }
-  if (String(kind).startsWith("@")) return /[一-龯]{2,}|[ァ-ヶー]{2,}/.test(hay);
+  if (kind === "@season") {
+    if (examplesHit(transcript, matcher.examples)) return true;
+    return /春|夏|秋|冬|梅雨/.test(hay);
+  }
+  if (kind === "@transport") {
+    if (examplesHit(transcript, matcher.examples)) return true;
+    return /電車|バス|地下鉄|バイク|自転車|徒歩|タクシー|飛行機|新幹線|JR|車/.test(hay);
+  }
+  if (kind === "@action") {
+    return examplesHit(transcript, matcher.examples);
+  }
+  if (kind === "@moment") {
+    return examplesHit(transcript, matcher.examples);
+  }
   return false;
 }
 
@@ -633,6 +646,49 @@ function lemmaHits(synonym, transcriptTokens, synonymTokens) {
     }
   }
   return false;
+}
+
+function topicMatcherHits(transcript, matcher, tokens, tokenize) {
+  if (!matcher || typeof matcher !== "object") return false;
+  const kind = matcher.kind;
+  if (kind === "text") {
+    if (textHits(transcript, matcher.value)) return true;
+    if (tokens?.length && typeof tokenize === "function") {
+      const synonymTokens = tokenize(String(matcher.value || ""));
+      if (lemmaHits(matcher.value, tokens, synonymTokens)) return true;
+      const related = paraphraseIndex.get(compact(matcher.value));
+      if (related) {
+        for (const other of related) {
+          const otherTokens = tokenize(other);
+          if (lemmaHits(other, tokens, otherTokens)) return true;
+        }
+      }
+    }
+    return false;
+  }
+  if (kind === "pattern") {
+    if (patternHits(transcript, matcher.regex)) return true;
+    const hint = String(matcher.value || matcher.label || "");
+    if (/から|理由|ため/.test(hint)) {
+      return /から|ので|ため|理由/.test(transcript);
+    }
+    return false;
+  }
+  if (typeof kind === "string" && kind.startsWith("@")) return slotHits(kind, transcript, matcher);
+  return false;
+}
+
+export function hasTopicAnchor(question, transcript, tokens = null, tokenize = null) {
+  const trimmed = String(transcript || "").trim();
+  if (!trimmed) return false;
+  const groups = question?.grading?.keyword_groups || [];
+  if (!groups.length) return true;
+  const resolved = tokens?.length
+    ? tokens
+    : (typeof tokenize === "function" ? tokenize(trimmed) : null);
+  return groups.some((group) =>
+    (group.matchers || []).some((matcher) => topicMatcherHits(transcript, matcher, resolved, tokenize)),
+  );
 }
 
 function matcherHits(transcript, matcher, tokens, tokenize) {
@@ -1186,14 +1242,22 @@ function part6Elements(transcript) {
   };
 }
 
-export function assessValidity(question, transcript, keywords, elements, matchedSources) {
+export function assessValidity(
+  question,
+  transcript,
+  keywords,
+  elements,
+  matchedSources,
+  tokens = null,
+  tokenize = null,
+) {
   const trimmed = String(transcript || "").trim();
   if (!trimmed) return "missing";
+  if (!hasTopicAnchor(question, transcript, tokens, tokenize)) return "invalid";
   const matched = matchedSources instanceof Set ? matchedSources : new Set(matchedSources || []);
   const task = question?.task;
   const groups = question?.grading?.keyword_groups || [];
   if (task === "intro" || task === "opinion" || (task === "situation" && question?.subtype === "speech-act")) {
-    if (!keywords.matched.length) return "invalid";
     return "ok";
   }
   if (task === "picture-fact") {
@@ -1211,7 +1275,6 @@ export function assessValidity(question, transcript, keywords, elements, matched
   if (task === "story") {
     return storyPanelsCovered(question, matched) >= 2 ? "ok" : "invalid";
   }
-  if (!keywords.matched.length && groups.length) return "invalid";
   return "ok";
 }
 
@@ -1264,7 +1327,7 @@ export function scoreAttemptV2(attempt, tokenize, analyzeJapanese) {
   const warm = Boolean(tokenize) || Boolean(tokens?.length);
   const keywords = matchKeywords(question, transcript, tokens, tokenize);
   const elements = scoreElements(question, transcript, keywords.matched);
-  const validity = assessValidity(question, transcript, keywords, elements, keywords.matched);
+  const validity = assessValidity(question, transcript, keywords, elements, keywords.matched, tokens, tokenize);
   const mora = estimateMora(transcript);
   const answerLimitSec = attempt?.answerLimitSec ?? question?.timing?.answer_sec;
   const syllables = question?.grading?.syllables;
