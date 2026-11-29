@@ -566,41 +566,97 @@ function frequentPlaceAnchorRequired(question) {
   return /よく行く/.test(questionPromptHay(question));
 }
 
+const PLACE_FACILITY_RE =
+  /(?:駅|市|区|町|村|県|道|府|空港|大学|公園|図書館|カフェ|喫茶|病院|学校|店|館|スーパー|コンビニ|デパート|百貨店|郵便局|銀行|市場|レストラン|飲食店|薬局|ホテル|神社|寺)/;
+
+function placeNounHit(hay) {
+  if (PLACE_FACILITY_RE.test(hay)) return true;
+  if (
+    /[一-龯]{2,}(?:駅|市|区|町|村|県|道|府|空港|大学|公園|図書館|カフェ|喫茶|病院|学校|店|館|スーパー|コンビニ)/.test(
+      hay,
+    )
+  ) return true;
+  return PLACE_NAMES.some((name) => {
+    if (!hay.includes(name)) return false;
+    if (name === "日本" && hay.includes("日本語")) return false;
+    if (name === "韓国" && /韓国(語|人|製)/.test(hay)) return false;
+    return true;
+  });
+}
+
+/** Natural hobby answers without the lemma 趣味 alone. */
+export function hobbySlotHit(transcript, matcher = {}, { anchor = false } = {}) {
+  if (!anchor && examplesHit(transcript, matcher.examples)) return true;
+  const hay = compact(transcript);
+  if (!hay) return false;
+  if (/(?:目標|計画|級|レベル|SJPT|就職|仕事|達成|資格|受験|合格).{0,40}(?:こと|たい|取得)/.test(hay)) {
+    return false;
+  }
+  if (/趣味/.test(hay)) return true;
+  if (/^春|^夏|^秋|^冬/.test(hay) && /好き/.test(hay) && !/趣味|こと|ている|ています|てます/.test(hay)) {
+    return false;
+  }
+  if (/季節/.test(hay) && /好き/.test(hay) && !/こと|ている|ています|趣味/.test(hay)) return false;
+  if (/のが好き/.test(hay)) {
+    if (/(?:をする|弾|読|見|聴|撮|泳|走|書|歌|踊|練習|する|作る|料理)/.test(hay)) return true;
+  }
+  if (/こと(?:です|だ|で|に|は)/.test(hay) && /(?:見る|読む|する|弾く|聴く|撮る|書く|泳ぐ|走る|作る)/.test(hay)) {
+    return true;
+  }
+  if (/(?:ています|てます|ております|んでいます|でいます|いています)/.test(hay)
+    && /(?:弾|読|見|聴|撮|泳|走|歌|踊|練習|料理|作っ|描)/.test(hay)) {
+    if (/友達と|連絡|ニュース|新聞|情報|仕事|会議/.test(hay) && !/趣味/.test(hay)) return false;
+    return true;
+  }
+  if (
+    /(?:料理|ギター|ピアノ|読書|散歩|ジョギング|スポーツ|サッカー|写真|音楽|ゲーム|釣り|手芸|絵|漫画|アニメ)/.test(
+      hay,
+    )
+  ) {
+    return /趣味|のが好き|こと(?:です|だ)|好きな|好きです/.test(hay);
+  }
+  return false;
+}
+
+/** Future plans / credentials without always saying 目標. */
+export function goalSlotHit(transcript, matcher = {}) {
+  if (examplesHit(transcript, matcher.examples)) return true;
+  const hay = compact(transcript);
+  if (!hay) return false;
+  if (/(?:目標|計画|将来|予定|夢|ビジョン)/.test(hay)) return true;
+  if (/たい(?:です|と|な|った)/.test(hay)) return true;
+  if (/(?:級|レベル).{0,16}(?:取|目指|合格|取得|達)/.test(hay)) return true;
+  if (/(?:取|取得|目指|合格).{0,16}(?:級|レベル)/.test(hay)) return true;
+  if (/達成/.test(hay)) return true;
+  return false;
+}
+
+function placeTopicHit(hay, question, forValidity) {
+  if (!placeNounHit(hay)) return false;
+  if (questionExpectsResidence(question) && !/に住|住んでい|住んでおり|に暮ら|で暮ら|住んでいる/.test(hay)) {
+    return false;
+  }
+  if (travelPlaceAnchorRequired(question) && !/行ったこと|行きたい|旅行|観光|訪れ|行って/.test(hay)) {
+    return false;
+  }
+  if (frequentPlaceAnchorRequired(question)) {
+    if (/よく行|お気に入り|通っ|足を運/.test(hay)) return true;
+    if (/よく[^。]{0,12}(?:行|出かけ|通)/.test(hay)) return true;
+    if (forValidity && /近所|近く|家の|駅前|駅の前/.test(hay)) return true;
+    if (!forValidity) return true;
+    return false;
+  }
+  return true;
+}
+
 /** Stricter slot checks for validity anchoring (no bare katakana / loose @work). */
 function anchoringSlotHits(kind, transcript, matcher = {}, question = null) {
   const hay = compact(transcript);
   if (!hay) return false;
-  if (examplesHit(transcript, matcher.examples)) return true;
+  if (kind === "@hobby") return hobbySlotHit(transcript, matcher, { anchor: true });
+  if (kind === "@goal") return goalSlotHit(transcript, matcher);
   if (kind === "@place") {
-    let hit = false;
-    if (
-      /(?:駅|市|区|町|村|県|道|府|空港|大学|公園|図書館|カフェ|喫茶|病院|学校|店|館)/.test(hay)
-      || /[一-龯]{2,}(?:駅|市|区|町|村|県|道|府|空港|大学|公園|図書館|カフェ|喫茶|病院|学校|店|館)/.test(
-        hay,
-      )
-    ) hit = true;
-  else if (
-      PLACE_NAMES.some((name) => {
-        if (!hay.includes(name)) return false;
-        if (name === "日本" && hay.includes("日本語")) return false;
-        if (name === "韓国" && /韓国(語|人|製)/.test(hay)) return false;
-        return true;
-      })
-    ) hit = true;
-    if (!hit) return false;
-    if (questionExpectsResidence(question) && !/に住|住んでい|住んでおり|に暮ら|で暮ら|住んでいる/.test(hay)) {
-      return false;
-    }
-    if (travelPlaceAnchorRequired(question) && !/行ったこと|行きたい|旅行|観光|訪れ|行って/.test(hay)) {
-      return false;
-    }
-    if (
-      frequentPlaceAnchorRequired(question)
-      && !/よく行|よく[^。]{0,12}(?:行|出かけ|通)|お気に入り|通っ|足を運/.test(hay)
-    ) {
-      return false;
-    }
-    return true;
+    return placeTopicHit(hay, question, true);
   }
   if (kind === "@work") {
     if (examplesHit(transcript, matcher.examples)) return true;
@@ -626,19 +682,11 @@ export function slotHits(kind, transcript, matcher = {}) {
     if (examplesHit(transcript, matcher.examples)) return true;
     return /紙|電子|一方|どちら|比較|一長一短|両方/.test(hay);
   }
+  if (kind === "@hobby") return hobbySlotHit(transcript, matcher);
+  if (kind === "@goal") return goalSlotHit(transcript, matcher);
   if (kind === "@place") {
     if (/[ァ-ヶー]{2,}/.test(hay)) return true;
-    if (
-      /(?:駅|市|区|町|村|県|道|府|空港|大学|公園|図書館|カフェ|喫茶|病院|学校|店|館)/.test(
-        hay,
-      )
-    ) return true;
-  if (
-      /[一-龯]{2,}(?:駅|市|区|町|村|県|道|府|空港|大学|公園|図書館|カフェ|喫茶|病院|学校|店|館)/.test(
-        hay,
-      )
-    ) return true;
-    return PLACE_NAMES.some((name) => hay.includes(name));
+    return placeNounHit(hay);
   }
   if (kind === "@work") return /[ァ-ヶー]{2,}/.test(hay);
   if (kind === "@time" || kind === "@date") {

@@ -283,11 +283,16 @@
       "grading": {
         "keyword_groups": [
           {
-            "source": "趣味",
+            "source": "趣味(音楽/読書/スポーツ/料理)",
             "matchers": [
               {
-                "kind": "text",
-                "value": "趣味"
+                "kind": "@hobby",
+                "examples": [
+                  "音楽",
+                  "読書",
+                  "スポーツ",
+                  "料理"
+                ]
               }
             ]
           },
@@ -1755,12 +1760,26 @@
       "grading": {
         "keyword_groups": [
           {
-            "source": "目標/計画",
+            "source": "[goal]",
+            "matchers": [
+              {
+                "kind": "@goal",
+                "label": "goal"
+              }
+            ]
+          },
+          {
+            "source": "目標",
             "matchers": [
               {
                 "kind": "text",
                 "value": "目標"
-              },
+              }
+            ]
+          },
+          {
+            "source": "計画",
+            "matchers": [
               {
                 "kind": "text",
                 "value": "計画"
@@ -20340,8 +20359,7 @@
             "source": "趣味",
             "matchers": [
               {
-                "kind": "text",
-                "value": "趣味"
+                "kind": "@hobby"
               }
             ]
           },

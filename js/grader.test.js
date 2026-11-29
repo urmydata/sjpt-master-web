@@ -29,6 +29,10 @@ const questions = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../data/questions.json"), "utf8"),
 ).questions;
 
+const onTopicValidityProbes = JSON.parse(
+  readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../data/on-topic-validity-probes.json"), "utf8"),
+);
+
 function attempt(question, transcript, extra = {}) {
   return {
     question,
@@ -116,31 +120,76 @@ function firstSentence(ja) {
   return parts[0] || String(ja || "").trim();
 }
 
-test("intro minimal on-topic answers outscore off-topic polite probes", async () => {
+test("validity regression fixtures stay on- or off-topic", async () => {
   const tokenizer = await warmNodeTokenizer();
   assert.ok(tokenizer);
   setTokenizer(tokenizer);
   try {
-    const cases = [
-      {
-        id: "Q1-07",
-        onTopic: "春です。",
-        offTopic: "会社は駅の近くにあります。",
-      },
-      {
-        id: "Q1-03",
-        onTopic: "趣味はサッカーです。",
-        offTopic: "春が一番好きです。",
-      },
+    const onTopic = [
+      ["Q1-03", "料理をするのが好きです。"],
+      ["Q1-03", "休みの日はギターを弾いています。"],
+      ["Q1-03", "映画を見ることです。"],
+      ["Q1-03", "週末はよく本を読んでいます。"],
+      ["Q1-09", "近所のスーパーです。"],
+      ["Q1-09", "駅前のカフェによく行きます。"],
+      ["Q1-14", "日本で働きたいです。"],
+      ["Q1-14", "SJPTで7級を取りたいです。"],
+      ["Q1-07", "春です。"],
     ];
-    for (const { id, onTopic, offTopic } of cases) {
+    for (const [id, ja] of onTopic) {
       const question = questions.find((item) => item.id === id);
-      const good = gradeAnswer(attempt(question, onTopic, { elapsedMs: 4000 }));
-      const bad = gradeAnswer(attempt(question, offTopic, { elapsedMs: 4000 }));
-      assert.equal(good.validity, "ok", `${id} minimal on-topic`);
-      assert.equal(bad.validity, "invalid", `${id} off-topic probe`);
-      assert.ok(good.total > bad.total, `${id} on-topic ${good.total} should beat off-topic ${bad.total}`);
+      const grade = gradeAnswer(attempt(question, ja, { elapsedMs: 5000 }));
+      assert.equal(grade.validity, "ok", `${id} on-topic: ${ja}`);
     }
+    const offTopic = [
+      ["Q1-03", "春が一番好きです。"],
+      ["Q1-03", "ソウルに住んでいます。"],
+      ["Q1-07", "会社は駅の近くにあります。"],
+      ["Q1-09", "趣味は料理です。"],
+    ];
+    for (const [id, ja] of offTopic) {
+      const question = questions.find((item) => item.id === id);
+      const grade = gradeAnswer(attempt(question, ja, { elapsedMs: 5000 }));
+      assert.equal(grade.validity, "invalid", `${id} off-topic: ${ja}`);
+    }
+    const q303 = questions.find((item) => item.id === "Q1-03");
+    const q307 = questions.find((item) => item.id === "Q1-07");
+    const good303 = gradeAnswer(attempt(q303, "趣味はサッカーです。", { elapsedMs: 4000 }));
+    const bad303 = gradeAnswer(attempt(q303, "春が一番好きです。", { elapsedMs: 4000 }));
+    assert.ok(good303.total > bad303.total, "Q1-03 on-topic should outscore season probe");
+    const good307 = gradeAnswer(attempt(q307, "春です。", { elapsedMs: 4000 }));
+    const bad307 = gradeAnswer(attempt(q307, "会社は駅の近くにあります。", { elapsedMs: 4000 }));
+    assert.ok(good307.total > bad307.total, "Q1-07 on-topic should outscore workplace probe");
+  } finally {
+    setTokenizer(null);
+  }
+});
+
+test("hand-written on-topic probes pass validity", async () => {
+  const tokenizer = await warmNodeTokenizer();
+  assert.ok(tokenizer);
+  setTokenizer(tokenizer);
+  try {
+    const falseNegatives = [];
+    let probed = 0;
+    for (const { id, ja } of onTopicValidityProbes) {
+      const question = questions.find((item) => item.id === id);
+      assert.ok(question, `missing question ${id}`);
+      const grade = gradeAnswer(attempt(question, ja, { elapsedMs: question.timing.answer_sec * 1000 }));
+      probed += 1;
+      if (grade.validity !== "ok") {
+        falseNegatives.push({ id, ja });
+      }
+    }
+    const rate = probed ? falseNegatives.length / probed : 0;
+    console.log(
+      `validity false negatives (${falseNegatives.length}/${probed}, ${(rate * 100).toFixed(2)}%):`,
+      JSON.stringify(falseNegatives.slice(0, 40)),
+    );
+    assert.ok(
+      rate <= 0.05,
+      `on-topic probes must pass validity on at least 95% (${(rate * 100).toFixed(2)}% invalid): ${falseNegatives.map((item) => item.id).join(", ")}`,
+    );
   } finally {
     setTokenizer(null);
   }
