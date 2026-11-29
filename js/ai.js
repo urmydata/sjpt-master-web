@@ -1,9 +1,25 @@
 /**
  * On-device commentary. Agent B owns this file.
- * M1 reuses the lab (Qwen3.5-2B, kuromoji rules own the finding, the model only rewrites).
- * This function must not edit GradeResult.total, breakdown, keywords, elements, or expected_level.
- * See docs/CONTRACTS.md. Do not change lab/ to make this work; wrap it from here.
+ * Rules own the spans, fixes, and Korean explanations. The model only
+ * rewrites, and only a rewrite the lab accepts is returned as `rewrite`.
+ * This module does not edit GradeResult.
+ * See docs/CONTRACTS.md.
  */
+import { buildComment, completeWithFormat, ruleFindings } from "./ai-comment.js?v=__BUILD_SHA__";
+import { generateRaw, modelIsReady } from "./ai-engine.js?v=__BUILD_SHA__";
+import { peekTokenizer } from "./grader-tokenize.js?v=__BUILD_SHA__";
+
+export { LABEL_AI, LABEL_RULES, judgeAiCase, passRate, tokensFromCase } from "./ai-comment.js?v=__BUILD_SHA__";
+export { describeProgress } from "./ai-progress.js?v=__BUILD_SHA__";
+export {
+  MANAGED_MODEL_IDS,
+  checkCapability,
+  deleteModel,
+  getAiState,
+  prepareModel,
+  warmUp,
+} from "./ai-engine.js?v=__BUILD_SHA__";
+export { warmTokenizer } from "./grader-tokenize.js?v=__BUILD_SHA__";
 
 export class AiNotImplementedError extends Error {
   constructor() {
@@ -13,12 +29,38 @@ export class AiNotImplementedError extends Error {
 }
 
 /**
- * @param {object} _input
- * @param {string} _input.transcript
- * @param {object} _input.question
- * @param {object} _input.grade Already final. Read it, do not return a replacement score.
- * @returns {Promise<{ rewrite: string | null, note: string | null, accepted: boolean }>}
+ * @param {object} input
+ * @param {string} input.transcript
+ * @param {object} input.question
+ * @param {object} [input.grade] Already final. Read it, do not replace the score.
+ * @param {object[]} [input.tokens] kuromoji tokens. Optional when the tokenizer is warm.
+ * @param {{ generate?: (request: object) => Promise<{ raw: string }> }} [options]
+ * @returns {Promise<{ rewrite: string | null, note: string | null, accepted: boolean, label: string | null, findings: object[], naturalness: number | null, repair: string | null, source: string, warnings: string[] }>}
  */
-export async function commentOnAnswer(_input) {
-  throw new AiNotImplementedError();
+export async function commentOnAnswer(input = {}, options = {}) {
+  const transcript = String(input?.transcript || "");
+  const tokenizer = peekTokenizer();
+  const tokens = Array.isArray(input?.tokens)
+    ? input.tokens
+    : tokenizer
+      ? tokenizer.tokenize(transcript)
+      : [];
+  const findings = ruleFindings(transcript, tokens);
+  const generate = options.generate;
+  if (!transcript) return buildComment({ transcript, findings, modelRan: false });
+  if (typeof generate === "function") {
+    try {
+      const outcome = await completeWithFormat(generate, transcript, findings);
+      return buildComment({ transcript, findings, raw: outcome.raw, modelRan: true });
+    } catch {
+      return buildComment({ transcript, findings, modelRan: false });
+    }
+  }
+  if (!modelIsReady()) return buildComment({ transcript, findings, modelRan: false });
+  try {
+    const raw = await generateRaw(transcript, findings);
+    return buildComment({ transcript, findings, raw: raw || "", modelRan: Boolean(raw) });
+  } catch {
+    return buildComment({ transcript, findings, modelRan: false });
+  }
 }

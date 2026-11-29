@@ -1,9 +1,16 @@
 /**
  * Rules-only score. Agent B owns this file.
- * gradeAnswer throws until that work lands. expectedLevel is final.
- * The AI module must not change total, breakdown, or expected_level.
- * See docs/CONTRACTS.md.
+ * expectedLevel is final. The AI module must not change total, breakdown,
+ * keywords, elements, or expected_level. See docs/CONTRACTS.md.
+ *
+ * Keyword hits use the contract stem rule, conjugation variants, a paraphrase
+ * list for model-answer wording, and kuromoji lemmas when a tokenizer is warm
+ * or the attempt carries tokens. Amount is the mora window only. Speech rate
+ * is reported on `pace` (4.0–5.5 mora/s) and does not change the total:
+ * long silences already belong to fluency.
  */
+import { gradeParts } from "./grader-match.js?v=__BUILD_SHA__";
+import { peekTokenizer } from "./grader-tokenize.js?v=__BUILD_SHA__";
 
 export const SCORE_WEIGHTS = {
   keywords: 40,
@@ -75,11 +82,33 @@ export class GraderNotImplementedError extends Error {
 }
 
 /**
- * @param {Attempt} _attempt
- * @returns {GradeResult}
+ * @param {Attempt} attempt
+ * @returns {GradeResult & { pace: { mora: number, moraPerSec: number | null, inBand: boolean | null } }}
  */
-export function gradeAnswer(_attempt) {
-  throw new GraderNotImplementedError();
+export function gradeAnswer(attempt) {
+  const tokenizer = peekTokenizer();
+  const tokenize = tokenizer ? (text) => tokenizer.tokenize(text) : null;
+  const parts = gradeParts(attempt, tokenize);
+  const breakdown = {
+    keywords: parts.keywords.points,
+    amount: parts.amount,
+    fluency: parts.fluency,
+    completion: parts.completion,
+  };
+  const total = breakdown.keywords + breakdown.amount + breakdown.fluency + breakdown.completion;
+  return {
+    total,
+    breakdown,
+    keywords: { matched: parts.keywords.matched, missed: parts.keywords.missed },
+    elements: parts.elements,
+    expected_level: expectedLevel(total),
+    source: "rules",
+    pace: {
+      mora: parts.mora,
+      moraPerSec: parts.pace ? parts.pace.moraPerSec : null,
+      inBand: parts.pace ? parts.pace.inBand : null,
+    },
+  };
 }
 
 /**
