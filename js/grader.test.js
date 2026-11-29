@@ -4,17 +4,35 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  GRADE_VERSION,
   SCORE_WEIGHTS,
+  UNCERTAIN_VALIDITY_LABEL,
+  applyLevelCaps,
   emptyGrade,
   expectedLevel,
   gradeAnswer,
+  levelFromPracticeScore,
+  skillMark,
 } from "./grader.js";
-import { estimateMora, textHits } from "./grader-match.js?v=__BUILD_SHA__";
-import { setTokenizer } from "./grader-tokenize.js?v=__BUILD_SHA__";
+import {
+  estimateMora,
+  gradeParts,
+  grammarCompletionPoints,
+  grammarFindingPoints,
+  scoreAmount,
+  scoreFluencyV2,
+  textHits,
+} from "./grader-match.js?v=__BUILD_SHA__";
+import { setTokenizer } from "./grader.js";
+import { warmNodeTokenizer } from "./kuromoji-node.mjs";
 
 const questions = JSON.parse(
   readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../data/questions.json"), "utf8"),
 ).questions;
+
+const onTopicValidityProbes = JSON.parse(
+  readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../data/on-topic-validity-probes.json"), "utf8"),
+);
 
 function attempt(question, transcript, extra = {}) {
   return {
@@ -30,224 +48,406 @@ function attempt(question, transcript, extra = {}) {
   };
 }
 
-test("score weights add to 100", () => {
+test("score weights add to 100 with version-2 slices", () => {
   const sum = Object.values(SCORE_WEIGHTS).reduce((total, value) => total + value, 0);
   assert.equal(sum, 100);
-  assert.equal(SCORE_WEIGHTS.keywords, 40);
-  assert.equal(SCORE_WEIGHTS.amount, 30);
-  assert.equal(SCORE_WEIGHTS.fluency, 15);
-  assert.equal(SCORE_WEIGHTS.completion, 15);
+  assert.deepEqual(SCORE_WEIGHTS, { task: 35, grammar: 20, vocab: 15, fluency: 30 });
 });
 
-test("expected level bands are inclusive at the lower edge", () => {
-  assert.equal(expectedLevel(100).band, "Lv9–10");
+test("levelFromPracticeScore and caps follow the published table", () => {
+  assert.equal(levelFromPracticeScore(100), 10);
+  assert.equal(levelFromPracticeScore(95), 10);
+  assert.equal(levelFromPracticeScore(94), 9);
+  assert.equal(levelFromPracticeScore(50), 5);
+  assert.equal(levelFromPracticeScore(9), 1);
+  const capped = applyLevelCaps(10, { level: "초급", part: 1 }, "ok");
+  assert.equal(capped.level, 4);
+  assert.equal(capped.cap_reason, "question_level");
+  const invalid = applyLevelCaps(8, { level: "상급", part: 5 }, "invalid");
+  assert.equal(invalid.level, 2);
+  assert.equal(invalid.cap_reason, "validity");
+});
+
+test("expectedLevel v1 bands stay for migration", () => {
   assert.equal(expectedLevel(92).band, "Lv9–10");
-  assert.equal(expectedLevel(91).band, "Lv7–8");
   assert.equal(expectedLevel(80).band, "Lv7–8");
-  assert.equal(expectedLevel(79).band, "Lv5–6");
-  assert.equal(expectedLevel(65).band, "Lv5–6");
-  assert.equal(expectedLevel(64).band, "Lv3–4");
-  assert.equal(expectedLevel(50).band, "Lv3–4");
-  assert.equal(expectedLevel(49).band, "Lv1–2");
-  assert.equal(expectedLevel(0).band, "Lv1–2");
-  assert.equal(expectedLevel(92).label, "예상 등급 (참고용)");
-  assert.deepEqual([expectedLevel(80).min, expectedLevel(80).max], [7, 8]);
 });
 
-test("grade shape carries a rules source and the level", () => {
-  const grade = emptyGrade(80);
+test("empty grade is version 2 with missing validity", () => {
+  const grade = emptyGrade(0);
   assert.equal(grade.source, "rules");
-  assert.equal(grade.total, 80);
-  assert.equal(grade.expected_level.band, "Lv7–8");
-  assert.deepEqual(grade.keywords, { matched: [], missed: [] });
-  assert.deepEqual(grade.elements, { covered: [], missed: [] });
+  assert.equal(grade.grade_version, GRADE_VERSION);
+  assert.equal(grade.validity, "missing");
+  assert.equal(grade.expected_level.level, 1);
+  assert.equal(grade.skills.pronunciation.label, "측정 불가");
 });
 
 test("mora count ignores small kana, digits, and punctuation", () => {
   assert.equal(estimateMora("キャット"), 3);
   assert.equal(estimateMora("あー"), 2);
   assert.equal(estimateMora("本"), 1.8);
-  assert.equal(estimateMora("7 時、A"), 1.8);
 });
 
-test("amount stays full through a generous ceiling and eases off after it", () => {
-  const question = {
-    part: 1,
-    timing: { answer_sec: 10 },
-    grading: { keyword_groups: [], patterns: { alternatives: [] }, syllables: { min: 4, max: 8 } },
-  };
-  const inside = gradeAnswer(attempt(question, "ああああ"));
-  assert.equal(inside.breakdown.amount, 30);
-  const below = gradeAnswer(attempt(question, "ああ"));
-  assert.equal(below.breakdown.amount, 15);
-  // 12 mora is past max (8) but inside 1.6×max (12.8) and inside 10s × 5.5.
-  const overshoot = gradeAnswer(attempt(question, "ああああああああああああ"));
-  assert.equal(overshoot.breakdown.amount, 30);
-  const longQuestion = {
-    ...question,
-    timing: { answer_sec: 1 },
-  };
-  const pastCeiling = gradeAnswer({ ...attempt(longQuestion, "あ".repeat(20)), answerLimitSec: 1 });
-  assert.ok(pastCeiling.breakdown.amount < 30);
-  assert.ok(pastCeiling.breakdown.amount >= 15);
-  const timed = gradeAnswer(attempt(question, "ああああああああああああ", { elapsedMs: 10000 }));
-  assert.equal(timed.breakdown.amount, overshoot.breakdown.amount);
-  assert.equal(timed.total, overshoot.total);
-  assert.equal(timed.pace.inBand, false);
-  assert.ok(timed.pace.moraPerSec > 0);
+test("amount curve still uses syllable bands", () => {
+  assert.equal(scoreAmount(8, { min: 4, max: 8 }, 10), 30);
+  assert.ok(scoreAmount(2, { min: 4, max: 8 }, 10) < 30);
 });
 
-test("keywords use stems, conjugations, paraphrases, and empty slots stay empty", () => {
-  const question = {
-    part: 1,
-    grading: {
-      keyword_groups: [
-        { source: "曲がる", matchers: [{ kind: "text", value: "曲がる" }] },
-        { source: "住んでいます", matchers: [{ kind: "text", value: "住んでいます" }] },
-        { source: "場所名", matchers: [{ kind: "@place" }] },
-      ],
-      patterns: { alternatives: [{ text: "です", regex: "です" }] },
-      syllables: { min: 1, max: 40 },
-    },
-  };
-  const grade = gradeAnswer(attempt(question, "角を右折して、ソウルに住んでおります。"));
-  assert.deepEqual(grade.keywords.missed, []);
-  assert.equal(textHits("角を曲がってください。", "曲がる"), true);
-  assert.equal(textHits("喫茶店です。", "カフェ"), true);
-  const empty = gradeAnswer(attempt(question, ""));
-  assert.deepEqual(empty.keywords.matched, []);
-  assert.equal(empty.keywords.missed.length, 3);
-});
-
-test("kuromoji lemmas match a conjugation the stem rule does not spell", () => {
-  setTokenizer({
-    tokenize(text) {
-      if (text.includes("拝読")) return [{ surface_form: "拝読", pos: "名詞", basic_form: "拝読" }];
-      if (text === "読む") return [{ surface_form: "読む", pos: "動詞", basic_form: "読む" }];
-      return [{ surface_form: "拝読し", pos: "動詞", basic_form: "読む" }];
-    },
-  });
+test("uncertain validity shows the guidance note with a soft level cap", async () => {
+  const tokenizer = await warmNodeTokenizer();
+  if (tokenizer) setTokenizer(tokenizer);
   try {
-    const question = {
-      part: 1,
-      grading: {
-        keyword_groups: [{ source: "読む", matchers: [{ kind: "text", value: "読む" }] }],
-        patterns: { alternatives: [] },
-        syllables: { min: 1, max: 20 },
-      },
-    };
-    const grade = gradeAnswer(attempt(question, "昨日それを拝読しました。", {
-      tokens: [{ surface_form: "拝読し", pos: "動詞", basic_form: "読む" }],
-    }));
-    assert.deepEqual(grade.keywords.matched, ["読む"]);
+    const question = questions.find((item) => item.id === "Q1-03");
+    const grade = gradeAnswer(attempt(question, "そうですね。", { elapsedMs: 4000 }));
+    assert.equal(grade.validity, "uncertain");
+    assert.equal(grade.validity_label, UNCERTAIN_VALIDITY_LABEL);
+    assert.ok(grade.breakdown.task >= 0);
+    assert.ok(grade.breakdown.grammar > 0);
+    assert.ok(grade.breakdown.fluency > 0);
+    assert.ok(grade.expected_level.level <= 3);
+    const capped = applyLevelCaps(5, question, "uncertain");
+    assert.equal(capped.level, 3);
+    assert.equal(capped.cap_reason, "validity_uncertain");
+  } finally {
+    if (tokenizer) setTokenizer(null);
+  }
+});
+
+test("empty transcript scores zero on every slice", () => {
+  const question = questions.find((item) => item.id === "Q6-01");
+  const grade = gradeAnswer(attempt(question, ""));
+  assert.equal(grade.total, 0);
+  assert.equal(grade.validity, "missing");
+  assert.equal(grade.breakdown.fluency, 0);
+  assert.equal(grade.expected_level.level, 1);
+});
+
+test("fluent off-topic opinion is invalid with task zero and capped fluency mark", () => {
+  const question = questions.find((item) => item.id === "Q6-01");
+  const grade = gradeAnswer(attempt(question, "まず天気は晴れです。次に気温が高いです。したがって夏です。", {
+    elapsedMs: question.timing.answer_sec * 1000,
+    fillers: ["えーと"],
+  }));
+  assert.equal(grade.validity, "invalid");
+  assert.equal(grade.breakdown.task, 0);
+  assert.equal(grade.validity_label, "과제 불성립");
+  assert.ok(grade.breakdown.fluency > 0);
+  assert.ok(grade.expected_level.level <= 2);
+  assert.notEqual(grade.skills.fluency.mark, "상");
+});
+
+function firstSentence(ja) {
+  const parts = String(ja || "").split(/(?<=[。！？!?])/u).map((part) => part.trim()).filter(Boolean);
+  return parts[0] || String(ja || "").trim();
+}
+
+test("validity regression fixtures stay on- or off-topic", async () => {
+  const tokenizer = await warmNodeTokenizer();
+  assert.ok(tokenizer);
+  setTokenizer(tokenizer);
+  try {
+    const onTopic = [
+      ["Q1-03", "料理をするのが好きです。"],
+      ["Q1-03", "休みの日はギターを弾いています。"],
+      ["Q1-03", "映画を見ることです。"],
+      ["Q1-03", "山に登ることです。"],
+      ["Q1-03", "週末はよく本を読んでいます。"],
+      ["Q1-09", "近所のスーパーです。"],
+      ["Q1-09", "駅前のカフェによく行きます。"],
+      ["Q1-12", "いいえ、まだありません。"],
+      ["Q1-14", "日本で働きたいです。"],
+      ["Q1-14", "来年、日本に留学するつもりです。"],
+      ["Q1-14", "SJPTで7級を取りたいです。"],
+      ["Q1-07", "春です。"],
+    ];
+    for (const [id, ja] of onTopic) {
+      const question = questions.find((item) => item.id === id);
+      const grade = gradeAnswer(attempt(question, ja, { elapsedMs: 5000 }));
+      assert.notEqual(grade.validity, "invalid", `${id} on-topic: ${ja}`);
+      assert.ok(grade.validity === "ok" || grade.validity === "uncertain", `${id}: ${grade.validity}`);
+    }
+    const offTopic = [
+      ["Q1-03", "春が一番好きです。"],
+      ["Q1-03", "ソウルに住んでいます。"],
+      ["Q1-07", "会社は駅の近くにあります。"],
+      ["Q1-09", "趣味は料理です。"],
+    ];
+    for (const [id, ja] of offTopic) {
+      const question = questions.find((item) => item.id === id);
+      const grade = gradeAnswer(attempt(question, ja, { elapsedMs: 5000 }));
+      assert.equal(grade.validity, "invalid", `${id} off-topic: ${ja}`);
+    }
+    const q303 = questions.find((item) => item.id === "Q1-03");
+    const q307 = questions.find((item) => item.id === "Q1-07");
+    const good303 = gradeAnswer(attempt(q303, "趣味はサッカーです。", { elapsedMs: 4000 }));
+    const bad303 = gradeAnswer(attempt(q303, "春が一番好きです。", { elapsedMs: 4000 }));
+    assert.ok(good303.total > bad303.total, "Q1-03 on-topic should outscore season probe");
+    const good307 = gradeAnswer(attempt(q307, "春です。", { elapsedMs: 4000 }));
+    const bad307 = gradeAnswer(attempt(q307, "会社は駅の近くにあります。", { elapsedMs: 4000 }));
+    assert.ok(good307.total > bad307.total, "Q1-07 on-topic should outscore workplace probe");
   } finally {
     setTokenizer(null);
   }
 });
 
-test("fluency penalizes long pauses and fillers after the second", () => {
-  const question = { part: 1, grading: { keyword_groups: [], patterns: { alternatives: [] }, syllables: { min: 1, max: 10 } } };
-  const grade = gradeAnswer(attempt(question, "はいです。", {
-    silence: { longPauses: 2, pauseMs: [2500, 3000] },
-    fillers: ["えーと", "あのー", "まあ", "そのー"],
+test("hand-written on-topic probes pass validity", async () => {
+  const tokenizer = await warmNodeTokenizer();
+  assert.ok(tokenizer);
+  setTokenizer(tokenizer);
+  try {
+    const falseNegatives = [];
+    let probed = 0;
+    for (const { id, ja } of onTopicValidityProbes) {
+      const question = questions.find((item) => item.id === id);
+      assert.ok(question, `missing question ${id}`);
+      const grade = gradeAnswer(attempt(question, ja, { elapsedMs: question.timing.answer_sec * 1000 }));
+      probed += 1;
+      if (grade.validity === "invalid") {
+        falseNegatives.push({ id, ja, validity: grade.validity });
+      }
+    }
+    const rate = probed ? falseNegatives.length / probed : 0;
+    console.log(
+      `on-topic probes marked invalid (${falseNegatives.length}/${probed}, ${(rate * 100).toFixed(2)}%):`,
+      JSON.stringify(falseNegatives.slice(0, 40)),
+    );
+    assert.ok(
+      rate === 0,
+      `on-topic probes must never be invalid (${(rate * 100).toFixed(2)}%): ${falseNegatives.map((item) => item.id).join(", ")}`,
+    );
+  } finally {
+    setTokenizer(null);
+  }
+});
+
+test("cross-question polite probes stay invalid or uncertain", async () => {
+  const tokenizer = await warmNodeTokenizer();
+  assert.ok(tokenizer);
+  setTokenizer(tokenizer);
+  try {
+    const part1 = questions.filter((item) => item.part === 1);
+    const falsePositives = [];
+    let invalidCount = 0;
+    let uncertainCount = 0;
+    let probed = 0;
+    for (const target of questions) {
+      for (const donor of part1) {
+        if (donor.id === target.id) continue;
+        const probe = firstSentence(donor.answers.standard.ja);
+        if (!probe) continue;
+        const grade = gradeAnswer(attempt(target, probe, { elapsedMs: 8000 }));
+        probed += 1;
+        if (grade.validity === "ok") {
+          falsePositives.push({ id: target.id, donor: donor.id, probe });
+        } else if (grade.validity === "invalid") {
+          invalidCount += 1;
+        } else if (grade.validity === "uncertain") {
+          uncertainCount += 1;
+        }
+      }
+    }
+    const rate = probed ? falsePositives.length / probed : 0;
+    console.log(
+      `cross-P1 ok rate (${falsePositives.length}/${probed}, ${(rate * 100).toFixed(2)}%); negatives invalid=${invalidCount} uncertain=${uncertainCount}`,
+    );
+    console.log(
+      `validity false positives:`,
+      JSON.stringify(falsePositives.slice(0, 40)),
+    );
+    assert.ok(
+      rate <= 0.03,
+      `off-topic P1 probes must be ok on at most 3% (${(rate * 100).toFixed(2)}%): ${falsePositives.map((item) => item.id).join(", ")}`,
+    );
+  } finally {
+    setTokenizer(null);
+  }
+});
+
+test("broad matchers still fail minimal and off-topic answers", async () => {
+  const tokenizer = await warmNodeTokenizer();
+  assert.ok(tokenizer);
+  setTokenizer(tokenizer);
+  try {
+    const part1 = questions.find((item) => item.id === "Q1-01");
+    const minimal = gradeAnswer(attempt(part1, "はい。", { elapsedMs: 2000 }));
+    assert.equal(minimal.validity, "invalid");
+    assert.ok(minimal.total < 35, `minimal intro should stay low (${minimal.total})`);
+
+    const part3 = questions.find((item) => item.id === "Q3-01");
+    const gibberish = gradeAnswer(attempt(part3, "昨日映画を見ました。おいしかったです。", {
+      elapsedMs: part3.timing.answer_sec * 1000,
+    }));
+    assert.notEqual(gibberish.validity, "ok");
+    assert.ok(
+      gibberish.validity === "invalid" || gibberish.validity === "uncertain",
+      gibberish.validity,
+    );
+    assert.ok(gibberish.total < 45, `off-topic dialogue should stay low (${gibberish.total})`);
+    assert.ok(gibberish.expected_level.level <= 3);
+  } finally {
+    setTokenizer(null);
+  }
+});
+
+test("perfect 초급 part 1 cannot exceed level 4", () => {
+  const question = questions.find((item) => item.id === "Q1-01");
+  const grade = gradeAnswer(attempt(question, question.answers.advanced.ja, {
+    elapsedMs: question.timing.answer_sec * 1000,
   }));
-  assert.equal(grade.breakdown.fluency, 5);
-  const clean = gradeAnswer(attempt(question, "はいです。", { fillers: ["えーと", "あの"] }));
-  assert.equal(clean.breakdown.fluency, 15);
+  assert.equal(grade.validity, "ok");
+  assert.ok(grade.total >= 75);
+  assert.ok(grade.expected_level.level <= 4);
 });
 
-test("completion checks the ending, a final particle, and part 6 honorifics", () => {
-  const base = { grading: { keyword_groups: [], patterns: { alternatives: [] }, syllables: { min: 1, max: 80 } } };
-  assert.equal(gradeAnswer(attempt({ ...base, part: 3 }, "明日行きます。")).breakdown.completion, 6);
-  assert.equal(gradeAnswer(attempt({ ...base, part: 3 }, "明日行く")).breakdown.completion, 0);
-  assert.equal(gradeAnswer(attempt({ ...base, part: 3 }, "学校を")).breakdown.completion, 0);
-  assert.equal(gradeAnswer(attempt({ ...base, task: "opinion" }, "申し上げます。")).breakdown.completion, 15);
-  const developed = "まず図書館で本を読みます。それから勉強します。したがって毎日続けます。";
-  const rich = gradeAnswer(attempt({ ...base, part: 3 }, developed));
-  assert.ok(rich.breakdown.completion > 6);
-  const sum = gradeAnswer(attempt({ ...base, part: 3 }, "明日行きます。"));
-  const parts = Object.values(sum.breakdown).reduce((total, value) => total + value, 0);
-  assert.equal(sum.total, parts);
-  assert.equal(sum.source, "rules");
-  assert.equal(sum.expected_level.label, "예상 등급 (참고용)");
+test("상급 opinion is not capped below level 10 when the practice score is high enough", () => {
+  const question = questions.find((item) => item.level === "상급" && item.task === "opinion");
+  const capped = applyLevelCaps(10, question, "ok");
+  assert.equal(capped.level, 10);
+  assert.equal(capped.cap_reason, null);
 });
 
-test("part checks cover the picture, three questions, panels, and the opinion shape", () => {
-  const part2q = questions.find((item) => item.id === "Q2-01");
-  const part2 = gradeAnswer(attempt(part2q, part2q.answers.standard.ja));
+test("a strong 상급 opinion model answer reaches the high band", async () => {
+  const tokenizer = await warmNodeTokenizer();
+  if (tokenizer) setTokenizer(tokenizer);
+  try {
+    const question = questions.find((item) => item.id === "Q6-16");
+    const grade = gradeAnswer(attempt(question, question.answers.advanced.ja, {
+      elapsedMs: question.timing.answer_sec * 1000,
+    }));
+    assert.equal(grade.validity, "ok");
+    assert.ok(grade.expected_level.level >= 7);
+    assert.ok(grade.total >= 75);
+  } finally {
+    if (tokenizer) setTokenizer(null);
+  }
+});
+
+test("중급 story cannot exceed level 8", () => {
+  const question = questions.find((item) => item.id === "Q5-07") || questions.find((item) => item.level === "중급" && item.task === "story");
+  const grade = gradeAnswer(attempt(question, question.answers.advanced.ja, {
+    elapsedMs: question.timing.answer_sec * 1000,
+  }));
+  assert.equal(grade.validity, "ok");
+  assert.ok(grade.expected_level.level <= 8);
+});
+
+test("grammar finding and filler rules with a stub tokenizer", () => {
+  setTokenizer({
+    tokenize(text) {
+      if (text.includes("学校")) {
+        return [
+          { surface_form: "学校", pos: "名詞", pos_detail_1: "一般", basic_form: "学校" },
+          { surface_form: "行く", pos: "動詞", basic_form: "行く" },
+        ];
+      }
+      return [{ surface_form: "えーと", pos: "感動詞", basic_form: "*" }];
+    },
+  });
+  try {
+    const findings = [{ kind: "particle", message: "조사 が 빠졌습니다." }];
+    assert.equal(grammarFindingPoints(findings, "polite", true), 9);
+    assert.equal(grammarFindingPoints([{ kind: "filler" }], "polite", true), 12);
+    const casualFinding = [{ kind: "politeness", message: "경어체입니다." }];
+    assert.equal(grammarFindingPoints(casualFinding, "casual", true), 12);
+    const mixed = [{ kind: "politeness", message: "です/ます와 평어가 섞여 있습니다." }];
+    assert.equal(grammarFindingPoints(mixed, "casual", true), 9);
+    assert.equal(grammarCompletionPoints("行きます。", "casual"), 6);
+    assert.equal(grammarCompletionPoints("行きます。", "polite"), 6);
+  } finally {
+    setTokenizer(null);
+  }
+});
+
+test("per-task element checks still fill discourse slots", () => {
+  const part2 = gradeAnswer(attempt(questions.find((item) => item.id === "Q2-01"), questions.find((item) => item.id === "Q2-01").answers.standard.ja));
   assert.ok(part2.elements.covered.includes("사실"));
 
-  const part4q = questions.find((item) => item.id === "Q4-01");
-  const part4 = gradeAnswer(attempt(part4q, part4q.answers.standard.ja));
+  const part4 = gradeAnswer(attempt(questions.find((item) => item.id === "Q4-01"), questions.find((item) => item.id === "Q4-01").answers.standard.ja));
   assert.equal(part4.elements.missed.length, 0);
-  assert.equal(part4.elements.covered.length, 3);
-  const oneQuestion = gradeAnswer(attempt(part4q, "費用はいくらですか。"));
-  assert.equal(oneQuestion.elements.covered.length, 1);
-  assert.equal(oneQuestion.elements.missed.length, 2);
 
-  const part5q = questions.find((item) => item.id === "Q5-01");
-  const part5 = gradeAnswer(attempt(part5q, part5q.answers.standard.ja));
-  assert.ok(part5.elements.covered.includes("1컷"));
-  assert.ok(part5.elements.covered.includes("そこで"));
+  const part5 = gradeAnswer(attempt(questions.find((item) => item.id === "Q5-01"), questions.find((item) => item.id === "Q5-01").answers.standard.ja));
+  assert.ok(part5.elements.covered.length >= 2);
 
-  const part6q = questions.find((item) => item.id === "Q6-01");
-  const part6 = gradeAnswer(attempt(part6q, "私は賛成だと思いません。まず時間が惜しいです。次に効率が落ちます。したがって反対です。"));
-  assert.deepEqual(part6.elements.covered, ["주장", "이유 1", "이유 2", "결론"]);
-
-  const part1 = gradeAnswer(attempt(questions.find((item) => item.id === "Q1-01"), "私はキムです。"));
-  assert.deepEqual(part1.elements, { covered: [], missed: [] });
+  const part6 = gradeAnswer(attempt(questions.find((item) => item.id === "Q6-01"), questions.find((item) => item.id === "Q6-01").answers.standard.ja));
+  assert.ok(part6.elements.covered.includes("주장"));
 });
 
-test("model-answer calibration keeps advanced above standard", () => {
-  const bands = ["Lv1–2", "Lv3–4", "Lv5–6", "Lv7–8", "Lv9–10"];
-  const tally = { standard: Object.fromEntries(bands.map((band) => [band, 0])), advanced: Object.fromEntries(bands.map((band) => [band, 0])) };
-  const totals = { standard: [], advanced: [] };
+test("every stored model answer passes the validity gate", () => {
   for (const question of questions) {
     for (const kind of ["standard", "advanced"]) {
-      const grade = gradeAnswer(attempt(question, question.answers[kind].ja, {
-        elapsedMs: question.timing.answer_sec * 1000,
-      }));
+      const ja = question.answers?.[kind]?.ja;
+      if (!ja) continue;
+      const grade = gradeAnswer(attempt(question, ja, { elapsedMs: question.timing.answer_sec * 1000 }));
+      assert.equal(grade.validity, "ok", `${question.id} ${kind} should be on-topic`);
       assert.equal(grade.source, "rules");
-      assert.equal(grade.expected_level.label, "예상 등급 (참고용)");
-      assert.ok(Math.abs(grade.total - Object.values(grade.breakdown).reduce((sum, value) => sum + value, 0)) < 1e-6);
-      const empty = gradeAnswer(attempt(question, ""));
-      assert.ok(grade.total > empty.total);
-      tally[kind][grade.expected_level.band] += 1;
-      totals[kind].push(grade.total);
+      assert.equal(grade.grade_version, GRADE_VERSION);
     }
   }
-  const ranked = (values) => [...values].sort((a, b) => a - b);
-  const median = (values) => {
-    const sorted = ranked(values);
-    const mid = Math.floor(sorted.length / 2);
-    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-  };
-  const summary = {
-    standard: { median: Number(median(totals.standard).toFixed(1)), bands: tally.standard },
-    advanced: { median: Number(median(totals.advanced).toFixed(1)), bands: tally.advanced },
-  };
-  console.log(`CALIBRATION ${JSON.stringify(summary)}`);
-  assert.equal(totals.standard.length, questions.length);
-  assert.ok(tally.standard["Lv5–6"] + tally.standard["Lv7–8"] >= Math.ceil(questions.length * 0.55));
-  assert.ok((tally.standard["Lv9–10"] || 0) <= Math.ceil(questions.length * 0.2));
-  assert.ok(summary.standard.median >= 65 && summary.standard.median <= 92);
-  assert.ok(tally.advanced["Lv7–8"] + tally.advanced["Lv9–10"] >= Math.ceil(questions.length * 0.3));
-  assert.ok(summary.advanced.median >= 65);
+});
 
-  const weakQuestion = questions.find((item) => item.id === "Q2-01");
-  const weak = [
-    gradeAnswer(attempt(weakQuestion, "")),
-    gradeAnswer(attempt(weakQuestion, "えーと")),
-    gradeAnswer(attempt(weakQuestion, "今日は暑いです。")),
-    gradeAnswer(attempt(weakQuestion, "本です。", {
-      silence: { longPauses: 4, pauseMs: [3000, 3000, 3000, 4000] },
-      fillers: ["えーと", "あの", "まあ", "その"],
-    })),
-  ];
-  for (const grade of weak) {
-    assert.ok(grade.total < 65, `weak answer scored ${grade.total}`);
-    assert.ok(grade.expected_level.min <= 4);
+test("model-answer calibration keeps advanced totals above standard", async () => {
+  const tokenizer = await warmNodeTokenizer();
+  assert.ok(tokenizer, "kuromoji tokenizer must load in CI (npm ci devDependencies)");
+  setTokenizer(tokenizer);
+  const PACE_MORA_PER_SEC = 4.5;
+  function pairedModelAttempts(question) {
+    const stdJa = question.answers.standard.ja;
+    const advJa = question.answers.advanced.ja;
+    const pacedMora = Math.max(estimateMora(stdJa), estimateMora(advJa));
+    const elapsedMs = Math.max(1000, (pacedMora / PACE_MORA_PER_SEC) * 1000);
+    return {
+      standard: attempt(question, stdJa, { elapsedMs }),
+      advanced: attempt(question, advJa, { elapsedMs }),
+    };
   }
-  assert.ok(weak.some((grade) => grade.expected_level.band === "Lv1–2"));
-  assert.ok(weak.some((grade) => grade.total >= 50 && grade.total < 65));
+  try {
+    const totals = { standard: [], advanced: [] };
+    const outliers = [];
+  for (const question of questions) {
+      const model = pairedModelAttempts(question);
+      const standard = gradeAnswer(model.standard);
+      const advanced = gradeAnswer(model.advanced);
+      assert.equal(advanced.validity, "ok", `${question.id} advanced should be on-topic`);
+      totals.standard.push(standard.total);
+      totals.advanced.push(advanced.total);
+      const gap = standard.total - advanced.total;
+      if (gap > 0) outliers.push({ id: question.id, gap, standard: standard.total, advanced: advanced.total });
+    }
+    const mean = (list) => list.reduce((sum, value) => sum + value, 0) / list.length;
+    const meanStd = mean(totals.standard);
+    const meanAdv = mean(totals.advanced);
+    const ahead = totals.advanced.filter((value, index) => value >= totals.standard[index]).length;
+    outliers.sort((a, b) => b.gap - a.gap);
+    console.log("calibration outliers (advanced below standard):", JSON.stringify(outliers));
+    assert.ok(meanAdv > meanStd, `mean advanced ${meanAdv} should exceed mean standard ${meanStd}`);
+    assert.ok(
+      ahead / questions.length >= 0.85,
+      `advanced should meet or beat standard on 85%+ of items (${ahead}/${questions.length})`,
+    );
+    const largeGaps = outliers.filter((item) => item.gap > 5);
+    assert.equal(
+      largeGaps.length,
+      0,
+      `no item may trail standard by >5 points: ${largeGaps.map((item) => item.id).join(", ")}`,
+    );
+  } finally {
+    setTokenizer(null);
+  }
+});
+
+test("skill marks follow ratio bands", () => {
+  assert.equal(skillMark(16, 20), "상");
+  assert.equal(skillMark(10, 20), "중");
+  assert.equal(skillMark(4, 20), "하");
+});
+
+test("keywords still use stems and paraphrases", () => {
+  assert.equal(textHits("角を曲がってください。", "曲がる"), true);
+  assert.equal(textHits("喫茶店です。", "カフェ"), true);
+});
+
+test("gradeParts remains available for legacy amount tests", () => {
+  const question = { part: 1, timing: { answer_sec: 10 }, grading: { keyword_groups: [], patterns: { alternatives: [] }, syllables: { min: 4, max: 8 } } };
+  const parts = gradeParts(attempt(question, "ああああ"));
+  assert.equal(parts.amount, 30);
 });

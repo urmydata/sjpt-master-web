@@ -140,6 +140,15 @@ export function historyRecord({ question, grade, transcript, timestamp = Date.no
     source: grade?.source ?? "rules",
     audio_id: audioId,
   };
+  if (grade?.grade_version === 2) {
+    record.grade_version = 2;
+    record.validity = grade.validity ?? null;
+    record.validity_label = grade.validity_label ?? null;
+    record.skills = grade.skills ?? null;
+    record.grammar_source = grade.grammar_source ?? null;
+    record.vocab_source = grade.vocab_source ?? null;
+    record.grammar_warning = grade.grammar_warning ?? null;
+  }
   if (ai) record.ai = ai;
   return record;
 }

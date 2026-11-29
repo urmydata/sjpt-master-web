@@ -8,20 +8,31 @@
 const DICT_URL = "https://cdn.jsdelivr.net/npm/@aiktb/kuromoji@1.0.2/dict/";
 const KUROMOJI_URL = "https://esm.sh/@patdx/kuromoji@1.0.4";
 
-let tokenizer = null;
+const TOKENIZER_KEY = "__sjptKuromojiTokenizer";
+
+function readTokenizer() {
+  return globalThis[TOKENIZER_KEY] ?? null;
+}
+
+function writeTokenizer(next) {
+  if (next) globalThis[TOKENIZER_KEY] = next;
+  else delete globalThis[TOKENIZER_KEY];
+  return next || null;
+}
+
 let tokenizerPromise = null;
 
 export function peekTokenizer() {
-  return tokenizer;
+  return readTokenizer();
 }
 
 export function setTokenizer(next) {
-  tokenizer = next || null;
-  return tokenizer;
+  return writeTokenizer(next || null);
 }
 
 export async function warmTokenizer() {
-  if (tokenizer) return tokenizer;
+  const existing = readTokenizer();
+  if (existing) return existing;
   if (!tokenizerPromise) {
     tokenizerPromise = import(KUROMOJI_URL)
       .then(async (kuromoji) => {
@@ -36,7 +47,7 @@ export async function warmTokenizer() {
           },
         });
         const built = await builder.build();
-        tokenizer = built;
+        writeTokenizer(built);
         return built;
       })
       .catch((error) => {

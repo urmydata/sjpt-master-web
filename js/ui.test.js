@@ -93,8 +93,10 @@ test("timer and score helpers", () => {
   assert.equal(live.clock, "0:18");
   assert.equal(live.counting, true);
   assert.equal(timerModel({ phase: "listening" }, { timing: { prep_sec: 0, answer_sec: 10 } }).clock, "–");
-  const rows = breakdownRows({ keywords: 32, amount: 20, fluency: 15, completion: 10 });
-  assert.deepEqual(rows.map((row) => row.max), [40, 30, 15, 15]);
+  const legacy = breakdownRows({ keywords: 32, amount: 20, fluency: 15, completion: 10 }, 1);
+  assert.deepEqual(legacy.map((row) => row.max), [40, 30, 15, 15]);
+  const modern = breakdownRows({ task: 30, grammar: 18, vocab: 12, fluency: 25 }, 2);
+  assert.deepEqual(modern.map((row) => row.max), [35, 20, 15, 30]);
   assert.equal(scoreBadge(null).label, "미응시");
   assert.equal(scoreBadge({ score: 82 }).tone, "done");
   assert.equal(scoreBadge({ score: 64 }).tone, "weak");
@@ -154,6 +156,17 @@ test("model cache state and device check do not require a GPU", async () => {
   assert.equal(device.webgpu.label, "WebGPU 없음");
   assert.equal(device.memory, 8);
   assert.match(device.browser.label, /Chrome/);
+});
+
+test("uncertain validity alert fits narrow result layouts", async () => {
+  const { UNCERTAIN_VALIDITY_LABEL } = await import("./grader.js");
+  const css = readFileSync(new URL("../css/style.css", import.meta.url), "utf8");
+  const ui = readFileSync(new URL("./ui.js", import.meta.url), "utf8");
+  assert.ok(ui.includes("validity_label"));
+  assert.ok(ui.includes('class: "alert"'));
+  assert.match(css, /\.alert[\s\S]*overflow-wrap:\s*anywhere/);
+  assert.match(css, /@media \(max-width: 360px\)[\s\S]*\.alert/);
+  assert.ok(UNCERTAIN_VALIDITY_LABEL.length > 20);
 });
 
 test("the shell keeps the lab link, build stamp, and cache-bust imports", async () => {

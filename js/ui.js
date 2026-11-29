@@ -12,7 +12,7 @@
 
 import * as aiApi from "./ai.js?v=__BUILD_SHA__";
 import { LEVELS, PART_META, loadQuestions, questionsByPart } from "./content.js?v=__BUILD_SHA__";
-import { EXPECTED_LEVEL_LABEL, gradeAnswer } from "./grader.js?v=__BUILD_SHA__";
+import { DISCLAIMER_KO, gradeAnswer } from "./grader.js?v=__BUILD_SHA__";
 import { createPracticeSession } from "./practice.js?v=__BUILD_SHA__";
 import { matchRoute } from "./route.js?v=__BUILD_SHA__";
 import { playBlob, speakJapanese, stopSpeaking } from "./speech.js?v=__BUILD_SHA__";
@@ -47,7 +47,9 @@ import {
   breakdownRows,
   filterQuestions,
   formatScore,
+  resultHeadline,
   scoreBadge,
+  skillRows,
   timerModel,
   transcriptPieces,
 } from "./views/report.js?v=__BUILD_SHA__";
@@ -728,9 +730,7 @@ function renderResult(bank) {
     return h("section", { class: "card", "data-screen": "result" }, [
       h("h2", {}, ["결과"]),
       h("p", {}, ["아직 이번 연습의 채점 결과가 없습니다."]),
-      h("p", { class: "muted" }, [
-        "점수는 규칙만으로 계산됩니다. 키워드·문형 40, 발화량 30, 유창성 15, 완성·경어 15. AI 코멘트는 점수를 바꾸지 않습니다. 예상 등급은 참고용입니다.",
-      ]),
+      h("p", { class: "muted" }, [DISCLAIMER_KO]),
       h("p", {}, [h("a", { href: "#/" }, ["문제로 돌아가기"])]),
     ]);
   }
@@ -739,28 +739,39 @@ function renderResult(bank) {
   const presentation = aiPresentation(item.ai);
   const findings = presentation.findings || [];
   const reference = question ? renderAnswerReference(question) : null;
+  const headline = resultHeadline(item);
+  const skills = skillRows(item.skills);
   return h("section", { "data-screen": "result" }, [
     h("p", { class: "back" }, [h("a", { href: "#/" }, ["문제로 돌아가기"])]),
     h("h2", {}, ["결과"]),
     h("p", { class: "meta" }, [resultMeta(item, question)]),
+    item.validity_label ? h("p", { class: "alert", role: "status" }, [item.validity_label]) : null,
+    h("p", { class: "disclaimer" }, [DISCLAIMER_KO]),
     h("div", { class: "result-top" }, [
       h("div", { class: "card score-card" }, [
+        h("p", { class: "eyebrow" }, [headline.levelLabel]),
+        h("p", { class: "level-main" }, [h("strong", {}, [headline.band])]),
         h("p", { class: "score" }, [
+          h("span", { class: "score-label" }, [`${headline.practiceLabel} `]),
           h("span", { class: "score-num" }, [formatScore(item.score)]),
           h("span", { class: "score-den" }, [" / 100"]),
         ]),
-        h("p", { class: "level-line" }, [
-          item.expected_level?.label || EXPECTED_LEVEL_LABEL,
-          " ",
-          h("strong", {}, [item.expected_level?.band || "–"]),
-        ]),
       ]),
       h("div", { class: "card" }, [
-        h("h3", {}, ["항목"]),
-        renderBreakdown(item.breakdown),
+        h("h3", {}, [headline.v1 ? "항목" : "앱 연습 배점"]),
+        renderBreakdown(item.breakdown, item.grade_version),
+        headline.v1 ? null : h("div", { class: "skill-marks" }, [
+          h("h4", {}, ["문항 기준"]),
+          h("ul", { class: "skill-list" }, skills.map((row) => h("li", {}, [
+            h("span", {}, [row.label]),
+            " ",
+            h("strong", {}, [row.detail === "측정 불가" ? row.detail : row.mark ?? row.detail]),
+          ]))),
+        ]),
       ]),
     ]),
-    h("p", { class: "source-note" }, ["점수는 규칙으로 계산했습니다. AI 코멘트는 이 숫자를 바꾸지 않습니다."]),
+    item.grammar_warning ? h("p", { class: "muted" }, [item.grammar_warning]) : null,
+    h("p", { class: "source-note" }, ["점수는 규칙으로 계산했습니다. AI 코멘트는 점수와 레벨을 바꾸지 않습니다."]),
     question?.image ? zoomFigure(question.image, `${question.title} 그림`) : null,
     ...(reference ?? []),
     h("div", { class: "pair" }, [
@@ -795,8 +806,8 @@ function resultMeta(item, question) {
   return [title, item.level, when].filter(Boolean).join(" · ");
 }
 
-function renderBreakdown(breakdown) {
-  const rows = breakdownRows(breakdown);
+function renderBreakdown(breakdown, gradeVersion) {
+  const rows = breakdownRows(breakdown, gradeVersion);
   if (!rows.length) return h("p", { class: "muted" }, ["이 기록에는 항목별 점수가 없습니다."]);
   return h("div", { class: "breakdown" }, rows.map((row) => {
     const width = row.max > 0 ? Math.max(0, Math.min(100, (row.value / row.max) * 100)) : 0;
@@ -904,7 +915,9 @@ function renderAiCard(ai, transcript) {
       ? h("p", { class: "ja", lang: "ja" }, [view.suggestion])
       : h("p", { class: "muted" }, ["보일 문장이 없습니다."]),
     view.suggestion ? renderDiff(transcript || "", view.suggestion) : null,
-    h("p", { class: "muted" }, ["이 카드는 점수를 바꾸지 않습니다."]),
+    h("p", { class: "muted" }, [
+      "이 카드는 점수와 레벨을 바꾸지 않습니다. AI 코멘트는 Qwen3.5-2B(WebLLM, Apache 2.0)로 생성합니다.",
+    ]),
   ]);
 }
 
