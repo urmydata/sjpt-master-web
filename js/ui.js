@@ -12,11 +12,29 @@
 
 import * as aiApi from "./ai.js?v=__BUILD_SHA__";
 import { LEVELS, PART_META, loadQuestions, questionsByPart } from "./content.js?v=__BUILD_SHA__";
+import { createExamRecord, createExamRun, emptyExamItem } from "./exam.js?v=__BUILD_SHA__";
+import {
+  drawExam,
+  excludeFromState,
+  orderManual,
+  resolveBlueprint,
+} from "./exam-blueprint.js?v=__BUILD_SHA__";
 import { DISCLAIMER_KO, gradeAnswer } from "./grader.js?v=__BUILD_SHA__";
 import { createPracticeSession } from "./practice.js?v=__BUILD_SHA__";
 import { matchRoute } from "./route.js?v=__BUILD_SHA__";
-import { playBlob, speakJapanese, stopSpeaking } from "./speech.js?v=__BUILD_SHA__";
 import {
+  MicDeniedError,
+  micDeniedHelp,
+  micUnavailableHelp,
+  openMicrophone,
+  pickJapaneseVoice,
+  playBlob,
+  queryMicPermission,
+  speakJapanese,
+  stopSpeaking,
+} from "./speech.js?v=__BUILD_SHA__";
+import {
+  appendExam,
   appendHistory,
   audioKey,
   continuePractice,
@@ -26,10 +44,12 @@ import {
   importBackup,
   latestByQuestion,
   latestResult,
+  latestRunningExam,
   loadRecording,
   loadState,
   noteStudyDay,
   partAverages,
+  patchExam,
   patchHistory,
   progressSummary,
   resetState,
@@ -53,6 +73,7 @@ import {
   timerModel,
   transcriptPieces,
 } from "./views/report.js?v=__BUILD_SHA__";
+import { renderExamReport, renderExamRun, renderExamSetup } from "./views/exam.js?v=__BUILD_SHA__";
 
 const TITLES = {
   home: "홈",
@@ -63,6 +84,9 @@ const TITLES = {
   result: "결과",
   review: "약점 복습함",
   settings: "설정",
+  exam: "모의고사",
+  "exam-run": "모의고사",
+  "exam-report": "모의고사 결과",
   missing: "없는 화면",
 };
 
@@ -89,6 +113,24 @@ let cacheInfo = null;
 let modelJob = { ...MODEL_IDLE };
 let practiceChrome = { id: "", hintStep: 0, showKo: true, draft: "" };
 const recordings = new Map();
+let examStop = null;
+let examStarting = false;
+let examLive = null;
+let examPaintedKey = "";
+let examRulesFor = "";
+let examAiBusy = false;
+const examDraft = {
+  mode: "standard",
+  level: "",
+  selected: new Set(),
+  mic: "unknown",
+  micHelp: "",
+  recognitionOk: false,
+  voiceWarning: "",
+  manualError: "",
+  starting: false,
+  probed: false,
+};
 
 export function boot(doc = document) {
   const root = doc.getElementById("app");
@@ -99,8 +141,23 @@ export function boot(doc = document) {
     settingsNote = "";
     stopSpeaking();
     closeZoom();
+    const next = matchRoute(location.hash);
+    if (examStop && examStop.exam.status === "running" && next.name !== "exam-run") {
+      const run = examStop;
+      examStop = null;
+      examStarting = false;
+      examLive = null;
+      void run.abandon();
+    }
+    if (matchRoute(location.hash).name !== "exam-report") examRulesFor = "";
     if (!location.hash.startsWith("#/practice/")) releasePractice();
     render();
+  });
+  window.addEventListener("beforeunload", (event) => {
+    if (latestRunningExam(loadState())) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
   });
   render();
   warmTokenizerInBackground();
@@ -153,7 +210,7 @@ async function paint(root) {
     const node = screen(route, bank);
     if (token !== paintToken || root.querySelector("main") !== main) return;
     main.replaceChildren(node);
-    hydrate(node);
+    hydrate(node, bank);
     if (restore) root.querySelector(focusSelector(restore))?.focus();
   } catch (error) {
     if (token !== paintToken || root.querySelector("main") !== main) return;
@@ -167,9 +224,11 @@ function focusSelector(key) {
   return `[data-focus="${String(key).replace(/"/g, "")}"]`;
 }
 
-function hydrate(node) {
-  if (node?.dataset?.screen !== "settings") return;
-  void fillSettings(node);
+function hydrate(node, bank) {
+  if (node?.dataset?.screen === "settings") void fillSettings(node);
+  if (node?.dataset?.screen === "exam-setup") void probeExamGate();
+  if (node?.dataset?.screen === "exam-run") void beginExamRun(bank);
+  if (node?.dataset?.screen === "exam-report") void fillExamRules(node.dataset.examId);
 }
 
 function shell(route) {
@@ -183,6 +242,7 @@ function shell(route) {
         navLink("#/select", "파트 선택", name === "select" || name === "browse"),
         navLink("#/result", "결과", name === "result"),
         navLink("#/review", "약점 복습함", name === "review"),
+        navLink("#/exam", "모의고사", name === "exam" || name === "exam-run" || name === "exam-report"),
         navLink("#/settings", "설정", name === "settings"),
       ]),
     ]),
@@ -203,6 +263,9 @@ function screen(route, bank) {
   if (route.name === "result") return renderResult(bank);
   if (route.name === "review") return renderReview(bank);
   if (route.name === "settings") return renderSettings();
+  if (route.name === "exam") return renderExamSetup(examSetupInput(bank));
+  if (route.name === "exam-run") return renderExamRun(examRunInput(bank));
+  if (route.name === "exam-report") return renderExamReport(examReportInput(bank, route.id));
   return h("section", { "data-screen": "missing" }, [
     h("h2", {}, ["없는 화면"]),
     h("p", {}, ["없는 화면입니다. ", h("a", { href: "#/" }, ["홈으로"])]),
@@ -1155,7 +1218,7 @@ function renderSettings() {
         h("button", { type: "button", class: "danger", onclick: () => void onReset() }, ["기록 지우기"]),
       ]),
       h("p", { class: "muted" }, [
-        "점수와 받아쓰기는 이 브라우저에 JSON으로 저장됩니다. 녹음은 IndexedDB(sjpt-audio)에만 두고, 백업 파일에는 넣지 않습니다.",
+        "점수, 받아쓰기, 모의고사는 이 브라우저의 sjpt_user_data_v1 JSON으로 저장됩니다. 녹음은 IndexedDB(sjpt-audio)에만 두고, 백업 파일에는 넣지 않습니다.",
       ]),
     ]),
   ]);
@@ -1419,4 +1482,373 @@ function openZoom(src, alt) {
 
 function closeZoom() {
   globalThis.document?.querySelectorAll("dialog.zoom-dialog").forEach((dialog) => dialog.close());
+}
+
+function examActions() {
+  return {
+    onMode(mode) {
+      examDraft.mode = mode;
+      examDraft.manualError = "";
+      paint(document.getElementById("app"));
+    },
+    onLevel(level) {
+      examDraft.level = level;
+      paint(document.getElementById("app"));
+    },
+    onToggle(id, checked) {
+      if (checked && examDraft.selected.size >= 40) {
+        examDraft.manualError = "한 번에 40문항까지";
+        paint(document.getElementById("app"));
+        return;
+      }
+      if (checked) examDraft.selected.add(id);
+      else examDraft.selected.delete(id);
+      examDraft.manualError = "";
+      paint(document.getElementById("app"));
+    },
+    onStart() {
+      void startExam();
+    },
+    onResume() {
+      location.hash = "#/exam/run";
+    },
+    onDiscard() {
+      void discardRunningExam();
+    },
+    onRecheck() {
+      examDraft.probed = false;
+      examDraft.mic = "unknown";
+      examDraft.micHelp = "";
+      void probeExamGate();
+    },
+    onQuit() {
+      void quitExam();
+    },
+    onPlay(audioId) {
+      void playSaved(audioId);
+    },
+    onPolish(examId, index) {
+      void polishExamItem(examId, index);
+    },
+    aiBusy: examAiBusy,
+  };
+}
+
+function examSetupInput(bank) {
+  return { questions: bank, state: loadState(), draft: examDraft, actions: examActions() };
+}
+
+function examRunInput(bank) {
+  const exam = latestRunningExam(loadState());
+  if (!exam) {
+    return {
+      exam: { question_ids: [], items: [], cursor: 0 },
+      question: null,
+      index: 0,
+      phase: "idle",
+      sessionState: null,
+      onQuit: () => { location.hash = "#/exam"; },
+    };
+  }
+  const index = examLive?.index ?? exam.cursor ?? 0;
+  const id = exam.question_ids[index];
+  const question = bank.find((row) => row.id === id) || null;
+  return {
+    exam,
+    question,
+    index,
+    phase: examLive?.phase || "idle",
+    sessionState: examLive?.sessionState || null,
+    onQuit: () => { void quitExam(); },
+  };
+}
+
+function examReportInput(bank, id) {
+  const exam = (loadState().exams || []).find((row) => row.id === id) || null;
+  return { exam, questions: bank, actions: examActions() };
+}
+
+async function probeExamGate() {
+  if (examDraft.probed) return;
+  examDraft.probed = true;
+  const recognition = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
+  examDraft.recognitionOk = typeof recognition === "function";
+  try {
+    const perm = await queryMicPermission();
+    if (perm === "granted") {
+      examDraft.mic = "granted";
+      examDraft.micHelp = "";
+    } else if (perm === "denied") {
+      examDraft.mic = "denied";
+      examDraft.micHelp = micDeniedHelp();
+    } else {
+      try {
+        const stream = await openMicrophone();
+        stream?.getTracks?.().forEach((track) => track.stop());
+        examDraft.mic = "granted";
+        examDraft.micHelp = "";
+      } catch (error) {
+        if (error instanceof MicDeniedError || error?.name === "NotAllowedError") {
+          examDraft.mic = "denied";
+          examDraft.micHelp = micDeniedHelp();
+        } else {
+          examDraft.mic = "unsupported";
+          examDraft.micHelp = micUnavailableHelp();
+        }
+      }
+    }
+  } catch {
+    examDraft.mic = "unsupported";
+    examDraft.micHelp = micUnavailableHelp();
+  }
+  noteExamVoice();
+  const synth = globalThis.speechSynthesis;
+  if (synth && !examDraft.voiceWarning) {
+    synth.addEventListener?.("voiceschanged", () => {
+      noteExamVoice();
+      if (matchRoute(location.hash).name === "exam") paint(document.getElementById("app"));
+    }, { once: true });
+  }
+  if (matchRoute(location.hash).name === "exam") paint(document.getElementById("app"));
+}
+
+function noteExamVoice() {
+  const voices = globalThis.speechSynthesis?.getVoices?.() ?? [];
+  if (!voices.length) return;
+  examDraft.voiceWarning = pickJapaneseVoice(voices)
+    ? ""
+    : "일본어 음성이 없습니다. 질문은 화면에 남습니다.";
+}
+
+async function startExam() {
+  if (examDraft.starting || examDraft.mic !== "granted" || !examDraft.recognitionOk) return;
+  examDraft.starting = true;
+  paint(document.getElementById("app"));
+  try {
+    const bank = await questions();
+    const running = latestRunningExam(loadState());
+    if (running) await abandonStoredExam(running, bank);
+    const smoke = globalThis.__SJPT_EXAM_SMOKE__ === true;
+    const mode = smoke ? "smoke" : examDraft.mode;
+    const level = mode === "manual" || mode === "full" || mode === "smoke" ? null : (examDraft.level || null);
+    let paper;
+    let blueprint;
+    if (mode === "manual") {
+      paper = orderManual(bank, [...examDraft.selected]);
+      if (!paper.ok) {
+        examDraft.manualError = paper.reason;
+        return;
+      }
+      blueprint = {};
+      for (const entry of paper.items) blueprint[entry.part] = (blueprint[entry.part] || 0) + 1;
+    } else {
+      blueprint = resolveBlueprint(bank, mode);
+      const exclude = mode === "full" ? [] : [...excludeFromState(loadState())];
+      paper = drawExam(bank, { blueprint, level, exclude, seed: Date.now() });
+      if (!paper.items.length) {
+        examDraft.manualError = "출제할 문항이 없습니다.";
+        return;
+      }
+    }
+    await predecodeExamImages(paper.items);
+    const now = Date.now();
+    const exam = createExamRecord({
+      id: `exam-${now}`,
+      mode,
+      started_at: now,
+      seed: now,
+      level_filter: level,
+      blueprint,
+      question_ids: paper.items.map((entry) => entry.question.id),
+      items: paper.items.map((entry) => emptyExamItem(entry.question, { borrowed: entry.borrowed })),
+      draw_report: paper.byPart,
+      bank_version: 2,
+    });
+    appendExam(loadState(), exam);
+    examLive = null;
+    examPaintedKey = "";
+    location.hash = "#/exam/run";
+  } finally {
+    examDraft.starting = false;
+    if (matchRoute(location.hash).name === "exam") paint(document.getElementById("app"));
+  }
+}
+
+async function abandonStoredExam(exam, bank) {
+  const map = new Map(bank.map((question) => [question.id, question]));
+  const run = createExamRun(exam, map, { loadState, saveState, patchExam });
+  await run.abandon();
+  run.dispose();
+}
+
+async function discardRunningExam() {
+  const exam = latestRunningExam(loadState());
+  if (!exam) return;
+  const bank = await questions();
+  await abandonStoredExam(exam, bank);
+  if (matchRoute(location.hash).name === "exam") paint(document.getElementById("app"));
+}
+
+async function quitExam() {
+  const run = examStop;
+  examStop = null;
+  examStarting = false;
+  examLive = null;
+  if (!run) {
+    location.hash = "#/exam";
+    return;
+  }
+  await run.abandon();
+  location.hash = `#/exam/report/${run.exam.id}`;
+}
+
+function questionsForRun(bank, ids) {
+  const fast = globalThis.__SJPT_EXAM_FAST__ === true;
+  const wanted = new Set(ids || []);
+  const map = new Map();
+  for (const question of bank) {
+    if (fast && wanted.has(question.id)) {
+      map.set(question.id, { ...question, timing: { prep_sec: 0, answer_sec: 1 } });
+    } else {
+      map.set(question.id, question);
+    }
+  }
+  return map;
+}
+
+async function beginExamRun(bank) {
+  const exam = latestRunningExam(loadState());
+  if (!exam) {
+    if (matchRoute(location.hash).name === "exam-run") location.hash = "#/exam";
+    return;
+  }
+  if (examStarting || (examStop && examStop.exam.id === exam.id)) return;
+  examStarting = true;
+  try {
+    try {
+      const tokenizer = await import("./grader-tokenize.js?v=__BUILD_SHA__");
+      await Promise.race([
+        Promise.resolve(tokenizer.warmTokenizer()).catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 8000)),
+      ]);
+    } catch {
+      /* a missing dictionary still leaves a rules score */
+    }
+    if (matchRoute(location.hash).name !== "exam-run") return;
+    const current = latestRunningExam(loadState());
+    if (!current || current.id !== exam.id || examStop) return;
+    const map = questionsForRun(bank, current.question_ids);
+    examStop = createExamRun(current, map, {
+      loadState,
+      saveState,
+      patchExam,
+      isHidden: () => globalThis.document?.hidden === true,
+      onPhase: onExamPhase,
+    });
+    const run = examStop;
+    void run.runFromCursor().then((done) => {
+      if (!done || examStop !== run) return;
+      if (done.status === "completed" && matchRoute(location.hash).name === "exam-run") {
+        location.hash = `#/exam/report/${done.id}`;
+      }
+    });
+  } finally {
+    examStarting = false;
+  }
+}
+
+function onExamPhase(info) {
+  if (!info || info.phase === "idle") return;
+  const key = `${info.phase}:${info.index}`;
+  examLive = info;
+  if (info.live && examPaintedKey === key) {
+    const clock = document.querySelector("[data-exam-clock]");
+    const caption = document.querySelector("[data-exam-caption]");
+    const transcript = document.querySelector("[data-exam-transcript]");
+    const model = timerModel(info.sessionState || {}, info.question || { timing: {} });
+    if (clock) clock.textContent = info.phase === "listening" ? "–" : model.clock;
+    if (caption) {
+      caption.textContent = info.phase === "preparing" ? "준비" : info.phase === "recording" ? "답변" : "질문을 읽는 중";
+    }
+    if (transcript) {
+      transcript.textContent = info.sessionState?.transcript || info.sessionState?.interim || "받아쓰는 중…";
+    }
+    return;
+  }
+  examPaintedKey = key;
+  if (matchRoute(location.hash).name === "exam-run") paint(document.getElementById("app"));
+}
+
+async function predecodeExamImages(items) {
+  if (typeof Image === "undefined") return;
+  await Promise.all((items || []).map(async (entry) => {
+    const src = entry.question?.image;
+    if (!src) return;
+    try {
+      const image = new Image();
+      image.src = src;
+      if (typeof image.decode === "function") await image.decode();
+    } catch {
+      /* the runner still shows the question id if the picture fails */
+    }
+  }));
+}
+
+async function fillExamRules(examId) {
+  if (!examId || examRulesFor) return;
+  const exam = (loadState().exams || []).find((row) => row.id === examId);
+  if (!exam || exam.status === "running") return;
+  examRulesFor = examId;
+  for (let index = 0; index < (exam.items || []).length; index += 1) {
+    if (examRulesFor !== examId) return;
+    if (matchRoute(location.hash).name !== "exam-report") return;
+    const fresh = (loadState().exams || []).find((row) => row.id === examId);
+    const item = fresh?.items?.[index];
+    if (!item?.grade || item.ai) continue;
+    await writeExamComment(examId, index, false);
+    if (examRulesFor === examId && matchRoute(location.hash).name === "exam-report") {
+      paint(document.getElementById("app"));
+    }
+  }
+}
+
+async function polishExamItem(examId, index) {
+  if (examAiBusy) return;
+  examAiBusy = true;
+  paint(document.getElementById("app"));
+  try {
+    await writeExamComment(examId, index, true);
+  } finally {
+    examAiBusy = false;
+    if (matchRoute(location.hash).name === "exam-report") paint(document.getElementById("app"));
+  }
+}
+
+async function writeExamComment(examId, index, llm) {
+  const state = loadState();
+  const exam = (state.exams || []).find((row) => row.id === examId);
+  const item = exam?.items?.[index];
+  if (!item?.grade || exam.status === "running") return;
+  const bank = await questions();
+  const question = bank.find((row) => row.id === item.question_id);
+  if (!question) return;
+  const before = JSON.stringify(item.grade);
+  let comment = null;
+  try {
+    comment = await aiApi.commentOnAnswer(
+      { transcript: item.transcript || "", question, grade: item.grade },
+      llm ? {} : { llm: false },
+    );
+  } catch {
+    return;
+  }
+  const fresh = loadState();
+  const current = (fresh.exams || []).find((row) => row.id === examId);
+  if (!current?.items?.[index]) return;
+  const items = current.items.map((row, itemIndex) => {
+    if (itemIndex !== index) return row;
+    const grade = JSON.stringify(row.grade) === before ? row.grade : JSON.parse(before);
+    return { ...row, grade, ai: comment };
+  });
+  patchExam(fresh, examId, { items });
 }

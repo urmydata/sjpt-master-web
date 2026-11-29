@@ -169,6 +169,18 @@ test("uncertain validity alert fits narrow result layouts", async () => {
   assert.ok(UNCERTAIN_VALIDITY_LABEL.length > 20);
 });
 
+test("exam screens stay inside a 360px width", () => {
+  const css = readFileSync(new URL("../css/style.css", import.meta.url), "utf8");
+  const ui = readFileSync(new URL("./ui.js", import.meta.url), "utf8");
+  assert.match(ui, /views\/exam\.js\?v=__BUILD_SHA__/);
+  assert.match(ui, /data-screen": "exam-setup"|renderExamSetup/);
+  assert.match(css, /@media \(max-width: 360px\)[\s\S]*\.exam-setup/);
+  assert.match(css, /@media \(max-width: 360px\)[\s\S]*\.exam-run/);
+  assert.match(css, /@media \(max-width: 360px\)[\s\S]*\.exam-report/);
+  assert.match(css, /@media \(max-width: 360px\)[\s\S]*overflow-wrap:\s*anywhere/);
+  assert.match(css, /\.exam-pick[\s\S]*overflow-x:\s*hidden/);
+});
+
 test("the shell keeps the lab link, build stamp, and cache-bust imports", async () => {
   const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
   const ui = readFileSync(new URL("./ui.js", import.meta.url), "utf8");

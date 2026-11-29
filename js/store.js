@@ -11,6 +11,7 @@ export const STATE_SCHEMA = 2;
 export const AUDIO_DB_NAME = "sjpt-audio";
 export const AUDIO_STORE = "recordings";
 export const WEAK_SCORE_BELOW = 70;
+export const EXAM_CAP = 20;
 
 export function defaultState() {
   return {
@@ -26,6 +27,7 @@ export function defaultState() {
       last_study_date: null,
     },
     history: [],
+    exams: [],
   };
 }
 
@@ -293,8 +295,76 @@ export async function loadRecording(id) {
 }
 
 /**
+ * @param {string} id
  * @returns {Promise<boolean>}
  */
+export async function deleteRecording(id) {
+  if (!id || !hasDb()) return false;
+  try {
+    const db = await openAudioDb();
+    await runAudio(db, "readwrite", (store) => store.delete(id));
+    db.close();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * @param {string} examId
+ * @param {string} questionId
+ */
+export function examAudioKey(examId, questionId) {
+  return `exam:${examId}:${questionId}`;
+}
+
+/**
+ * @param {object} state
+ */
+export function latestRunningExam(state) {
+  const exams = state?.exams ?? [];
+  for (let i = exams.length - 1; i >= 0; i -= 1) {
+    if (exams[i]?.status === "running") return exams[i];
+  }
+  return null;
+}
+
+/**
+ * @param {object} state
+ * @param {object} exam
+ * @param {Storage} [storage]
+ */
+export function appendExam(state, exam, storage = defaultStorage()) {
+  const next = normalizeState(state);
+  let exams = [...(next.exams ?? []), exam];
+  const dropped = [];
+  while (exams.length > EXAM_CAP) {
+    dropped.push(exams.shift());
+  }
+  for (const old of dropped) {
+    void dropExamAudio(old);
+  }
+  next.exams = exams;
+  return saveState(next, storage);
+}
+
+/**
+ * @param {object} state
+ * @param {string} id
+ * @param {object} patch
+ * @param {Storage} [storage]
+ */
+export function patchExam(state, id, patch, storage = defaultStorage()) {
+  const next = normalizeState(state);
+  next.exams = (next.exams ?? []).map((exam) => {
+    if (exam?.id !== id) return exam;
+    const merged = { ...exam, ...patch };
+    if (!("items" in patch)) merged.items = exam.items;
+    return merged;
+  });
+  return saveState(next, storage);
+}
+
 export async function deleteAllRecordings() {
   if (!hasDb()) return false;
   try {
@@ -334,23 +404,7 @@ function normalizeState(input) {
     });
     schema = STATE_SCHEMA;
   }
-  const exams = Array.isArray(input?.exams)
-    ? input.exams.map((exam) => {
-        if (!exam || typeof exam !== "object") return exam;
-        if (!needsMigrate || !Array.isArray(exam.items)) return exam;
-        return {
-          ...exam,
-          bank_version: exam.bank_version ?? 1,
-          items: exam.items.map((row) => {
-            const id = row?.question_id;
-            if (!id) return row;
-            const part = partForLegacyId(id) ?? migrateStoredPart(id, row.part);
-            const legacy = row.legacy_part ?? legacyPartFromId(id) ?? row.part;
-            return { ...row, part, legacy_part: legacy };
-          }),
-        };
-      })
-    : undefined;
+  const exams = normalizeExams(input?.exams, needsMigrate);
   return {
     schema,
     profile: {
@@ -364,8 +418,35 @@ function normalizeState(input) {
       last_study_date: profile.last_study_date ?? null,
     },
     history,
-    ...(exams ? { exams } : {}),
+    exams,
   };
+}
+
+function normalizeExams(exams, needsMigrate) {
+  if (!Array.isArray(exams)) return [];
+  return exams.filter((exam) => exam && typeof exam === "object").map((exam) => {
+    if (!needsMigrate) return exam;
+    const next = { ...exam, bank_version: exam.bank_version ?? 1 };
+    if (Array.isArray(exam.items)) next.items = exam.items.map(migrateExamItem);
+    return next;
+  });
+}
+
+function migrateExamItem(row) {
+  if (!row || typeof row !== "object") return row;
+  const id = row.question_id;
+  if (!id) return row;
+  const part = partForLegacyId(id) ?? migrateStoredPart(id, row.part);
+  const legacy = row.legacy_part ?? legacyPartFromId(id) ?? row.part;
+  return { ...row, part, legacy_part: legacy };
+}
+
+async function dropExamAudio(exam) {
+  if (!exam?.id || !Array.isArray(exam.items)) return;
+  for (const item of exam.items) {
+    if (item?.audio_id) await deleteRecording(item.audio_id);
+    else if (item?.question_id) await deleteRecording(examAudioKey(exam.id, item.question_id));
+  }
 }
 
 function clampLevel(value) {

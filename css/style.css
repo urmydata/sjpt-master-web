@@ -483,11 +483,97 @@ progress {
   max-width: 100%;
 }
 
+.exam-setup,
+.exam-run,
+.exam-report {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.exam-clock {
+  font-variant-numeric: tabular-nums;
+  font-size: 2rem;
+  font-weight: 700;
+  margin: 0.2rem 0;
+}
+
+.exam-progress { margin: 0.15rem 0; }
+
+.exam-ticks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin: 0.6rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.exam-ticks li {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 99px;
+  background: var(--line);
+}
+
+.exam-ticks li.done { background: var(--accent); }
+.exam-ticks li.current { outline: 2px solid var(--accent); background: var(--ok-bg); }
+
+.exam-pick {
+  max-height: 16rem;
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.5rem 0.75rem;
+}
+
+.exam-pick label {
+  display: flex;
+  gap: 0.45rem;
+  align-items: flex-start;
+  margin: 0.25rem 0;
+}
+
+.exam-figure { margin: 0.4rem 0; }
+.exam-figure img { width: 100%; max-width: 100%; height: auto; border-radius: 12px; }
+
+.exam-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  max-width: 100%;
+}
+
+.exam-notes { padding-left: 1.1rem; }
+.exam-item + .exam-item { margin-top: 0.8rem; }
+
 @media (max-width: 360px) {
   .alert {
     font-size: 0.92rem;
     padding: 0.65rem 0.75rem;
   }
+
+  .frame, .site-footer { padding-left: 0.75rem; padding-right: 0.75rem; }
+
+  .exam-setup,
+  .exam-run,
+  .exam-report,
+  .exam-clock,
+  .exam-progress,
+  .exam-pick,
+  .exam-actions {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .exam-actions { flex-direction: column; align-items: stretch; }
+  .exam-actions .button,
+  .exam-actions button,
+  .exam-actions a.button { width: 100%; }
+  .exam-clock { font-size: 1.6rem; }
+  .nav a { max-width: 100%; }
 }
 
 .ok {

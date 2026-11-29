@@ -24,7 +24,7 @@ export function radarLayout(averages, { size = 320 } = {}) {
       average: empty ? 0 : item.average,
       attempts: item.attempts || 0,
       empty,
-      emptyLabel: empty ? "기록 없음" : null,
+      emptyLabel: empty ? (item.emptyLabel || "기록 없음") : null,
       value,
       x: cx + Math.cos(angle) * reach,
       y: cy + Math.sin(angle) * reach,
@@ -55,7 +55,7 @@ export function radarLegend(averages, nameFor = (part) => `Part ${part}`) {
       name: nameFor(item.part),
       empty,
       attempts: item.attempts || 0,
-      valueLabel: empty ? "기록 없음" : `${formatScore(item.average)}점 · ${item.attempts}회`,
+      valueLabel: empty ? (item.emptyLabel || "기록 없음") : `${formatScore(item.average)}점 · ${item.attempts}회`,
     };
   });
 }

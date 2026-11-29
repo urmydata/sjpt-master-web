@@ -2,7 +2,7 @@
 
 M0 built the question bank, the validator, and a static shell. Three agents implement M1 in parallel against this file. If a JSDoc comment and this file disagree, this file wins.
 
-M1 is not the whole product. There is no mock exam, no service worker, and no mobile layout pass. Those wait for M2. Real images are the WebP files in `assets/img/`. Question ids look like `Q3-01`.
+M1 is not the whole product. Mock exam mode is specified in `docs/MOCK_EXAM_PLAN.md` (M2 section below). There is no service worker and no mobile layout pass. Real images are the WebP files in `assets/img/`. Question ids look like `Q3-01`.
 
 The score is rules-only. `js/ai.js` may comment on an answer. It must not change `total`, `breakdown`, `keywords`, `elements`, or `expected_level`.
 
@@ -328,3 +328,46 @@ When the session reports `mic === "denied"` or `"unsupported"`, show `micHelp` i
 ## Checks
 
 `node --test` from the repo root runs the lab, the content pipeline, the validator, and the module tests. CI runs that, then `node tools/build-content.mjs --check` and `node tools/validate-content.mjs`. A change to the generator without regenerating `data/questions.json` fails CI.
+
+## M2 — mock exam
+
+Screens and the engine follow `docs/SEVEN_PART_PLAN.md` for the paper, the clocks, and the level. Ceremony (one sitting, no pause, resume, rules score, model off until the learner asks) stays as `docs/MOCK_EXAM_PLAN.md` describes it. Files: `js/exam-blueprint.js`, `js/exam-score.js`, `js/exam.js`, `js/views/exam.js`, plus `exams` helpers in `js/store.js` and the exam routes in `js/ui.js`.
+
+- `standard` draws 4/4/5/5/4/3/1. Part 6 is two `speech-act` items and one `three-questions` item. `full` draws every question currently in the bank. `manual` is 1–40 ids, ordered by part. `smoke` is one item from each part and is not a button.
+- Timers are each question's `timing`. They are not hard-coded in the runner. A short part sets `shortfall` and does not repeat an id.
+- `createExamRun` drives `createPracticeSession` with `mount: false`, `ttsRate: 1`, and `warmup() {}`. It does not skip, retry, or switch to text.
+- `gradeAnswer` is unchanged and is the only score. Call it once per finished item. Stored grades are `grade_version: 2`. Do not call `commentOnAnswer` while `status` is `running`.
+- The report headline is `examLevel` (`예상 레벨`, 1–10), not the version-1 five-band `expectedLevel`. The mean practice score is `앱 연습 배점`. Skill marks are 상/중/하. Pronunciation is `측정 불가`. The disclaimer is `DISCLAIMER_KO`.
+- The report may call `commentOnAnswer` with `{ llm: false }` after the sitting ends. `이 답 AI 다듬기` is the only model opt-in. Any AI comment shows Qwen3.5-2B, WebLLM, Apache 2.0, and does not change `total`, `expected_level`, or `skills`.
+- `exams[]` is separate from `history` on `sjpt_user_data_v1`. Version-1 history rows still render. Audio keys are `exam:${examId}:${questionId}` in IndexedDB `sjpt-audio`.
+- Cap `exams` at 20 (oldest dropped, audio keys deleted). `normalizeState` preserves `exams` (default `[]`) and still migrates a schema-1 blob.
+- Routes: `#/exam`, `#/exam/run`, `#/exam/report/:id`. An interrupted sitting can be resumed or discarded. Leaving the runner abandons it.
+
+### Exam record
+
+```js
+{
+  id: "exam-1732860000000",
+  mode: "standard",          // standard | full | manual | smoke
+  status: "running",         // running | completed | abandoned
+  bank_version: 2,
+  started_at, finished_at,
+  level_filter: null,        // null | "초급" | "중급" | "상급"
+  seed,
+  blueprint: { 1: 4, 2: 4, 3: 5, 4: 5, 5: 4, 6: 3, 7: 1 },
+  question_ids: [],
+  cursor: 0,
+  items: [{
+    question_id, part, level, borrowed,
+    started, interrupted, backgrounded,
+    transcript, elapsed_ms,
+    grade: null,             // GradeResult once graded
+    audio_id: null,
+    part4_marks: null,
+    ai: null
+  }],
+  summary: null              // examSummary when graded items exist
+}
+```
+
+Store helpers: `appendExam`, `patchExam`, `latestRunningExam`, `examAudioKey`.
