@@ -665,19 +665,29 @@ export function scoreVocabulary({ question, transcript, keywords, tokenize, toke
   const task = question?.task || "intro";
   const target = VARIETY_TARGETS[task] ?? 8;
   const groups = question?.grading?.keyword_groups || [];
-  if (warm && typeof tokenize === "function") {
-    const standard = question?.answers?.standard?.ja || "";
-    const answerTokens = tokenize(standard);
-    const answerLemmas = contentLemmaSet(answerTokens);
-    const transcriptTokens = tokens?.length ? tokens : tokenize(transcript);
-    const spoken = contentLemmaSet(transcriptTokens);
-    let hits = 0;
-  for (const lemma of answerLemmas) {
-    if (spoken.has(lemma) || textHits(transcript, lemma)) hits += 1;
-  }
-    const coverage = answerLemmas.size ? clamp((9 * hits) / answerLemmas.size, 0, 9) : 9;
-    const variety = clamp((6 * spoken.size) / target, 0, 6);
-    return { points: clamp(coverage + variety, 0, 15), vocab_source: "kuromoji" };
+  if (warm && (typeof tokenize === "function" || tokens?.length)) {
+    const groups = question?.grading?.keyword_groups || [];
+    const keywordCoverage = groups.length
+      ? clamp((9 * keywords.matched.length) / groups.length, 0, 9)
+      : 9;
+    let lemmaCoverage = keywordCoverage;
+    if (typeof tokenize === "function") {
+      const standard = question?.answers?.standard?.ja || "";
+      const answerTokens = tokenize(standard);
+      const answerLemmas = contentLemmaSet(answerTokens);
+      const transcriptTokens = tokens?.length ? tokens : tokenize(transcript);
+      const spoken = contentLemmaSet(transcriptTokens);
+      let hits = 0;
+      for (const lemma of answerLemmas) {
+        if (spoken.has(lemma) || textHits(transcript, lemma)) hits += 1;
+      }
+      lemmaCoverage = answerLemmas.size ? clamp((9 * hits) / answerLemmas.size, 0, 9) : 9;
+      const variety = clamp((6 * spoken.size) / target, 0, 6);
+      const coverage = Math.max(keywordCoverage, lemmaCoverage);
+      return { points: clamp(coverage + variety, 0, 15), vocab_source: "kuromoji" };
+    }
+    const variety = clamp((6 * countVarietyCold(transcript)) / target, 0, 6);
+    return { points: clamp(keywordCoverage + variety, 0, 15), vocab_source: "kuromoji" };
   }
   const ratio = groups.length ? keywords.matched.length / groups.length : 0;
   const coverage = clamp(9 * ratio, 0, 9);
@@ -969,7 +979,7 @@ export function scoreAttemptV2(attempt, tokenize, analyzeJapanese) {
   const question = attempt?.question || {};
   const transcript = String(attempt?.transcript || "");
   const tokens = Array.isArray(attempt?.tokens) ? attempt.tokens : null;
-  const warm = Boolean(tokenize);
+  const warm = Boolean(tokenize) || Boolean(tokens?.length);
   const keywords = matchKeywords(question, transcript, tokens, tokenize);
   const elements = scoreElements(question, transcript, keywords.matched);
   const validity = assessValidity(question, transcript, keywords, elements, keywords.matched);
@@ -982,7 +992,7 @@ export function scoreAttemptV2(attempt, tokenize, analyzeJapanese) {
     ? 0
     : clamp(keywordPts + elementPts, 0, 35);
   const findings = warm && typeof analyzeJapanese === "function"
-    ? analyzeJapanese(transcript, tokens || tokenize(transcript))
+    ? analyzeJapanese(transcript, tokens?.length ? tokens : (tokenize ? tokenize(transcript) : []))
     : [];
   const grammar = scoreGrammar({
     transcript,

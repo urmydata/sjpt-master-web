@@ -22,7 +22,7 @@ import {
   scoreFluencyV2,
   textHits,
 } from "./grader-match.js?v=__BUILD_SHA__";
-import { setTokenizer } from "./grader-tokenize.js?v=__BUILD_SHA__";
+import { setTokenizer } from "./grader.js";
 import { warmNodeTokenizer } from "./kuromoji-node.mjs";
 
 const questions = JSON.parse(
@@ -209,30 +209,24 @@ test("every stored model answer passes the validity gate", () => {
 
 test("model-answer calibration keeps advanced totals above standard", async () => {
   const tokenizer = await warmNodeTokenizer();
-  if (tokenizer) setTokenizer(tokenizer);
+  assert.ok(tokenizer, "kuromoji tokenizer must load in CI (npm ci devDependencies)");
+  setTokenizer(tokenizer);
   try {
-    const totals = { standard: [], advanced: [] };
-    for (const question of questions) {
-      for (const kind of ["standard", "advanced"]) {
-        const grade = gradeAnswer(attempt(question, question.answers[kind].ja, {
-          elapsedMs: question.timing.answer_sec * 1000,
-        }));
-        totals[kind].push(grade.total);
-      }
-    }
-    let ahead = 0;
     for (const question of questions) {
       const standard = gradeAnswer(attempt(question, question.answers.standard.ja, {
         elapsedMs: question.timing.answer_sec * 1000,
-      })).total;
+      }));
       const advanced = gradeAnswer(attempt(question, question.answers.advanced.ja, {
         elapsedMs: question.timing.answer_sec * 1000,
-      })).total;
-      if (advanced >= standard) ahead += 1;
+      }));
+      assert.equal(advanced.validity, "ok", `${question.id} advanced should be on-topic`);
+      assert.ok(
+        advanced.total >= standard.total,
+        `${question.id} advanced ${advanced.total} < standard ${standard.total}`,
+      );
     }
-    assert.ok(ahead / questions.length >= 0.45);
   } finally {
-    if (tokenizer) setTokenizer(null);
+    setTokenizer(null);
   }
 });
 

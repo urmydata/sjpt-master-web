@@ -4,7 +4,8 @@
  * or expected_level. See docs/CONTRACTS.md and docs/SEVEN_PART_PLAN.md.
  */
 import { analyzeJapanese } from "../lab/analyze.js";
-import { peekTokenizer } from "./grader-tokenize.js?v=__BUILD_SHA__";
+import { peekTokenizer, setTokenizer as setGlobalTokenizer } from "./grader-tokenize.js?v=__BUILD_SHA__";
+export { setGlobalTokenizer as setTokenizer };
 import { scoreAttemptV2 } from "./grader-match.js?v=__BUILD_SHA__";
 
 export const SCORE_WEIGHTS = {
