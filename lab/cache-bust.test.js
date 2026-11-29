@@ -17,5 +17,6 @@ test("lab entrypoints carry a build query that deploy replaces", () => {
   assert.match(app, /build\.js\?v=__BUILD_SHA__/);
   assert.match(app, /browser\.js\?v=__BUILD_SHA__/);
   assert.match(app, /report-store\.js\?v=__BUILD_SHA__/);
+  assert.match(app, /engine-session\.js\?v=__BUILD_SHA__/);
   assert.match(app, /worker\.js\?v=/);
 });
