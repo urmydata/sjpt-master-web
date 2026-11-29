@@ -7,6 +7,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { warmNodeTokenizer } from "../js/kuromoji-node.mjs";
+import { buildJaFurigana } from "./expression-furigana.mjs";
 import { linkExpressions, loadQuestions } from "./link-expressions.mjs";
 
 const VALID_FUNCTIONS = new Set([
@@ -188,7 +190,21 @@ function finishExample(entry, ex) {
 /**
  * @param {{ link?: boolean, root?: string }} [options]
  */
-export function buildExpressions(options = {}) {
+/**
+ * @param {object[]} expressions
+ * @param {import("@patdx/kuromoji").Tokenizer | null} tokenizer
+ */
+export function attachFurigana(expressions, tokenizer) {
+  if (!tokenizer) return;
+  for (const expr of expressions) {
+    expr.ja_furigana = buildJaFurigana(String(expr.ja ?? ""), tokenizer);
+    for (const example of expr.examples ?? []) {
+      example.ja_furigana = buildJaFurigana(String(example.ja ?? ""), tokenizer);
+    }
+  }
+}
+
+export async function buildExpressions(options = {}) {
   const root = options.root ?? repoRoot();
   const sourcePath = join(root, "content/source/expressions.md");
   const outputPath = join(root, "data/expressions.json");
@@ -205,15 +221,18 @@ export function buildExpressions(options = {}) {
     }
   }
 
+  const tokenizer = options.furigana === false ? null : await warmNodeTokenizer();
+  attachFurigana(expressions, tokenizer);
+
   const doc = { version: 1, expressions };
   const json = `${JSON.stringify(doc, null, 2)}\n`;
   return { doc, json, outputPath };
 }
 
-function main() {
+async function main() {
   const check = process.argv.includes("--check");
   const noLink = process.argv.includes("--no-link");
-  const { json, outputPath } = buildExpressions({ link: !noLink });
+  const { json, outputPath } = await buildExpressions({ link: !noLink });
   if (check) {
     if (!existsSync(outputPath)) {
       console.error("data/expressions.json missing");

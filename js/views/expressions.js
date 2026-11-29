@@ -10,6 +10,7 @@ import { speakJapanese } from "../speech.js";
 import { loadState, saveState } from "../store.js";
 import { h } from "./dom.js";
 import { loadQuestions } from "../content.js";
+import { renderJaInline, renderJaParagraph } from "./japanese.js";
 
 let expressionsPromise = null;
 /** @type {{ dispose?: () => void } | null} */
@@ -41,8 +42,12 @@ export async function renderExpressionsScreen(route) {
   return h("p", {}, ["알 수 없는 표현 화면"]);
 }
 
+function furiganaOn() {
+  return loadState().profile.furigana_enabled !== false;
+}
+
 async function renderExprList() {
-  const screen = h("section", { "data-screen": "expr-list", class: "expr-list" }, [
+  const screen = h("section", { "data-screen": "expr-list" }, [
     h("h2", {}, ["표현"]),
     h("p", { class: "muted" }, ["표현 목록을 불러오는 중…"]),
   ]);
@@ -57,60 +62,69 @@ async function renderExprList() {
       cards: state.expressions.cards,
     };
     const list = filterExpressions(expressions, filter);
-    const chips = EXPRESSION_PARTS.map((part) =>
+    const showFuri = furiganaOn();
+    const partChoices = EXPRESSION_PARTS.map((part) =>
       h(
         "a",
         {
-          class: `chip${String(filter.part) === String(part.key) ? " chip-on" : ""}`,
+          class: "choice",
           href: exprHref({ part: part.key === "all" ? "" : part.key, fn: filter.function, level: filter.level, wrong: filter.wrongOnly }),
+          "aria-pressed": String(filter.part) === String(part.key) ? "true" : null,
         },
         [part.label],
       ),
     );
+    const levelChoices = EXPRESSION_LEVELS.map((lv) =>
+      h(
+        "a",
+        {
+          class: "choice",
+          href: exprHref({ part: filter.part, fn: filter.function, level: lv }),
+          "aria-pressed": filter.level === lv ? "true" : null,
+        },
+        [lv],
+      ),
+    );
     const rows = list.map((expr) => {
       const card = state.expressions.cards[expr.id];
-      const chipsRow = [
-        h("span", { class: "chip chip-muted" }, [partLabel(expr.part)]),
-        h("span", { class: "chip chip-muted" }, [functionLabel(expr.function)]),
-        h("span", { class: "chip chip-muted" }, [expr.level]),
-      ];
-      if (card?.last === "fail") chipsRow.push(h("span", { class: "chip chip-warn" }, ["다시"]));
-      return h("a", { class: "expr-row", href: `#/expr/${expr.id}` }, [
-        h("p", { class: "ja", lang: "ja" }, [expr.ja]),
-        h("p", {}, [expr.ko]),
-        h("div", { class: "chip-row" }, chipsRow),
+      const fail = card?.last === "fail";
+      const meta = [partLabel(expr.part), functionLabel(expr.function)].join(" · ");
+      return h("li", {}, [
+        h("a", { href: `#/expr/${expr.id}` }, [
+          h("span", { class: "q-title" }, [
+            renderJaInline(expr.ja_furigana, expr.ja, showFuri),
+            h("span", { class: "muted" }, [`${expr.ko} · ${meta}`]),
+          ]),
+          fail ? h("span", { class: "badge weak" }, ["다시"]) : h("span", { class: "badge" }, [expr.level]),
+        ]),
       ]);
     });
     screen.replaceChildren(
       h("h2", {}, ["표현"]),
-      h("div", { class: "expr-filters" }, [
-        h("div", { class: "expr-part-chips" }, chips),
-        h("label", {}, [
-          "기능 ",
-          h("select", { class: "expr-fn-select", "data-expr-fn": "1" }, [
+      h("p", { class: "muted" }, ["표현을 고르고 섀도잉·빈칸·한→일 드릴을 바로 시작할 수 있습니다."]),
+      h("section", { class: "card" }, [
+        h("h3", {}, ["필터"]),
+        h("div", { class: "choices choices-scroll" }, partChoices),
+        h("label", { class: "field" }, [
+          "기능",
+          h("select", { "data-expr-fn": "1" }, [
             h("option", { value: "all", selected: filter.function === "all" }, ["전체"]),
             ...EXPRESSION_FUNCTIONS.map(([id, label]) =>
               h("option", { value: id, selected: filter.function === id }, [label]),
             ),
           ]),
         ]),
-        ...EXPRESSION_LEVELS.map((lv) =>
-          h(
-            "a",
-            { class: `chip${filter.level === lv ? " chip-on" : ""}`, href: exprHref({ part: filter.part, fn: filter.function, level: lv }) },
-            [lv],
-          ),
-        ),
-        h("label", { class: "expr-wrong" }, [
+        h("div", { class: "choices" }, levelChoices),
+        h("label", { class: "field" }, [
           h("input", { type: "checkbox", "data-expr-wrong": "1", checked: filter.wrongOnly ? true : null }),
           " 틀린 것만",
         ]),
+        h("p", { class: "muted" }, [`${expressions.length}개 중 ${list.length}개`]),
       ]),
-      h("p", { class: "muted" }, [`${expressions.length}개 중 ${list.length}개`]),
       list.length
-        ? h("div", { class: "expr-rows" }, rows)
-        : h("p", {}, ["조건에 맞는 표현이 없습니다."]),
-      h("div", { class: "expr-actions" }, [
+        ? h("ul", { class: "q-list" }, rows)
+        : h("p", { class: "muted" }, ["조건에 맞는 표현이 없습니다."]),
+      h("div", { class: "exam-actions" }, [
         h("a", { class: "button", href: drillHref({ mode: "shadow", ...filter }) }, ["섀도잉 시작"]),
         h("a", { class: "button secondary", href: drillHref({ mode: "cloze", ...filter }) }, ["빈칸"]),
         h("a", { class: "button secondary", href: drillHref({ mode: "koja", ...filter }) }, ["한→일"]),
@@ -165,7 +179,7 @@ function drillHref({ mode, part, function: fn, level, wrong, focus, due }) {
 }
 
 async function renderExprDetail(id) {
-  const screen = h("section", { "data-screen": "expr-detail", class: "expr-detail" }, [h("p", { class: "muted" }, ["불러오는 중…"])]);
+  const screen = h("section", { "data-screen": "expr-detail" }, [h("p", { class: "muted" }, ["불러오는 중…"])]);
   const [expressions, bank, state] = await Promise.all([
     expressionsCatalog(),
     loadQuestions().catch(() => []),
@@ -174,44 +188,67 @@ async function renderExprDetail(id) {
   const expr = expressions.find((e) => e.id === id);
   if (!expr) {
     screen.replaceChildren(
-      h("p", {}, ["없는 표현입니다."]),
+      h("p", { class: "alert" }, ["없는 표현입니다."]),
       h("a", { href: "#/expr" }, ["목록"]),
     );
     return screen;
   }
-  const furigana = state.profile.furigana_enabled;
+  const showFuri = furiganaOn();
   const examples = expr.examples.map((ex, index) =>
-    h("article", { class: "expr-example" }, [
-      h("p", { class: "ja", lang: "ja" }, [ex.ja]),
-      h("button", { type: "button", class: "button secondary", "data-speak": String(index) }, ["듣기"]),
-      h("p", {}, [ex.ko]),
+    h("div", { class: "model-answer" }, [
+      renderJaParagraph(ex.ja_furigana, ex.ja, showFuri),
+      h("button", {
+        type: "button",
+        class: "secondary",
+        "data-speak": String(index),
+      }, ["듣기"]),
+      h("p", { class: "ko" }, [ex.ko]),
     ]),
   );
   const questions =
     expr.questions?.length > 0
-      ? expr.questions.map((qid) => {
+      ? h("ul", { class: "q-list" }, expr.questions.map((qid) => {
           const q = bank.find((item) => item.id === qid);
           const label = q ? `${qid} · ${q.title ?? ""}` : qid;
-          return h("a", { href: `#/q/${qid}` }, [label]);
-        })
-      : [h("p", { class: "muted" }, ["연결된 문항이 없습니다."])];
+          return h("li", {}, [
+            h("a", { href: `#/q/${qid}` }, [
+              h("span", { class: "q-title" }, [label]),
+              h("span", { class: "badge" }, ["문항"]),
+            ]),
+          ]);
+        }))
+      : h("p", { class: "muted" }, ["연결된 문항이 없습니다."]);
 
   const fluency =
     expr.fluency_penalty === true
       ? h("p", { class: "muted" }, ["본시험 답에서는 한 번이면 충분합니다. 유창성 점수는 두 번째부터 깎습니다."])
       : null;
+  const meta = `${expr.level} · ${partLabel(expr.part)} · ${functionLabel(expr.function)}`;
 
   screen.replaceChildren(
-    h("p", {}, [h("a", { href: "#/expr" }, ["목록"])]),
-    h("p", { class: "ja expr-pattern", lang: "ja" }, [expr.ja]),
-    furigana ? h("p", { class: "muted", lang: "ja" }, [expr.reading]) : null,
-    h("p", {}, [expr.ko]),
-    h("p", { class: "muted" }, [`${expr.level} · ${partLabel(expr.part)} · ${functionLabel(expr.function)}`]),
-    h("span", { class: "chip chip-muted" }, [partLabel(expr.part)]),
-    h("div", { class: "expr-examples" }, examples),
-    fluency,
-    h("section", {}, [h("h3", {}, ["관련 문항"]), ...questions]),
-    h("a", { class: "button", href: drillHref({ focus: expr.id, mode: "koja" }) }, ["이 표현 연습"]),
+    h("p", { class: "back" }, [h("a", { href: "#/expr" }, ["목록"])]),
+    h("article", { class: "question" }, [
+      renderJaParagraph(expr.ja_furigana, expr.ja, showFuri),
+      h("p", { class: "ko" }, [expr.ko]),
+      h("p", { class: "muted" }, [meta]),
+      h("ul", { class: "chips" }, [
+        h("li", { class: "chip" }, [partLabel(expr.part)]),
+        h("li", { class: "chip" }, [functionLabel(expr.function)]),
+        h("li", { class: "chip" }, [expr.level]),
+      ]),
+    ]),
+    h("section", { class: "card" }, [
+      h("h3", {}, ["예문"]),
+      ...examples,
+    ]),
+    ...(fluency ? [fluency] : []),
+    h("section", { class: "card" }, [
+      h("h3", {}, ["관련 문항"]),
+      questions,
+    ]),
+    h("div", { class: "exam-actions" }, [
+      h("a", { class: "button", href: drillHref({ focus: expr.id, mode: "koja" }) }, ["이 표현 연습"]),
+    ]),
   );
 
   screen.querySelectorAll("[data-speak]").forEach((btn) => {
@@ -235,15 +272,17 @@ async function renderExprDrill(route) {
   const state = loadState();
   const session = state.expressions.session;
   const clocks = phaseClocks(mode, state.expressions.settings);
-  const screen = h("section", { "data-screen": "expr-drill", "data-phase": "setup", class: "expr-drill" }, [
+  const screen = h("section", { "data-screen": "expr-drill", "data-phase": "setup" }, [
     h("p", { class: "back" }, [h("a", { href: "#/expr" }, ["목록"])]),
     h("h2", {}, ["표현 드릴"]),
-    h("div", { "data-expr-setup": "1", class: "expr-drill-setup" }, [
-      h("fieldset", { class: "expr-modes" }, [
+    h("div", { "data-expr-setup": "1", class: "card" }, [
+      h("fieldset", {}, [
         h("legend", {}, ["모드"]),
-        modeChoice("shadow", "섀도잉", mode),
-        modeChoice("cloze", "빈칸 말하기", mode),
-        modeChoice("koja", "한국어를 보고 말하기", mode),
+        h("div", { class: "choices" }, [
+          modeChoice("shadow", "섀도잉", mode),
+          modeChoice("cloze", "빈칸 말하기", mode),
+          modeChoice("koja", "한국어를 보고 말하기", mode),
+        ]),
       ]),
       h("p", { "data-expr-count": "1", class: "muted" }, ["문항 수를 계산하는 중…"]),
       h("p", { class: "muted" }, [
@@ -254,9 +293,9 @@ async function renderExprDrill(route) {
             : `듣기 ${clocks.listen / 1000}초 이하 · 답변 ${clocks.answer / 1000}초`,
       ]),
       mode === "koja"
-        ? h("div", { class: "expr-koja-settings" }, [
-            h("label", {}, [
-              "준비 ",
+        ? h("div", { class: "row" }, [
+            h("label", { class: "field" }, [
+              "준비",
               h(
                 "select",
                 { "data-expr-prep-step": "1" },
@@ -265,8 +304,8 @@ async function renderExprDrill(route) {
                 ),
               ),
             ]),
-            h("label", {}, [
-              "답변 ",
+            h("label", { class: "field" }, [
+              "답변",
               h(
                 "select",
                 { "data-expr-ans-step": "1" },
@@ -278,33 +317,35 @@ async function renderExprDrill(route) {
           ])
         : null,
       h("p", { "data-expr-mic": "1", class: "muted" }, ["마이크 상태를 확인하는 중…"]),
-      h("button", { type: "button", class: "button", "data-expr-start": "1" }, [
-        session?.status === "running" ? "이어하기" : "시작",
+      h("div", { class: "exam-actions" }, [
+        h("button", { type: "button", class: "button", "data-expr-start": "1" }, [
+          session?.status === "running" ? "이어하기" : "시작",
+        ]),
+        session?.status === "running"
+          ? h("button", { type: "button", class: "button secondary", "data-expr-abandon": "1" }, ["그만두기"])
+          : null,
       ]),
-      session?.status === "running"
-        ? h("button", { type: "button", class: "button secondary", "data-expr-abandon": "1" }, ["그만두기"])
-        : null,
     ]),
-    h("div", { "data-expr-run": "1", class: "expr-drill-run", hidden: true }, [
-      h("div", { "data-expr-prompt": "1", class: "expr-drill-prompt" }),
+    h("div", { "data-expr-run": "1", class: "card session-card", hidden: true }, [
+      h("div", { "data-expr-prompt": "1" }),
       h("div", { "data-expr-listen-actions": "1", class: "row", hidden: true }, [
         h("button", { type: "button", class: "button secondary", "data-expr-relisten": "1" }, ["다시 듣기"]),
         h("button", { type: "button", class: "button", "data-expr-speak": "1" }, ["말하기"]),
       ]),
-      h("p", { class: "muted", "data-expr-transcript": "1" }),
+      h("p", { class: "muted transcript", "data-expr-transcript": "1" }),
       h("div", { "data-expr-text": "1", hidden: true }, [
         h("textarea", { lang: "ja", "data-expr-textarea": "1", rows: "3" }),
         h("button", { type: "button", class: "button", "data-expr-confirm": "1" }, ["확인"]),
       ]),
-      h("div", { "data-expr-feedback": "1", class: "expr-drill-feedback", hidden: true }),
-      h("div", { class: "expr-paused", "data-phase-pause": "1", hidden: true }, [
+      h("div", { "data-expr-feedback": "1", hidden: true }),
+      h("div", { "data-phase-pause": "1", hidden: true }, [
         h("p", {}, ["일시정지"]),
         h("button", { type: "button", class: "button", "data-expr-resume": "1" }, ["계속"]),
       ]),
-    ]),
-    h("div", { class: "expr-drill-bar" }, [
-      h("span", { "data-expr-clock": "1", class: "expr-clock" }, ["—"]),
-      h("button", { type: "button", class: "button secondary", "data-expr-skip": "1" }, ["건너뛰기"]),
+      h("div", { class: "exam-actions" }, [
+        h("span", { "data-expr-clock": "1", class: "exam-clock" }, ["—"]),
+        h("button", { type: "button", class: "button secondary", "data-expr-skip": "1" }, ["건너뛰기"]),
+      ]),
     ]),
   ]);
 
@@ -335,49 +376,60 @@ async function renderExprDrill(route) {
 }
 
 function modeChoice(value, label, current) {
-  return h("label", { class: "chip" }, [
+  return h("label", { class: "field" }, [
     h("input", { type: "radio", name: "expr-mode", value, checked: current === value ? true : null, "data-expr-mode": "1" }),
-    label,
+    ` ${label}`,
   ]);
 }
 
 async function renderExprResult() {
   const state = loadState();
   const last = [...(state.expressions.sessions ?? [])].at(-1);
-  const screen = h("section", { "data-screen": "expr-result", class: "expr-result" }, []);
+  const screen = h("section", { "data-screen": "expr-result" }, []);
   if (!last) {
     screen.append(h("p", {}, ["끝난 드릴이 없습니다."]), h("a", { href: "#/expr" }, ["목록"]));
     return screen;
   }
   const expressions = await expressionsCatalog();
   const byId = Object.fromEntries(expressions.map((e) => [e.id, e]));
+  const showFuri = furiganaOn();
   const pass = last.items?.filter((i) => i.result === "pass").length ?? 0;
   const total = last.items?.length ?? 0;
   const failed = (last.items ?? []).filter((i) => i.result === "fail");
   const rows = (last.items ?? []).map((item) => {
     const expr = byId[item.expr_id];
-    const pattern = expr?.ja ?? item.expr_id;
     const ok = item.result === "pass";
-    return h("article", { class: "expr-result-row" }, [
-      h("p", { class: "ja", lang: "ja" }, [pattern]),
-      h("p", {}, [ok ? "통과" : "실패"]),
-      ok ? null : h("p", { class: "muted" }, [DRILL_REASON_KO[item.reason ?? "miss"] ?? item.reason]),
-      h("p", { class: "muted" }, [item.transcript || "—"]),
-      expr ? h("a", { href: `#/expr/${expr.id}` }, ["자세히"]) : null,
+    const pattern = expr?.ja ?? item.expr_id;
+    return h("li", {}, [
+      h("a", { href: expr ? `#/expr/${expr.id}` : "#/expr" }, [
+        h("span", { class: "q-title" }, [
+          expr ? renderJaInline(expr.ja_furigana, pattern, showFuri) : pattern,
+          !ok ? h("span", { class: "muted" }, [` · ${DRILL_REASON_KO[item.reason ?? "miss"] ?? item.reason}`]) : null,
+          item.transcript ? h("span", { class: "muted" }, [` · ${item.transcript}`]) : null,
+        ]),
+        h("span", { class: `badge ${ok ? "done" : "weak"}` }, [ok ? "통과" : "실패"]),
+      ]),
     ]);
   });
   screen.append(
     h("h2", {}, ["드릴 결과"]),
-    h("p", {}, [`${pass}/${total} 통과`]),
-    h("p", { class: "muted" }, ["표현 드릴은 시험 점수가 아닙니다."]),
-    h("div", { class: "expr-result-rows" }, rows),
-    failed.length
-      ? h("a", {
-          class: "button secondary",
-          href: drillRetryHref(last, failed),
-        }, ["틀린 것만 다시"])
-      : null,
-    h("a", { href: "#/expr" }, ["목록으로"]),
+    h("div", { class: "result-top" }, [
+      h("div", { class: "card score-card" }, [
+        h("p", { class: "score-num" }, [`${pass}/${total}`]),
+        h("p", { class: "muted" }, ["통과"]),
+      ]),
+      h("div", { class: "card" }, [
+        h("p", { class: "muted" }, ["표현 드릴은 시험 점수가 아닙니다."]),
+        failed.length
+          ? h("a", {
+              class: "button secondary",
+              href: drillRetryHref(last, failed),
+            }, ["틀린 것만 다시"])
+          : null,
+        h("a", { class: "button secondary", href: "#/expr" }, ["목록으로"]),
+      ]),
+    ]),
+    h("ul", { class: "q-list" }, rows),
   );
   return screen;
 }
@@ -394,15 +446,16 @@ async function renderExprReview() {
   const [expressions, state] = await Promise.all([expressionsCatalog(), Promise.resolve(loadState())]);
   const now = Date.now();
   const cards = state.expressions.cards;
+  const showFuri = furiganaOn();
   const labels = ["지금", "1일 뒤", "3일 뒤", "7일 뒤", "21일 뒤"];
-  const boxes = [1, 2, 3, 4, 5].map((box) => {
+  const boxRows = [1, 2, 3, 4, 5].map((box) => {
     const count = expressions.filter((expr) => {
       const card = cards[expr.id] ?? { box: 1, due_at: 0 };
       const effective = card.box ?? 1;
       const due = !card.due_at || card.due_at <= now;
       return effective === box && due;
     }).length;
-    return h("p", {}, [`${box}상자 · ${labels[box - 1]}`, h("span", { class: "muted" }, [` · ${count}`])]);
+    return h("li", { class: "chip" }, [`${box}상자 · ${labels[box - 1]} · ${count}개`]);
   });
   const dueSorted = dueExpressions(state.expressions, expressions, now).sort((a, b) => {
     const ca = cards[a.id] ?? { box: 1, due_at: 0 };
@@ -412,22 +465,33 @@ async function renderExprReview() {
   });
   const dueRows = dueSorted.map((expr) => {
     const card = cards[expr.id] ?? { box: 1 };
-    return h("article", { class: "expr-review-due" }, [
-      h("p", { class: "ja", lang: "ja" }, [expr.ja]),
-      h("p", {}, [expr.ko]),
-      h("span", { class: "chip chip-muted" }, [`${card.box ?? 1}상자`]),
+    return h("li", {}, [
+      h("a", { href: `#/expr/${expr.id}` }, [
+        h("span", { class: "q-title" }, [
+          renderJaInline(expr.ja_furigana, expr.ja, showFuri),
+          h("span", { class: "muted" }, [expr.ko]),
+        ]),
+        h("span", { class: "badge weak" }, [`${card.box ?? 1}상자`]),
+      ]),
     ]);
   });
   const emptyDue = dueSorted.length === 0;
-  return h("section", { "data-screen": "expr-review", class: "expr-review" }, [
+  return h("section", { "data-screen": "expr-review" }, [
     h("p", { class: "back" }, [h("a", { href: "#/expr" }, ["목록"])]),
     h("h2", {}, ["표현 복습함"]),
-    ...boxes,
+    h("section", { class: "card" }, [
+      h("h3", {}, ["레이트너 상자"]),
+      h("ul", { class: "chips" }, boxRows),
+    ]),
     h("h3", {}, ["오늘 복습"]),
-    emptyDue ? h("p", { class: "muted" }, ["오늘 복습할 표현이 없습니다."]) : h("div", { class: "expr-review-list" }, dueRows),
     emptyDue
-      ? h("button", { type: "button", class: "button", disabled: true }, ["오늘 복습"])
-      : h("a", { class: "button", href: drillHref({ mode: "koja", due: true }) }, ["오늘 복습"]),
+      ? h("p", { class: "muted" }, ["오늘 복습할 표현이 없습니다."])
+      : h("ul", { class: "q-list" }, dueRows),
+    h("div", { class: "exam-actions" }, [
+      emptyDue
+        ? h("button", { type: "button", class: "button", disabled: true }, ["오늘 복습"])
+        : h("a", { class: "button", href: drillHref({ mode: "koja", due: true }) }, ["오늘 복습"]),
+    ]),
   ]);
 }
 

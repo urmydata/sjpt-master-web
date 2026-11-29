@@ -192,10 +192,14 @@ test("ui.js wires expressionLinks into the result screen", () => {
 test("expression screens stay inside a 360px width", () => {
   const css = readFileSync(new URL("../css/style.css", import.meta.url), "utf8");
   const ui = readFileSync(new URL("./ui.js", import.meta.url), "utf8");
+  const expressions = readFileSync(new URL("./views/expressions.js", import.meta.url), "utf8");
   assert.match(ui, /views\/expressions\.js\?v=__BUILD_SHA__/);
-  assert.match(css, /@media \(max-width: 360px\)[\s\S]*\.expr-drill/);
-  assert.match(css, /@media \(max-width: 360px\)[\s\S]*\.expr-review/);
-  assert.match(css, /@media \(max-width: 360px\)[\s\S]*\.expr-list/);
+  assert.match(expressions, /from "\.\/japanese\.js"/);
+  assert.match(expressions, /class: "q-list"/);
+  assert.match(css, /@media \(max-width: 360px\)[\s\S]*\[data-screen="expr-drill"\]/);
+  assert.match(css, /@media \(max-width: 360px\)[\s\S]*\[data-screen="expr-review"\]/);
+  assert.match(css, /@media \(max-width: 360px\)[\s\S]*\[data-screen="expr-list"\]/);
+  assert.match(css, /\.q-title \.ja[\s\S]*overflow-wrap:\s*anywhere/);
 });
 
 test("the shell keeps the lab link, build stamp, and cache-bust imports", async () => {

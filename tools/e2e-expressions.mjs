@@ -128,7 +128,7 @@ async function main() {
 
     await page.goto(`${base}/#/expr?part=5`, { waitUntil: "networkidle0", timeout: 30000 });
     await page.waitForSelector('[data-screen="expr-list"]', { timeout: 15000 });
-    await page.click('a.expr-row[href*="' + pick.id + '"]');
+    await page.click(`a[href="#/expr/${pick.id}"]`);
     await page.waitForSelector('[data-screen="expr-detail"]', { timeout: 15000 });
 
     await page.goto(`${base}/#/expr/drill?mode=shadow&retry=${pick.id}`, {

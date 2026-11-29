@@ -14,6 +14,8 @@ import {
   stopSpeaking,
 } from "./speech.js";
 import { loadState, saveState } from "./store.js";
+import { h } from "./views/dom.js";
+import { renderClozePrompt, renderJaParagraph } from "./views/japanese.js";
 
 const FATAL_RECOGNITION = new Set([
   "network",
@@ -206,6 +208,10 @@ export function mountExprDrill({ root, expressions, query, deps = {} }) {
     return gradeOpen(s, text);
   }
 
+  function furiganaEnabled() {
+    return loadState().profile.furigana_enabled !== false;
+  }
+
   function renderPrompt(s) {
     if (!promptEl) return;
     promptEl.replaceChildren();
@@ -216,13 +222,16 @@ export function mountExprDrill({ root, expressions, query, deps = {} }) {
       promptEl.append(el("p", null, "표현을 불러오지 못했습니다."));
       return;
     }
+    const showFuri = furiganaEnabled();
     if (s.mode === "koja") {
-      promptEl.append(el("p", null, expr.ko), el("span", "chip chip-muted", functionLabel(expr.function)));
+      promptEl.append(h("p", { class: "ko" }, [expr.ko]));
+      promptEl.append(h("span", { class: "chip" }, [functionLabel(expr.function)]));
     } else if (s.mode === "cloze") {
-      promptEl.append(el("p", "ja", clozeExample(ex.ja, ex.blank ?? expr.blank), "ja"));
-      promptEl.append(el("p", null, ex.ko));
+      promptEl.append(renderClozePrompt(ex.ja, ex.ja_furigana, ex.blank ?? expr.blank, showFuri));
+      promptEl.append(h("p", { class: "ko" }, [ex.ko]));
     } else {
-      promptEl.append(el("p", "ja", ex.ja, "ja"), el("p", null, ex.ko));
+      promptEl.append(renderJaParagraph(ex.ja_furigana, ex.ja, showFuri));
+      promptEl.append(h("p", { class: "ko" }, [ex.ko]));
     }
   }
 
@@ -398,8 +407,10 @@ export function mountExprDrill({ root, expressions, query, deps = {} }) {
     if (feedbackEl) {
       feedbackEl.replaceChildren(
         el("p", pass ? "ok" : "miss", pass ? "통과" : DRILL_REASON_KO[item?.reason ?? "miss"] ?? "실패"),
-        el("p", "ja", expr?.ja ?? "", "ja"),
       );
+      if (expr?.ja) {
+        feedbackEl.append(renderJaParagraph(expr.ja_furigana, expr.ja, furiganaEnabled()));
+      }
     }
     feedbackTimer = clock.schedule(() => nextItem(graded), 1000);
   }
