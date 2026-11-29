@@ -65,7 +65,7 @@ Sizes are Hugging Face repo totals measured 2026-11-29, plus about 6MB of WASM. 
 
 ## Disclaimer
 
-This is an unofficial practice app. It is not affiliated with, endorsed by, or sponsored by the organizers of the SJPT (Spoken Japanese Proficiency Test). "SJPT" is a trademark of its respective owner. Questions, expressions, and model answers in this repository are original practice material, not actual exam questions.
+This is an unofficial, free, non-commercial learning app, open to anyone. There are no ads and no payments. It is not affiliated with, endorsed by, or sponsored by the organizers of the SJPT (Spoken Japanese Proficiency Test). "SJPT" is a trademark of its respective owner. Questions, expressions, and model answers in this repository are original practice material, not actual exam questions.
 
 ## License
 

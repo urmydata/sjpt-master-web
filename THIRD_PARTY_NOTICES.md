@@ -93,7 +93,7 @@ Weights stay in the browser Cache API after the visitor opts in to a download. T
 - License text: <https://huggingface.co/Qwen/Qwen2.5-3B-Instruct/blob/main/LICENSE>
 - Model card: `license: other`, `license_name: qwen-research`
 
-This agreement grants use, reproduction, distribution, and modification **for non-commercial purposes only**. Commercial use requires a separate license from Alibaba Cloud. Required attribution from that license:
+This agreement grants use, reproduction, distribution, and modification **for non-commercial purposes only**. Commercial use requires a separate license from Alibaba Cloud. This app is a free, non-commercial learning app (open to anyone, with no ads and no payments), which is why this lab option is permitted. Required attribution from that license:
 
 > Qwen is licensed under the Qwen RESEARCH LICENSE AGREEMENT, Copyright (c) Alibaba Cloud. All Rights Reserved.
 

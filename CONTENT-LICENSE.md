@@ -17,6 +17,8 @@ This license applies to the practice materials authored for this project, includ
 
 Application source code is not covered here; see [LICENSE](LICENSE) (MIT).
 
+This project is a free, non-commercial learning app: it is open to anyone, and it has no ads and no payments.
+
 ## AI assistance
 
 Some of this content was drafted with assistance from AI systems (including Google Gemini and other assistants) and then reviewed and edited by the author. That drafting help does not change this license. Recipients may use the content under CC BY 4.0.
