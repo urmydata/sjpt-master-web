@@ -356,7 +356,7 @@ dialog::backdrop { background: rgba(28, 25, 21, 0.45); }
   max-width: 100%;
 }
 
-.site-footer p { margin: 0.2rem 0; }
+.site-footer p { margin: 0.2rem 0; word-break: keep-all; overflow-wrap: anywhere; }
 
 .site-footer .legal {
   font-size: 0.85rem;
