@@ -2,7 +2,7 @@
 
 M0 built the question bank, the validator, and a static shell. Three agents implement M1 in parallel against this file. If a JSDoc comment and this file disagree, this file wins.
 
-M1 is not the whole product. There is no mock exam, no service worker, and no mobile layout pass. Those wait for M2. Real images are the WebP files in `assets/img/`. Question ids look like `Q3-01`.
+M1 is not the whole product. Mock exam mode is specified in `docs/MOCK_EXAM_PLAN.md` (M2 section below). There is no service worker and no mobile layout pass. Real images are the WebP files in `assets/img/`. Question ids look like `Q3-01`.
 
 The score is rules-only. `js/ai.js` may comment on an answer. It must not change `total`, `breakdown`, `keywords`, `elements`, or `expected_level`.
 
@@ -328,3 +328,41 @@ When the session reports `mic === "denied"` or `"unsupported"`, show `micHelp` i
 ## Checks
 
 `node --test` from the repo root runs the lab, the content pipeline, the validator, and the module tests. CI runs that, then `node tools/build-content.mjs --check` and `node tools/validate-content.mjs`. A change to the generator without regenerating `data/questions.json` fails CI.
+
+## M2 — mock exam (engine)
+
+Implementer may edit `docs/CONTRACTS.md` to match `docs/MOCK_EXAM_PLAN.md`. Engine files: `js/exam-blueprint.js`, `js/exam-score.js`, `js/exam.js`, plus `exams` helpers in `js/store.js`.
+
+- `drawExam(questions, { blueprint, level, exclude, seed })` is pure. Draw counts live in `EXAM_BLUEPRINTS`; bank size is read from `questions`, not hard-coded totals.
+- `createExamRun` drives `createPracticeSession` with `mount: false`, `ttsRate: 1`, and `warmup() {}`. It does not skip, retry, or switch to text.
+- `gradeAnswer` is unchanged and is the only score. Call it once per finished item. Do not call `commentOnAnswer` while `status` is `running`.
+- `exams[]` is separate from `history`. Audio keys are `exam:${examId}:${questionId}` in IndexedDB `sjpt-audio`.
+- Cap `exams` at 20 (oldest dropped, audio keys deleted). `normalizeState` preserves `exams` (default `[]`).
+
+### Exam record
+
+```js
+{
+  id: "exam-1732860000000",
+  mode: "standard",          // standard | full | manual | smoke
+  status: "running",         // running | completed | abandoned
+  started_at, finished_at,
+  level_filter: null,        // null | "초급" | "중급" | "상급"
+  seed,
+  blueprint: { 1: 4, 2: 4, 3: 5, 4: 3, 5: 1, 6: 4 },
+  question_ids: [],
+  cursor: 0,
+  items: [{
+    question_id, part, level, borrowed,
+    started, interrupted, backgrounded,
+    transcript, elapsed_ms,
+    grade: null,             // GradeResult once graded
+    audio_id: null,
+    part4_marks: null,
+    ai: null
+  }],
+  summary: null              // examSummary when graded items exist
+}
+```
+
+Store helpers: `appendExam`, `patchExam`, `latestRunningExam`, `examAudioKey`.

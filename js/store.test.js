@@ -2,17 +2,21 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   STATE_SCHEMA,
+  appendExam,
   appendHistory,
   audioKey,
   continuePractice,
+  examAudioKey,
   exportBackup,
   historyRecord,
   importBackup,
   isWeakAttempt,
   latestResult,
+  latestRunningExam,
   loadState,
   noteStudyDay,
   partAverages,
+  patchExam,
   patchHistory,
   progressSummary,
   resetState,
@@ -196,15 +200,72 @@ test("recording helpers no-op when IndexedDB is missing", async () => {
 
 test("legacy history remaps parts once and part averages cover seven buckets", () => {
   const storage = memory();
-  const migrated = importBackup({ history: [{ question_id: "Q6-01", part: 6, score: 80 }] }, storage);
+  const migrated = importBackup({
+    history: [{ question_id: "Q6-01", part: 6, score: 80, breakdown: { keywords: 40, amount: 30, fluency: 15, completion: 15 } }],
+    exams: [{
+      id: "old-exam",
+      status: "completed",
+      question_ids: ["Q6-01"],
+      items: [{ question_id: "Q6-01", part: 6 }],
+    }],
+  }, storage);
   assert.equal(migrated.schema, STATE_SCHEMA);
   assert.equal(migrated.history[0].part, 5);
   assert.equal(migrated.history[0].legacy_part, 6);
   assert.equal(migrated.history[0].score, 80);
+  assert.equal(migrated.history[0].breakdown.keywords, 40);
+  assert.equal(migrated.exams[0].bank_version, 1);
+  assert.equal(migrated.exams[0].items[0].part, 5);
+  assert.equal(migrated.exams[0].items[0].legacy_part, 6);
   const again = loadState(storage);
   assert.equal(again.history[0].part, 5);
+  assert.equal(again.exams[0].items[0].part, 5);
   const averages = partAverages(migrated);
   assert.equal(averages.length, 7);
+});
+
+test("normalizeState keeps exams and defaults missing array", () => {
+  const storage = memory();
+  saveState({ exams: [{ id: "exam-1", status: "completed", items: [] }] }, storage);
+  assert.equal(loadState(storage).exams.length, 1);
+  importBackup(exportBackup({ profile: {}, history: [] }), storage);
+  assert.deepEqual(loadState(storage).exams, []);
+});
+
+test("appendExam caps at 20 and patchExam merges", () => {
+  const storage = memory();
+  let state = saveState({ exams: [], history: [] }, storage);
+  for (let i = 0; i < 21; i += 1) {
+    state = appendExam(state, { id: `exam-${i}`, status: "completed", items: [{ audio_id: `exam:exam-${i}:Q1-01` }] }, storage);
+  }
+  const loaded = loadState(storage);
+  assert.equal(loaded.exams.length, 20);
+  assert.equal(loaded.exams[0].id, "exam-1");
+  const patched = patchExam(loaded, "exam-20", { status: "abandoned" }, storage);
+  assert.equal(patched.exams.find((row) => row.id === "exam-20").status, "abandoned");
+});
+
+test("latestRunningExam returns the open sitting", () => {
+  const state = {
+    exams: [
+      { id: "a", status: "completed" },
+      { id: "b", status: "running" },
+    ],
+  };
+  assert.equal(latestRunningExam(state).id, "b");
+});
+
+test("exam backup JSON keeps audio_id not blobs", () => {
+  const json = exportBackup({
+    exams: [
+      {
+        id: "exam-9",
+        items: [{ question_id: "Q1-01", audio_id: examAudioKey("exam-9", "Q1-01"), grade: { total: 1 } }],
+      },
+    ],
+  });
+  assert.match(json, /audio_id/);
+  assert.equal(json.includes("Blob"), false);
 });
 
 function memoryFrom(json) {
