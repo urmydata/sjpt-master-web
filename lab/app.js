@@ -4,6 +4,7 @@ import { describeBrowser, isModelWeightCache } from "./browser.js?v=__BUILD_SHA_
 import {
   SYSTEM_PROMPT,
   TASK,
+  jsonObjectFormat,
   runJsonThenPlain,
   userPrompt,
   validateHybrid,
@@ -17,6 +18,7 @@ import {
   limitNotes,
   modelById,
   recommendedModelId,
+  shouldConfirmDownload,
   tierLabel,
 } from "./models.js?v=__BUILD_SHA__";
 import { ensureLoaded, isModelNotLoadedError } from "./engine-session.js?v=__BUILD_SHA__";
@@ -566,7 +568,7 @@ function renderBaseline(result) {
       const kind = document.createElement("span");
       kind.className = "kind";
       kind.textContent = FINDING_LABELS[finding.kind] || finding.kind;
-      const fix = finding.fix ? ` → ${finding.fix}` : "";
+      const fix = finding.fix ? ` → ${finding.fix}` : finding.span ? " → 삭제" : "";
       row.append(kind, document.createTextNode(`${finding.span ? `「${finding.span}」${fix}. ` : ""}${finding.message}`));
       wrap.append(row);
     }
@@ -597,7 +599,7 @@ async function ensureWebllm() {
 }
 
 function confirmDownload(model, cached) {
-  if (cached && model.tier === "s24") return Promise.resolve(true);
+  if (!shouldConfirmDownload({ cached, loaded: loadedModelId === model.id })) return Promise.resolve(true);
   const size = formatSizeMB(model.downloadMB + model.wasmMB);
   const lines = [
     cached
@@ -927,7 +929,7 @@ async function generateFeedback(answer, model, findings) {
     ],
     temperature: 0.2,
     top_p: 0.9,
-    max_tokens: 320,
+    max_tokens: 640,
     stream: true,
     stream_options: { include_usage: true },
   };
@@ -938,7 +940,7 @@ async function generateFeedback(answer, model, findings) {
       els.llmTime.textContent = "JSON 모드가 실패해 일반 생성으로 다시 시도합니다…";
     }
     return readStream(nextRequest);
-  }, request);
+  }, request, jsonObjectFormat(findings));
   const parsed = parseFeedback(attempt.result.raw);
   return {
     ...attempt.result,
@@ -1000,8 +1002,9 @@ function renderLlm(result) {
     const card = document.createElement("div");
     card.className = "error-item";
     card.append(line("틀린 부분", item.span || "—"));
-    card.append(line("규칙 수정", item.fix || "—"));
+    card.append(line("규칙 수정", item.fix ? item.fix : item.span ? "삭제" : "—"));
     card.append(line("한국어 설명", item.ko || "없음"));
+    card.append(line("출처", item.koSource === "ai" ? "AI" : "규칙"));
     wrap.append(card);
   }
   for (const note of hybrid.notes) {
@@ -1010,7 +1013,13 @@ function renderLlm(result) {
   const rewrite = document.createElement("div");
   rewrite.className = "rewrite";
   rewrite.append(line("더 자연스러운 문장", hybrid.rewrite || "—"));
-  if (hybrid.repairedRewrite) rewrite.append(paragraph("규칙 수정으로 문장을 고쳤습니다. 모델 출력은 입력과 같았습니다."));
+  if (hybrid.rewriteSource === "rules") {
+    rewrite.append(paragraph("모델 문장이 일본어가 아니거나 입력과 같아, 규칙 수정으로 바꿨습니다."));
+  } else if (hybrid.rewriteSource === "original") {
+    rewrite.append(paragraph("모델 문장을 쓰지 않고 원문을 유지했습니다."));
+  } else if (hybrid.repairedRewrite) {
+    rewrite.append(paragraph("규칙 수정으로 문장을 고쳤습니다."));
+  }
   wrap.append(rewrite);
   if (!result.parsed?.ok) {
     wrap.append(paragraph("JSON으로 읽지 못해 원문을 그대로 보여 줍니다. 오류 위치는 규칙 결과만 사용합니다."));
@@ -1125,7 +1134,9 @@ function buildReportText() {
     lines.push(`totalMs: ${Math.round(llm.totalMs)}`);
     lines.push(`parsed: ${llm.parsed.ok}`);
     lines.push(`score: ${hybrid?.score ?? llm.parsed.score ?? "none"}`);
+    lines.push(`scoreCapped: ${hybrid?.scoreCapped === true}`);
     lines.push(`rewrite: ${hybrid?.rewrite || llm.parsed.rewrite || "none"}`);
+    lines.push(`rewriteSource: ${hybrid?.rewriteSource || "none"}`);
     lines.push(`repairedRewrite: ${hybrid?.repairedRewrite === true}`);
     lines.push("llmExplanations:");
     const explanations = hybrid?.explanations || [];
@@ -1134,6 +1145,7 @@ function buildReportText() {
       lines.push(`- ${item.id} [${item.kind}] span: ${item.span || "none"}`);
       lines.push(`  ruleFix: ${item.fix || "none"}`);
       lines.push(`  ko: ${item.ko || "none"}`);
+      lines.push(`  koSource: ${item.koSource || "none"}`);
     }
     lines.push("llmNotes:");
     const notes = hybrid?.notes || [];

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { analyzeJapanese, applyRuleFixes, parseFeedback } from "./analyze.js";
+import { analyzeJapanese, applyRuleFixes, parseFeedback, repairTruncatedJson } from "./analyze.js";
 
 function tok(surface, pos, detail, form, basic) {
   return {
@@ -144,6 +144,29 @@ test("flags mixed politeness and fillers, and leaves a polite answer alone", () 
     tok("ます", "助動詞", "*", "基本形"),
   ]);
   assert.deepEqual(clean, []);
+});
+
+test("a truncated JSON object is closed and then parsed", () => {
+  const cutOff = '{"explanations":[{"id":"f1","ko":"조사를 빠뜨렸습니다."}],"rewrite":"すみません、予定があります。","score":2';
+  const parsed = parseFeedback(cutOff);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.repairedJson, true);
+  assert.equal(parsed.explanations[0].id, "f1");
+  assert.equal(parsed.rewrite, "すみません、予定があります。");
+  assert.equal(parsed.score, 2);
+
+  const midString = parseFeedback('{"explanations":[{"id":1,"ko":"조사를 빠뜨');
+  assert.equal(midString.ok, true);
+  assert.equal(midString.explanations[0].id, "1");
+  assert.match(midString.explanations[0].ko, /조사를 빠뜨/);
+  assert.equal(JSON.parse(repairTruncatedJson('{"score":2,"rew')).score, 2);
+});
+
+test("an empty fix deletes the span and a following comma", () => {
+  assert.equal(
+    applyRuleFixes("えーと、その日は無理だ。", [{ kind: "filler", span: "えーと", fix: "" }]),
+    "その日は無理だ。",
+  );
 });
 
 test("を before a motion verb becomes に, and に before 見る becomes を", () => {

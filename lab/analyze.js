@@ -13,19 +13,67 @@ const FILLER_PATTERN = /えーと|えーっと|えっと|あのー|そのー/g;
  * @param {string} raw
  * @returns {{ ok: true, errors: {span: string, issue: string, fix: string}[], rewrite: string, score: number | null, raw: string } | { ok: false, raw: string }}
  */
+/**
+ * Close a JSON object that ran out of tokens: finish a string, drop a dangling key, then close brackets.
+ */
+export function repairTruncatedJson(fragment) {
+  let body = String(fragment || "").trim();
+  const start = body.indexOf("{");
+  if (start < 0) return "";
+  body = body.slice(start);
+  if (body.endsWith("\\")) body = body.slice(0, -1);
+
+  const stack = [];
+  let inString = false;
+  let escape = false;
+  for (let i = 0; i < body.length; i += 1) {
+    const char = body[i];
+    if (inString) {
+      if (escape) escape = false;
+      else if (char === "\\") escape = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') {
+      inString = true;
+      continue;
+    }
+    if (char === "{" || char === "[") stack.push(char);
+    else if ((char === "}" || char === "]") && stack.length) stack.pop();
+  }
+  if (inString) body += '"';
+  body = body.replace(/,\s*"(?:\\.|[^"\\])*"\s*:?\s*$/, "");
+  body = body.replace(/,\s*$/, "");
+  body = body.replace(/:\s*$/, ": null");
+  for (let i = stack.length - 1; i >= 0; i -= 1) body += stack[i] === "{" ? "}" : "]";
+  return body;
+}
+
 export function parseFeedback(raw) {
   const original = typeof raw === "string" ? raw : "";
   let text = original.replace(/<think>[\s\S]*?<\/think>/gi, " ").trim();
   text = text.replace(/```(?:json)?/gi, "").trim();
   const start = text.indexOf("{");
-  const end = text.lastIndexOf("}");
-  if (start === -1 || end <= start) return { ok: false, raw: original.trim() };
+  if (start === -1) return { ok: false, raw: original.trim() };
+  const slice = text.slice(start);
+  const end = slice.lastIndexOf("}");
 
-  let data;
-  try {
-    data = JSON.parse(text.slice(start, end + 1));
-  } catch {
-    return { ok: false, raw: original.trim() };
+  let data = null;
+  let repairedJson = false;
+  if (end > 0) {
+    try {
+      data = JSON.parse(slice.slice(0, end + 1));
+    } catch {
+      data = null;
+    }
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    try {
+      data = JSON.parse(repairTruncatedJson(slice));
+      repairedJson = true;
+    } catch {
+      return { ok: false, raw: original.trim() };
+    }
   }
   if (!data || typeof data !== "object" || Array.isArray(data)) {
     return { ok: false, raw: original.trim() };
@@ -38,7 +86,7 @@ export function parseFeedback(raw) {
     ? data.explanations
         .map((entry) => {
           if (!entry || typeof entry !== "object") return null;
-          const id = asText(entry.id);
+          const id = asId(entry.id);
           const ko = asText(entry.ko ?? entry.issue);
           if (!id && !ko) return null;
           return { id, ko };
@@ -61,7 +109,7 @@ export function parseFeedback(raw) {
   if (!rewrite && errors.length === 0 && explanations.length === 0 && score === null) {
     return { ok: false, raw: original.trim() };
   }
-  return { ok: true, errors, explanations, notes, rewrite, score, raw: original.trim() };
+  return { ok: true, errors, explanations, notes, rewrite, score, repairedJson, raw: original.trim() };
 }
 
 function normalizeError(entry) {
@@ -80,6 +128,11 @@ function normalizeScore(value) {
 }
 
 function asText(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function asId(value) {
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
   return typeof value === "string" ? value.trim() : "";
 }
 
@@ -148,7 +201,12 @@ export function analyzeJapanese(text, tokens) {
 
   for (const match of text.matchAll(FILLER_PATTERN)) {
     if (!findings.some((item) => item.kind === "filler" && item.message.includes(match[0]))) {
-      findings.push({ kind: "filler", message: `필러: 「${match[0]}」` });
+      findings.push({
+        kind: "filler",
+        span: match[0],
+        fix: "",
+        message: `필러: 「${match[0]}」`,
+      });
     }
   }
 
@@ -186,13 +244,13 @@ const LOAN_FIX = { ビジー: "忙しい", アテンド: "参加", インポッ�
 
 function fixPairs(item) {
   const span = item?.span || "";
-  const fix = item?.fix || "";
-  if (!span || !fix) return [];
+  if (!span) return [];
+  const fix = typeof item?.fix === "string" ? item.fix : "";
   if (span.includes("·") && fix.includes("·")) {
     const spans = span.split("·");
     const fixes = fix.split("·");
     if (spans.length === fixes.length) {
-      return spans.map((part, index) => ({ span: part, fix: fixes[index] })).filter((pair) => pair.span && pair.fix);
+      return spans.map((part, index) => ({ span: part, fix: fixes[index] })).filter((pair) => pair.span);
     }
   }
   return [{ span, fix }];
@@ -202,10 +260,20 @@ export function applyRuleFixes(text, findings) {
   let result = String(text || "");
   const ordered = (findings || [])
     .flatMap(fixPairs)
-    .filter((item) => result.includes(item.span))
+    .filter((item) => item.span && result.includes(item.span))
     .sort((a, b) => b.span.length - a.span.length);
-  for (const item of ordered) result = result.replace(item.span, item.fix);
-  return result;
+  for (const item of ordered) {
+    const at = result.indexOf(item.span);
+    if (at < 0) continue;
+    if (item.fix) {
+      result = result.slice(0, at) + item.fix + result.slice(at + item.span.length);
+      continue;
+    }
+    let end = at + item.span.length;
+    if (result[end] === "、" || result[end] === " ") end += 1;
+    result = result.slice(0, at) + result.slice(end);
+  }
+  return result.trim();
 }
 
 function surfaces(tokens) {

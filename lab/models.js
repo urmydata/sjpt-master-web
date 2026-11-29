@@ -171,6 +171,11 @@ export function isDesktopTier(tier) {
   return tier === "desktop" || tier === "desktop-high";
 }
 
+/** A model that is already cached or loaded does not need another download confirm. */
+export function shouldConfirmDownload({ cached = false, loaded = false } = {}) {
+  return !(cached || loaded);
+}
+
 /**
  * Total-memory hint only. maxBuffer is one buffer's limit, not the model's VRAM budget.
  */
