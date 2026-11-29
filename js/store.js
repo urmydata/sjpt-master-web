@@ -1,12 +1,12 @@
 /**
  * Learning history. Agent C owns this file.
- * Profile and history live in localStorage. Audio blobs later use IndexedDB
- * `sjpt-audio` (not implemented in M0). Backup is the JSON of this state.
- * See docs/CONTRACTS.md.
+ * Profile and history live in localStorage. Audio blobs live in IndexedDB
+ * `sjpt-audio` and stay out of the JSON backup. See docs/CONTRACTS.md.
  */
 
 export const STORAGE_KEY = "sjpt_user_data_v1";
 export const AUDIO_DB_NAME = "sjpt-audio";
+export const AUDIO_STORE = "recordings";
 export const WEAK_SCORE_BELOW = 70;
 
 export function defaultState() {
@@ -16,6 +16,8 @@ export function defaultState() {
       target_sjpt_level: 6,
       furigana_enabled: true,
       tts_rate: 1,
+      text_input_mode: false,
+      ai_enabled: false,
       streak_days: 0,
       last_study_date: null,
     },
@@ -64,6 +66,15 @@ export function importBackup(json, storage = defaultStorage()) {
 }
 
 /**
+ * Clears the JSON state. Recordings stay in IndexedDB until deleteAllRecordings.
+ * @param {Storage} [storage]
+ */
+export function resetState(storage = defaultStorage()) {
+  storage.removeItem(STORAGE_KEY);
+  return defaultState();
+}
+
+/**
  * @param {object} item
  */
 export function isWeakAttempt(item) {
@@ -90,6 +101,205 @@ export function appendHistory(state, item, storage = defaultStorage()) {
   return saveState(next, storage);
 }
 
+/**
+ * @param {object} state
+ * @param {(item: object) => boolean} predicate
+ * @param {object} patch
+ * @param {Storage} [storage]
+ */
+export function patchHistory(state, predicate, patch, storage = defaultStorage()) {
+  const next = normalizeState(state);
+  next.history = next.history.map((item) => (predicate(item) ? { ...item, ...patch } : item));
+  return saveState(next, storage);
+}
+
+/**
+ * History row for one graded attempt. Extra fields (keywords, elements, ai,
+ * audio_id) are JSON-safe. The blob itself is not stored here.
+ * @param {object} input
+ */
+export function historyRecord({ question, grade, transcript, timestamp = Date.now(), ai = null, audioId = null }) {
+  const text = String(transcript ?? "");
+  const score = Number(grade?.total);
+  const record = {
+    question_id: question.id,
+    part: question.part,
+    level: question.level,
+    timestamp,
+    score,
+    expected_level: grade?.expected_level ?? null,
+    breakdown: grade?.breakdown ?? null,
+    transcript: text,
+    is_weak: score < WEAK_SCORE_BELOW || !text.trim(),
+    keywords: grade?.keywords ?? { matched: [], missed: [] },
+    elements: grade?.elements ?? { covered: [], missed: [] },
+    source: grade?.source ?? "rules",
+    audio_id: audioId,
+  };
+  if (ai) record.ai = ai;
+  return record;
+}
+
+/**
+ * @param {object} item
+ */
+export function audioKey(item) {
+  return `${item.timestamp}-${item.question_id}`;
+}
+
+/**
+ * @param {object} state
+ */
+export function latestResult(state) {
+  const history = state?.history ?? [];
+  return history.length ? history[history.length - 1] : null;
+}
+
+/**
+ * Latest attempt for each question id, in history order.
+ * @param {object} state
+ */
+export function latestByQuestion(state) {
+  const map = new Map();
+  for (const item of state?.history ?? []) {
+    if (item?.question_id) map.set(item.question_id, item);
+  }
+  return map;
+}
+
+/**
+ * Part averages for the radar. A part with no numeric scores is 0 and empty.
+ * @param {object} state
+ */
+export function partAverages(state) {
+  const buckets = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
+  for (const item of state?.history ?? []) {
+    const part = Number(item?.part);
+    if (!buckets[part]) continue;
+    if (typeof item.score !== "number" || !Number.isFinite(item.score)) continue;
+    buckets[part].push(item.score);
+  }
+  return [1, 2, 3, 4, 5, 6].map((part) => {
+    const scores = buckets[part];
+    if (!scores.length) return { part, average: 0, attempts: 0, empty: true };
+    const average = scores.reduce((sum, score) => sum + score, 0) / scores.length;
+    return { part, average, attempts: scores.length, empty: false };
+  });
+}
+
+/**
+ * @param {object} state
+ * @param {number} [questionCount]
+ */
+export function progressSummary(state, questionCount = 0) {
+  const history = state?.history ?? [];
+  const ids = new Set(history.map((item) => item?.question_id).filter(Boolean));
+  const scores = history
+    .map((item) => item?.score)
+    .filter((score) => typeof score === "number" && Number.isFinite(score));
+  const average = scores.length ? scores.reduce((sum, score) => sum + score, 0) / scores.length : null;
+  return {
+    attempted: ids.size,
+    questions: questionCount,
+    attempts: history.length,
+    average,
+    weak: weakItems(state).length,
+    streak: state?.profile?.streak_days || 0,
+    latest: history.length ? history[history.length - 1] : null,
+  };
+}
+
+/**
+ * Next unanswered question, preferring the selected level. When every question
+ * has an attempt, returns the latest one so the learner can retry.
+ * @param {object} state
+ * @param {object[]} questions
+ */
+export function continuePractice(state, questions) {
+  const list = Array.isArray(questions) ? questions : [];
+  const done = new Set((state?.history ?? []).map((item) => item?.question_id).filter(Boolean));
+  const level = state?.profile?.selected_level;
+  const open = list.filter((question) => question?.id && !done.has(question.id));
+  const preferred = open.find((question) => question.level === level) ?? open[0];
+  if (preferred) return { id: preferred.id, reason: "next" };
+  const last = latestResult(state);
+  if (last?.question_id) return { id: last.question_id, reason: "retry" };
+  if (list[0]?.id) return { id: list[0].id, reason: "next" };
+  return null;
+}
+
+/**
+ * Bump the study streak when a result is saved. Same local day is a no-op.
+ * @param {object} profile
+ * @param {Date} [now]
+ */
+export function noteStudyDay(profile, now = new Date()) {
+  const today = localDate(now);
+  if (profile?.last_study_date === today) return { ...profile };
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const streak = profile?.last_study_date === localDate(yesterday) ? (profile.streak_days || 0) + 1 : 1;
+  return { ...profile, last_study_date: today, streak_days: streak };
+}
+
+/**
+ * @param {string} id
+ * @param {Blob} blob
+ * @returns {Promise<boolean>}
+ */
+export async function saveRecording(id, blob) {
+  if (!id || !blob || !hasDb()) return false;
+  try {
+    const db = await openAudioDb();
+    await runAudio(db, "readwrite", (store) => store.put(blob, id));
+    db.close();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * @param {string} id
+ * @returns {Promise<Blob | null>}
+ */
+export async function loadRecording(id) {
+  if (!id || !hasDb()) return null;
+  try {
+    const db = await openAudioDb();
+    const value = await new Promise((resolve, reject) => {
+      const tx = db.transaction(AUDIO_STORE, "readonly");
+      const request = tx.objectStore(AUDIO_STORE).get(id);
+      request.onsuccess = () => resolve(request.result ?? null);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    return value ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * @returns {Promise<boolean>}
+ */
+export async function deleteAllRecordings() {
+  if (!hasDb()) return false;
+  try {
+    const db = await openAudioDb();
+    await runAudio(db, "readwrite", (store) => store.clear());
+    db.close();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function localDate(now) {
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
 function normalizeState(input) {
   const base = defaultState();
   const profile = input?.profile && typeof input.profile === "object" ? input.profile : {};
@@ -100,6 +310,8 @@ function normalizeState(input) {
       target_sjpt_level: clampLevel(profile.target_sjpt_level),
       furigana_enabled: profile.furigana_enabled !== false,
       tts_rate: clampRate(profile.tts_rate),
+      text_input_mode: profile.text_input_mode === true,
+      ai_enabled: profile.ai_enabled === true,
       streak_days: Number.isFinite(profile.streak_days) ? profile.streak_days : 0,
       last_study_date: profile.last_study_date ?? null,
     },
@@ -122,4 +334,30 @@ function clampRate(value) {
 function defaultStorage() {
   if (globalThis.localStorage) return localStorage;
   throw new Error("localStorage를 사용할 수 없습니다.");
+}
+
+function hasDb() {
+  return typeof indexedDB !== "undefined";
+}
+
+function openAudioDb() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(AUDIO_DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(AUDIO_STORE)) db.createObjectStore(AUDIO_STORE);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function runAudio(db, mode, write) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(AUDIO_STORE, mode);
+    write(tx.objectStore(AUDIO_STORE));
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
 }
