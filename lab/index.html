@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230e6b5c'/%3E%3C/svg%3E" />
+    <title>SJPT 기기 내 LLM 실험</title>
+    <meta
+      name="description"
+      content="서버 없이 브라우저 안에서 일본어 답안의 문법과 자연스러움을 시험하는 SJPT 실험 페이지입니다."
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="site-header">
+      <p class="eyebrow"><a href="../">SJPT Master Web</a> · 실험</p>
+      <h1>기기 안에서 일본어 피드백</h1>
+      <p class="lede">
+        휴대폰과 PC에서, 서버와 API 키 없이 작은 언어 모델이 학습자 일본어에 쓸 만한 피드백을 주는지
+        확인합니다. 기본 모델은 갤럭시 S24(8GB) 크롬에서도 돌리기 위한 크기입니다.
+      </p>
+    </header>
+
+    <main>
+      <section class="card" id="capability" aria-labelledby="capability-title">
+        <div class="section-head">
+          <h2 id="capability-title">이 기기</h2>
+          <p id="cap-status" class="status">확인하는 중…</p>
+        </div>
+        <dl class="facts" id="cap-facts">
+          <div>
+            <dt>WebGPU</dt>
+            <dd id="cap-webgpu">확인하는 중…</dd>
+          </div>
+          <div>
+            <dt>메모리</dt>
+            <dd id="cap-memory">확인하는 중…</dd>
+          </div>
+          <div>
+            <dt>브라우저</dt>
+            <dd id="cap-ua">확인하는 중…</dd>
+          </div>
+          <div>
+            <dt>Chrome 내장 AI</dt>
+            <dd id="cap-prompt">확인하는 중…</dd>
+          </div>
+        </dl>
+        <p id="cap-note" class="note"></p>
+      </section>
+
+      <div class="columns">
+        <div class="col-main">
+          <section class="card" aria-labelledby="answer-title">
+            <div class="section-head">
+              <h2 id="answer-title">학습자 답안</h2>
+              <p class="hint">과제: 친구의 주말 파티 초대를 정중하게 거절하기</p>
+            </div>
+            <div class="presets" id="presets" role="group" aria-label="예시 답안"></div>
+            <label class="field-label" for="answer">일본어 답</label>
+            <textarea
+              id="answer"
+              rows="5"
+              maxlength="800"
+              spellcheck="false"
+              placeholder="ここに学習者の答えを入力します"
+            ></textarea>
+            <div class="row-meta">
+              <p id="preset-hint" class="hint"></p>
+              <p id="answer-count" class="hint">0 / 800</p>
+            </div>
+            <div class="row">
+              <button type="button" id="btn-mic" class="ghost">받아쓰기</button>
+              <p id="mic-note" class="hint">ja-JP 음성 인식이 있는 브라우저에서만 동작합니다.</p>
+            </div>
+          </section>
+
+          <section class="card" aria-labelledby="model-title">
+            <div class="section-head">
+              <h2 id="model-title">온디바이스 모델</h2>
+              <p class="hint" id="cache-note">캐시 확인 전</p>
+            </div>
+            <label class="field-label" for="model-select">모델</label>
+            <select id="model-select"></select>
+            <p id="model-blurb" class="note"></p>
+            <ul class="size-list" id="model-sizes"></ul>
+            <p id="model-warning" class="warning" hidden></p>
+            <button type="button" id="btn-recommend" class="ghost">이 기기에 권장 모델 고르기</button>
+            <details class="prompt-view">
+              <summary>채점 프롬프트 보기</summary>
+              <pre id="prompt-preview"></pre>
+            </details>
+          </section>
+
+          <div class="action-bar" role="region" aria-label="실행">
+            <div class="action-grid">
+              <button type="button" id="btn-baseline">규칙 검사</button>
+              <button type="button" id="btn-llm" class="primary">LLM 피드백</button>
+              <button type="button" id="btn-copy" class="ghost">결과 복사</button>
+            </div>
+            <p id="action-note" class="hint" aria-live="polite"></p>
+          </div>
+        </div>
+
+        <div class="col-results">
+          <section class="card" aria-labelledby="baseline-title">
+            <div class="section-head">
+              <h2 id="baseline-title">규칙 기반 (kuromoji)</h2>
+              <p id="baseline-time" class="status">아직 실행 안 함</p>
+            </div>
+            <div id="baseline-out" class="result-body">
+              <p class="empty">예시나 직접 쓴 답을 고른 뒤 규칙 검사를 누르세요. 사전은 처음 한 번 약 16MB를 받습니다.</p>
+            </div>
+          </section>
+
+          <section class="card" aria-labelledby="llm-title">
+            <div class="section-head">
+              <h2 id="llm-title">LLM 피드백</h2>
+              <p id="llm-time" class="status">아직 실행 안 함</p>
+            </div>
+            <div id="llm-progress" class="progress-wrap" hidden>
+              <progress id="llm-progress-bar" max="1" value="0" aria-label="모델 준비"></progress>
+              <p id="llm-progress-text" class="hint"></p>
+            </div>
+            <div id="llm-metrics" class="metrics" hidden></div>
+            <div id="llm-out" class="result-body" aria-live="polite">
+              <p class="empty">모델을 받으면 한국어로 오류, 더 자연스러운 문장, 1–5점 자연스러움을 시도합니다.</p>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <dialog id="download-dialog">
+      <form method="dialog">
+        <h3 id="download-dialog-title">모델 다운로드</h3>
+        <p id="download-dialog-text"></p>
+        <div class="row dialog-actions">
+          <button type="submit" value="cancel" class="ghost">취소</button>
+          <button type="submit" value="ok" class="primary">받기</button>
+        </div>
+      </form>
+    </dialog>
+
+    <p id="copy-status" class="sr-only" aria-live="polite"></p>
+    <script type="module" src="app.js"></script>
+    <noscript>
+      <p>이 실험 페이지는 JavaScript가 필요합니다.</p>
+    </noscript>
+  </body>
+</html>
