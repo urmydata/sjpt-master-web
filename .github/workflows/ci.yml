@@ -27,3 +27,7 @@ jobs:
         run: node tools/build-expressions.mjs --check
       - name: Validate expressions bank
         run: node tools/validate-expressions.mjs
+      - name: Setup Chrome
+        uses: browser-actions/setup-chrome@v1
+      - name: E2E expressions
+        run: node tools/e2e-expressions.mjs

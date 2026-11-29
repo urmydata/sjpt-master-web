@@ -49,8 +49,21 @@ The shell is a hash router in `js/ui.js`.
 | `#/result` | Last result, or the empty state |
 | `#/review` | Weak-review box |
 | `#/settings` | Furigana, TTS rate, target level, JSON backup |
+| `#/expr` | Expression list |
+| `#/expr/:id` | Expression detail |
+| `#/expr/drill` | Expression drill session |
+| `#/expr/result` | Last drill summary |
+| `#/expr/review` | Expression Leitner review box |
 
 Keep the footer link to `lab/` and the build line (`빌드` plus `buildLabel()`). User-visible copy stays Korean. Paths stay relative so the site works at `/` and under `/sjpt-master-web/`.
+
+### Expressions
+
+- Drill scoring uses `matchExpression` in `js/expressions-match.js`. `gradeAnswer` is unchanged and the drill never calls it.
+- The drill does not call `commentOnAnswer`, `prepareModel`, or `warmUp`, and does not load the on-device model.
+- Leitner cards live in `expressions` on `sjpt_user_data_v1`, beside `history`, and are included in JSON backup. Drill audio is not stored.
+- `#/q/:id` shows linked expressions only after that question id appears in `history`.
+- `#/result` shows `이 표현 연습` buttons from missed elements when `expressionLinks` returns practice hits.
 
 ## Question object
 
