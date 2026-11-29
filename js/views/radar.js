@@ -1,5 +1,5 @@
 /**
- * Six-axis radar geometry. Agent C owns this file. No chart library.
+ * Seven-part radar geometry. Agent C owns this file. No chart library.
  */
 
 import { formatScore } from "./report.js?v=__BUILD_SHA__";

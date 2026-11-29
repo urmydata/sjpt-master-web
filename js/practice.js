@@ -25,7 +25,6 @@ import {
 import { loadState } from "./store.js?v=__BUILD_SHA__";
 import { createCountdown, playBeep } from "./timer.js?v=__BUILD_SHA__";
 
-const MARK_HZ = 1320;
 const liveSessions = new Set();
 const sessionQuestions = new WeakMap();
 let observer = null;
@@ -75,8 +74,6 @@ export function createPracticeSession(question, options = {}) {
     remainingMs: null,
     elapsedMs: 0,
     recognitionError: "",
-    part4Notice: "",
-    part4Marks: question.subtype === "three-questions" ? { at6: false, at13: false } : null,
     attempt: null,
   };
   const listeners = new Set();
@@ -100,14 +97,9 @@ export function createPracticeSession(question, options = {}) {
   let transcriptLocked = false;
   let closed = false;
   let tickChain = Promise.resolve();
-  let marks = { at6: false, at13: false };
-
   function emit() {
     if (disposed) return;
-    const snapshot = {
-      ...state,
-      part4Marks: state.part4Marks ? { ...state.part4Marks } : null,
-    };
+    const snapshot = { ...state };
     state = snapshot;
     for (const listener of [...listeners]) listener(snapshot);
   }
@@ -115,14 +107,12 @@ export function createPracticeSession(question, options = {}) {
   function publish(patch, opts = {}) {
     const previous = state.phase;
     state = { ...state, ...patch };
-    if (state.part4Marks) state.part4Marks = { ...state.part4Marks };
     const force =
       opts.force ||
       state.phase !== previous ||
       Object.prototype.hasOwnProperty.call(patch, "transcript") ||
       Object.prototype.hasOwnProperty.call(patch, "interim") ||
       Object.prototype.hasOwnProperty.call(patch, "recognitionError") ||
-      Object.prototype.hasOwnProperty.call(patch, "part4Notice") ||
       Object.prototype.hasOwnProperty.call(patch, "mic");
     const stamp = deps.now();
     if (!force && stamp - lastEmit < 200) return;
@@ -153,7 +143,6 @@ export function createPracticeSession(question, options = {}) {
     stoppingCapture = null;
     endPromise = null;
     stream = null;
-    marks = { at6: false, at13: false };
     tickChain = Promise.resolve();
   }
 
@@ -194,38 +183,6 @@ export function createPracticeSession(question, options = {}) {
       else publish({ mic: perm === "prompt" || perm === "unsupported" ? perm : "unknown", micHelp: "" }, { force: true });
     } catch {
       if (!disposed) publish({ mic: "unknown", micHelp: "" }, { force: true });
-    }
-  }
-
-  function applyEvents(events) {
-    if (question.subtype !== "three-questions") return;
-    let changed = false;
-    for (const event of events ?? []) {
-      if (event?.type !== "part4") continue;
-      if (event.sec === 6 && !marks.at6) {
-        marks.at6 = true;
-        changed = true;
-        deps.beep(MARK_HZ, 120);
-      }
-      if (event.sec === 13 && !marks.at13) {
-        marks.at13 = true;
-        changed = true;
-        deps.beep(MARK_HZ, 120);
-      }
-      if (changed) {
-        const prompts = Array.isArray(question.prompts) ? question.prompts : [];
-        const segment = (question.segments ?? []).find((item) => item.start_sec === event.sec);
-        const promptIndex = event.sec === 6 ? 1 : event.sec === 13 ? 2 : -1;
-        const guide = segment?.guide
-          ? ` · ${segment.guide}`
-          : prompts[promptIndex]
-            ? ` · ${prompts[promptIndex]}`
-            : "";
-        publish(
-          { part4Marks: { ...marks }, part4Notice: `${event.sec}초${guide}` },
-          { force: true },
-        );
-      }
     }
   }
 
@@ -350,7 +307,7 @@ export function createPracticeSession(question, options = {}) {
       silence,
       fillers: tally.list(),
       audio: blob ? { durationMs: Math.round(result?.elapsedMs ?? elapsedMs) } : null,
-      part4Marks: question.subtype === "three-questions" ? { at6: Boolean(marks.at6), at13: Boolean(marks.at13) } : null,
+      part4Marks: null,
     };
     publish(
       {
@@ -361,7 +318,6 @@ export function createPracticeSession(question, options = {}) {
         attempt,
         remainingMs: 0,
         elapsedMs: attempt.elapsedMs,
-        part4Notice: "",
       },
       { force: true },
     );
@@ -384,10 +340,8 @@ export function createPracticeSession(question, options = {}) {
 
   async function handleTickNow(snapshot, events, token) {
     if (token !== runToken || endPromise) {
-      applyEvents(events);
       return;
     }
-    applyEvents(events);
     if (snapshot.phase === "preparing") {
       publish({ phase: "preparing", remainingMs: snapshot.remainingMs, elapsedMs: 0 });
       return;
@@ -439,7 +393,6 @@ export function createPracticeSession(question, options = {}) {
       flowFinish = finish;
       countdown = deps.createCountdown({
         timing,
-        part4: question.subtype === "three-questions",
         beep: deps.beep,
         now: deps.now,
         schedule: deps.schedule,
@@ -464,7 +417,7 @@ export function createPracticeSession(question, options = {}) {
     pending?.stop?.();
     stopTracks(stream);
     stream = null;
-    publish({ phase: "idle", remainingMs: null, part4Notice: "", interim: "" }, { force: true });
+    publish({ phase: "idle", remainingMs: null, interim: "" }, { force: true });
     flowFinish?.(null);
   }
 
@@ -480,10 +433,8 @@ export function createPracticeSession(question, options = {}) {
         recording: null,
         attempt: null,
         recognitionError: "",
-        part4Notice: "",
         remainingMs: null,
         elapsedMs: 0,
-        part4Marks: question.subtype === "three-questions" ? { at6: false, at13: false } : null,
       },
       { force: true },
     );
@@ -658,24 +609,11 @@ function renderPanel(panel, session) {
   panel.dataset.phase = state.phase;
   panel.dataset.remaining = state.remainingMs == null ? "" : String(state.remainingMs);
   panel.dataset.mode = state.inputMode;
-  if (state.part4Marks) {
-    panel.dataset.part4At6 = String(Boolean(state.part4Marks.at6));
-    panel.dataset.part4At13 = String(Boolean(state.part4Marks.at13));
-  } else {
-    delete panel.dataset.part4At6;
-    delete panel.dataset.part4At13;
-  }
   const root = document.createElement("div");
   const brief = taskBrief(sessionQuestions.get(session), state);
   if (brief.childNodes.length) root.append(brief);
   root.append(para("muted", phaseLabel(state)));
   root.append(clockNode(state));
-  if (state.part4Notice && state.phase === "recording") {
-    const alert = para("alert", state.part4Notice);
-    alert.setAttribute("role", "status");
-    alert.dataset.role = "part4";
-    root.append(alert);
-  }
   if (state.recognitionError) {
     const alert = para("alert", state.recognitionError);
     alert.setAttribute("role", "alert");
@@ -807,11 +745,6 @@ function summaryBlock(attempt) {
   box.append(para("", `긴 침묵(2.5초 이상) ${attempt.silence?.longPauses ?? 0}회 · ${pauseText}`));
   const fillers = attempt.fillers ?? [];
   box.append(para("", fillers.length ? `필러 ${fillers.length}개 · ${fillers.join(", ")}` : "필러 없음"));
-  if (attempt.part4Marks) {
-    const at6 = attempt.part4Marks.at6 ? "6초 도달" : "6초 전 종료";
-    const at13 = attempt.part4Marks.at13 ? "13초 도달" : "13초 전 종료";
-    box.append(para("", `파트 4 시점 · ${at6}, ${at13}`));
-  }
   return box;
 }
 
@@ -872,33 +805,35 @@ function ensureStyle() {
   document.head.append(style);
 }
 
-function activeSegmentStart(elapsedMs) {
-  const sec = elapsedMs / 1000;
-  if (sec >= 13) return 13;
-  if (sec >= 6) return 6;
-  return 0;
-}
-
-function taskBrief(question, state) {
+/** @param {object} question @param {{ phase?: string }} [state] */
+export function buildTaskBrief(question, state = {}) {
   const wrap = document.createElement("div");
   if (question?.situation) wrap.append(para("", question.situation));
-  if (Array.isArray(question?.segments) && question.segments.length) {
+  const prompts = Array.isArray(question?.prompts) ? question.prompts : null;
+  if (prompts?.length) {
     const list = document.createElement("ol");
-    const active = state.phase === "recording" ? activeSegmentStart(state.elapsedMs) : null;
+    list.className = "question-guides";
+    for (const guide of prompts) {
+      const item = document.createElement("li");
+      item.textContent = guide;
+      list.append(item);
+    }
+    wrap.append(list);
+  } else if (Array.isArray(question?.segments) && question.segments.length) {
+    const list = document.createElement("ol");
+    list.className = "question-guides";
     for (const segment of question.segments) {
       const item = document.createElement("li");
-      item.textContent = `${segment.start_sec}–${segment.end_sec}초 · ${segment.guide}`;
-      if (segment.start_sec === active) item.dataset.current = "true";
+      const guide = segment.guide || segment.prompt || "";
+      item.textContent = guide;
       list.append(item);
     }
     wrap.append(list);
   }
-  const steps = question?.connectors?.steps;
-  if (Array.isArray(steps) && steps.length) {
-    const line = steps
-      .map((step) => (step.options ?? []).map((option) => `${option.ja} (${option.ko})`).join(" / "))
-      .join(" → ");
-    if (line) wrap.append(para("muted", line));
-  }
+  void state;
   return wrap;
+}
+
+function taskBrief(question, state) {
+  return buildTaskBrief(question, state);
 }

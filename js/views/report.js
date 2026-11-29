@@ -181,7 +181,7 @@ export function attemptFromText(question, transcript, base = null) {
     silence: { longPauses: 0, pauseMs: [] },
     fillers: [],
     audio: null,
-    part4Marks: question?.part === 4 ? { at6: false, at13: false } : null,
+    part4Marks: null,
   };
   attempt.question = question;
   attempt.transcript = transcript;

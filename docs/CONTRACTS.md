@@ -168,7 +168,7 @@ Flow inside `start()`:
 1. `idle`
 2. `listening` — `speakJapanese(question.question.ja_tts, rate)` from the profile (`0.75`, `1`, or `1.2`). Voice order stays `Google 日本語`, then `Kyoko`, then `Ichiro`, then any `ja-JP`.
 3. `preparing` — only when `prep_sec > 0`. Use `createCountdown` / `advanceTimer`.
-4. `recording` — beep at 880Hz when the answer starts and when it ends. Part 4 (`question.part === 4`) also emits marks at 6 seconds and 13 seconds (`PART4_MARKS_SEC`).
+4. `recording` — beep at 880Hz when the answer starts and when it ends. No mid-answer mark beeps.
 5. `done` — `finish()` can return the attempt.
 
 `js/speech.js` exports that must keep their names: `micDeniedHelp`, `MicDeniedError`, `queryMicPermission`, `openMicrophone`, `pickJapaneseVoice`, `speakJapanese`, `stopSpeaking`, `startCapture`, `playBlob`.
@@ -188,7 +188,7 @@ When `mic` is `denied`, the screen shows `micHelp` from `micDeniedHelp()` (the C
   silence: { longPauses, pauseMs }, // pauses of at least 2500ms
   fillers,                  // interim tokens such as えーと, あのー, まあ
   audio: { durationMs } | null,
-  part4Marks: { at6: boolean, at13: boolean } | null
+  part4Marks: null
 }
 ```
 

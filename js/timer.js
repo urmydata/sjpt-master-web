@@ -1,36 +1,32 @@
 /**
  * Prep/answer countdown. Agent A owns this file.
- * Beep is 880Hz. Part 4 fires marks when answer time crosses 6s and 13s.
+ * Beep is 880Hz at answer start and end only.
  * The reducer is pure so tests can advance time without a browser.
  * See docs/CONTRACTS.md.
  */
 
-export const PART4_MARKS_SEC = [6, 13];
 export const BEEP_HZ = 880;
 
 /**
  * @param {{ prep_sec: number, answer_sec: number }} timing
- * @param {{ part4?: boolean }} [opts]
  */
-export function initialTimer(timing, opts = {}) {
-  const part4 = Boolean(opts.part4);
+export function initialTimer(timing) {
   if (timing.prep_sec > 0) {
-    return { phase: "preparing", remainingMs: timing.prep_sec * 1000, elapsedMs: 0, part4MarksSec: [], part4 };
+    return { phase: "preparing", remainingMs: timing.prep_sec * 1000, elapsedMs: 0 };
   }
-  return { phase: "recording", remainingMs: timing.answer_sec * 1000, elapsedMs: 0, part4MarksSec: [], part4 };
+  return { phase: "recording", remainingMs: timing.answer_sec * 1000, elapsedMs: 0 };
 }
 
 /**
  * @param {ReturnType<typeof initialTimer>} state
  * @param {number} deltaMs
  * @param {{ prep_sec: number, answer_sec: number }} timing
- * @returns {{ state: ReturnType<typeof initialTimer>, events: ({ type: "beep" } | { type: "part4", sec: number })[] }}
+ * @returns {{ state: ReturnType<typeof initialTimer>, events: { type: "beep" }[] }}
  */
 export function advanceTimer(state, deltaMs, timing) {
   let phase = state.phase;
   let remainingMs = state.remainingMs;
   let elapsedMs = state.elapsedMs;
-  const marks = [...state.part4MarksSec];
   const events = [];
   let left = Math.max(0, deltaMs);
 
@@ -39,15 +35,6 @@ export function advanceTimer(state, deltaMs, timing) {
     remainingMs -= step;
     elapsedMs += step;
     left -= step;
-    if (phase === "recording" && state.part4) {
-      for (const sec of PART4_MARKS_SEC) {
-        const at = sec * 1000;
-        if (!marks.includes(sec) && elapsedMs >= at && at < timing.answer_sec * 1000) {
-          marks.push(sec);
-          events.push({ type: "part4", sec });
-        }
-      }
-    }
     if (remainingMs <= 0) {
       events.push({ type: "beep" });
       if (phase === "preparing") {
@@ -62,7 +49,7 @@ export function advanceTimer(state, deltaMs, timing) {
   }
 
   return {
-    state: { phase, remainingMs, elapsedMs, part4MarksSec: marks, part4: state.part4 },
+    state: { phase, remainingMs, elapsedMs },
     events,
   };
 }
@@ -103,12 +90,11 @@ export function playBeep(freq = BEEP_HZ, durationMs = 180) {
  * Beeps when an answer phase starts (including a part with no prep) and when it ends.
  * @param {object} opts
  * @param {{ prep_sec: number, answer_sec: number }} opts.timing
- * @param {boolean} [opts.part4]
  * @param {(state: ReturnType<typeof initialTimer>, events: object[]) => void} opts.onChange
  */
 export function createCountdown(opts) {
   const timing = opts.timing;
-  let snapshot = initialTimer(timing, { part4: opts.part4 });
+  let snapshot = initialTimer(timing);
   let handle = 0;
   let last = 0;
   let running = false;

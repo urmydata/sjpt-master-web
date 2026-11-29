@@ -29,13 +29,13 @@ test("character diff keeps shared text and marks the edit", () => {
 });
 
 test("radar puts an empty part at the center and labels it", () => {
-  const averages = [1, 2, 3, 4, 5, 6].map((part) => (
+  const averages = [1, 2, 3, 4, 5, 6, 7].map((part) => (
     part === 2
       ? { part, average: 100, attempts: 1, empty: false }
       : { part, average: 0, attempts: 0, empty: true }
   ));
   const layout = radarLayout(averages, { size: 320 });
-  assert.equal(layout.axes.length, 6);
+  assert.equal(layout.axes.length, 7);
   assert.equal(layout.axes[0].emptyLabel, "기록 없음");
   assert.ok(Math.abs(layout.axes[0].x - layout.cx) < 0.001);
   assert.ok(Math.abs(layout.axes[0].y - layout.cy) < 0.001);
@@ -110,7 +110,7 @@ test("question filters and typed attempts", () => {
   assert.deepEqual(filterQuestions(bank, "2", "all").map((question) => question.id), ["Q2-01"]);
   const typed = attemptFromText({ id: "Q4-01", part: 4, timing: { answer_sec: 20 } }, "いくらですか。");
   assert.equal(typed.transcript, "いくらですか。");
-  assert.deepEqual(typed.part4Marks, { at6: false, at13: false });
+  assert.equal(typed.part4Marks, null);
   assert.equal(typed.silence.longPauses, 0);
   const kept = attemptFromText(
     { id: "Q2-01", part: 2, timing: { answer_sec: 20 } },
