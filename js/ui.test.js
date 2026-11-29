@@ -65,9 +65,17 @@ test("AI card label follows acceptance, then an explicit label", () => {
   const polished = aiPresentation({ accepted: true, rewrite: "直した文", note: "자연스럽게" });
   assert.equal(polished.label, "AI 다듬기");
   assert.equal(polished.suggestion, "直した文");
-  const rules = aiPresentation({ accepted: false, rewrite: null, rule_text: "規則の文", note: "규칙" });
+  const rules = aiPresentation({
+    accepted: false,
+    rewrite: null,
+    repair: "規則の文",
+    findings: [{ span: "x", message: "조사" }],
+    note: "규칙",
+  });
   assert.equal(rules.label, "규칙 수정");
   assert.equal(rules.suggestion, "規則の文");
+  const pieces = transcriptPieces("予定います", [{ span: "予定います", message: "ある 설명" }]);
+  assert.match(pieces.find((piece) => piece.mark)?.explanation, /ある/);
 });
 
 test("timer and score helpers", () => {

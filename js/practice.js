@@ -4,9 +4,9 @@
  * `finish()` returns an Attempt for `gradeAnswer`. This module does not grade
  * and does not write localStorage.
  *
- * Until the practice screen renders the session itself, a panel is mounted
- * into the practice card. Pass `{ mount: false }` to skip that.
- * See docs/CONTRACTS.md.
+ * The practice screen renders its own clock, start button, and transcript
+ * and passes `{ mount: false }`. A card that already has that chrome does
+ * not get a second panel. See docs/CONTRACTS.md.
  */
 
 import {
@@ -36,7 +36,8 @@ let mounting = false;
  * @param {object} [options]
  * @param {(ctx: { question: object }) => (void | Promise<void>)} [options.warmup]
  *   Fire-and-forget preload for Agent B. Also used when `js/ai.js` exports
- *   `warmupModel` or `warmup`. Never awaited.
+ *   `warmUp`, `warmupModel`, or `warmup`. Never awaited. Called only when
+ *   the screen passes it, or when AI is enabled and this fallback runs.
  * @param {number} [options.ttsRate] Profile rate override: 0.75, 1, or 1.2.
  * @param {boolean} [options.mount] Set false to skip the practice-card panel.
  */
@@ -169,9 +170,16 @@ export function createPracticeSession(question, options = {}) {
       invoke(deps.warmup);
       return;
     }
+    let enabled = false;
+    try {
+      enabled = deps.readProfile()?.ai_enabled === true;
+    } catch {
+      enabled = false;
+    }
+    if (!enabled) return;
     import("./ai.js?v=__BUILD_SHA__")
       .then((mod) => {
-        const fn = mod.warmupModel ?? mod.warmup;
+        const fn = mod.warmUp ?? mod.warmupModel ?? mod.warmup;
         if (typeof fn === "function") invoke(fn);
       })
       .catch(() => {});
@@ -610,10 +618,19 @@ function mountAll() {
   }
 }
 
+/** True when `js/ui.js` already rendered clock, mic, and transcript controls. */
+export function hostOwnsChrome(card) {
+  if (!card) return false;
+  if (card.classList?.contains("session-card")) return true;
+  if (card.querySelector?.(".timer-clock")) return true;
+  if (card.querySelector?.(".session-card")) return true;
+  return false;
+}
+
 function attachSession(session) {
   const box = document.querySelector(".mic-box");
   const card = box?.closest(".card") || box?.parentElement;
-  if (!card) return;
+  if (!card || hostOwnsChrome(card)) return;
   hideStubCopy(card);
   const current = card.querySelector("[data-practice-flow]");
   if (current?.__session === session && current.isConnected) return;

@@ -253,16 +253,37 @@ Empty text scores 0. A finished plain ending scores 3. A finished です/ます-
 
 ### AI comment
 
-`commentOnAnswer({ transcript, question, grade })` returns `{ rewrite, note, accepted }`.
+`commentOnAnswer({ transcript, question, grade }, options?)` returns:
+
+```js
+{
+  rewrite: string | null,       // kept only when accepted (LLM path)
+  repair: string | null,        // rule-based fixed sentence; null when unchanged
+  note: string | null,          // Korean messages joined, or polish note
+  accepted: boolean,              // true only for a kept LLM rewrite
+  label: string | null,         // `AI 다듬기`, `규칙 수정`, or `발견된 문법 오류 없음`
+  findings: { id, kind, span, fix, message }[],
+  naturalness: number | null,   // 1–5 from the model when it ran
+  source: string,               // `llm`, `rules`, `unavailable`, …
+  warnings: string[]
+}
+```
+
+`findings[].message` is the Korean explanation. The result screen highlights `span` and shows `repair` for the rule path.
 
 - Read `lab/` (kuromoji findings in `lab/analyze.js`, rewrite checks in `lab/llm-output.js`, the worker in `lab/worker.js`). Do not change lab behavior. The lab tests must stay green.
+- Call `commentOnAnswer` after every attempt. Kuromoji findings, Korean `message` strings, and `repair` are rules-only and must render even when `profile.ai_enabled` is false.
+- Pass `options.llm: false` to skip the on-device model while still returning findings and `repair`. Only the `rewrite` (`AI 다듬기`) path is opt-in.
+- `warmTokenizer()` may run inside `commentOnAnswer` when the tokenizer is cold. The shell may also warm it in the background at boot.
 - Rules still own the finding. The model only rewrites, and a rewrite is kept only when the lab's validation accepts it.
 - Default model remains Qwen3.5-2B (`Qwen3.5-2B-q4f16_1-MLC`, f32 fallback), thinking off.
 - Return `accepted: false` and `rewrite: null` when the model is unavailable or the rewrite fails validation. The score on screen is still `grade`.
 
+`createPracticeSession(question, { mount: false })` when the screen renders its own practice chrome. Pass `options.warmup` from `js/ai.js` `warmUp` when `profile.ai_enabled` or the model is already loaded.
+
 ## Agent C — screens, results, review, backup
 
-Render `GradeResult` on `#/result` after practice. Show the total, the four breakdown numbers with their maxima, matched and missed keywords, covered and missed elements, and `예상 등급 (참고용)` plus the band. Say that the score came from rules. A failed or pending AI comment never changes those numbers. When `commentOnAnswer` resolves with `accepted`, show `rewrite` and `note` beside the score.
+Render `GradeResult` on `#/result` after practice. Show the total, the four breakdown numbers with their maxima, matched and missed keywords, covered and missed elements, and `예상 등급 (참고용)` plus the band. Say that the score came from rules. A failed or pending comment never changes those numbers. Always show rule findings and `repair` when present. When `commentOnAnswer` resolves with `accepted`, show `rewrite` and `note` as `AI 다듬기`.
 
 The practice screen calls `session.start()`, `session.stop()`, and `session.finish()`, then `gradeAnswer`. Store the result with `appendHistory`. Navigate to `#/result`.
 
