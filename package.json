@@ -1,0 +1,9 @@
+{
+  "name": "sjpt-master-web",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@aiktb/kuromoji": "1.0.2",
+    "@patdx/kuromoji": "1.0.4"
+  }
+}
