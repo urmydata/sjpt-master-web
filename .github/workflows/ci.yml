@@ -15,6 +15,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Install kuromoji (model-answer rule test)
+        run: npm ci
       - name: Test
         run: node --test
       - name: questions.json matches the generator

@@ -4,7 +4,25 @@
  */
 
 const PARTICLE_SKIP_NOUN = new Set(["代名詞", "非自立", "接尾", "数"]);
-const VERB_COMPOUND = new Set(["する", "できる", "出来る"]);
+const VERB_COMPOUND = new Set([
+  "する",
+  "できる",
+  "出来る",
+  "いたす",
+  "なさる",
+  "される",
+  "申し上げる",
+  "いただく",
+  "くださる",
+  "ござる",
+  "申す",
+  "伺う",
+  "うかがう",
+  "参る",
+  "まいる",
+  "ある",
+]);
+const ADVERBIAL_NOUN = new Set(["直接", "たくさん", "大変", "もう", "ゆっくり", "すぐ", "ちょうど", "とても"]);
 const INANIMATE = new Set(["予定", "用事", "都合", "時間", "先約"]);
 const LOANWORDS = ["ビジー", "アテンド", "インポッシブル"];
 const FILLER_PATTERN = /えーと|えーっと|えっと|あのー|そのー/g;
@@ -211,7 +229,7 @@ export function analyzeJapanese(text, tokens) {
         message: `조사가 겹칩니다: 「${token.surface_form}${next.surface_form}」`,
       });
     }
-    if (token.pos === "フィラー") {
+    if (token.pos === "フィラー" && !isDiscourseFiller(token, next)) {
       findings.push({
         kind: "filler",
         span: token.surface_form,
@@ -247,9 +265,7 @@ export function analyzeJapanese(text, tokens) {
     }
   }
 
-  const politeFix = plain
-    .map((surface) => (surface === "だ" ? "です" : surface.startsWith("ごめん") ? "すみません" : ""))
-    .filter(Boolean);
+  const politeFix = plain.map((surface) => plainStyleFix(surface, list)).filter((fix) => fix !== "");
   if (polite.length > 0 && plain.length > 0) {
     findings.unshift({
       kind: "politeness",
@@ -362,7 +378,7 @@ function inanimateIru(tokens, index) {
 function missingParticle(tokens, index) {
   const token = tokens[index];
   const next = tokens[index + 1];
-  if (!isMissingParticle(token, next)) return null;
+  if (!isMissingParticle(token, next, tokens, index)) return null;
   if (INANIMATE.has(token.surface_form) && next.basic_form === "いる") return null;
   const end = verbTailEnd(tokens, index + 1);
   const particle = MOTION.has(next.basic_form) ? "に" : "を";
@@ -425,30 +441,80 @@ function isPolite(token) {
 }
 
 function isPlainEnding(token, next) {
-  if (token.basic_form === "だ" && token.conjugated_form === "基本形") return true;
+  if (token.basic_form === "だ" && token.conjugated_form === "基本形") {
+    if (next?.surface_form === "と") return false;
+    return isPlainEndingBoundary(next);
+  }
   const predicate = token.pos === "動詞" || token.pos === "形容詞";
-  return predicate && token.conjugated_form === "基本形" && isClauseBoundary(next);
+  if (!predicate || token.conjugated_form !== "基本形") return false;
+  if (isPlainPredicateModifier(next)) return false;
+  return isPlainEndingBoundary(next);
 }
 
 function isCasualInterjection(token) {
   if (token.pos !== "感動詞") return false;
+  if (token.basic_form === "ごめんなさい" || token.surface_form === "ごめんなさい") return false;
   return token.surface_form.startsWith("ごめん") || token.basic_form === "ごめん";
 }
 
-function isClauseBoundary(next) {
+function isPlainEndingBoundary(next) {
   if (!next) return true;
-  if (next.pos === "記号") return true;
-  if (next.pos !== "助詞") return false;
-  return next.pos_detail_1 === "終助詞" || next.pos_detail_1 === "接続助詞";
+  if (next.pos === "記号") {
+    if (next.surface_form === "「" || next.surface_form === "『") return false;
+    return true;
+  }
+  if (next.pos === "助詞" && next.pos_detail_1 === "終助詞") return true;
+  return false;
+}
+
+function isPlainPredicateModifier(next) {
+  if (!next) return false;
+  if (next.pos === "名詞") return true;
+  if (next.pos === "助詞") {
+    if (next.pos_detail_1 === "接続助詞") return true;
+    if (next.pos_detail_1 === "連体化") return true;
+    if (next.pos_detail_1 === "格助詞" && (next.surface_form === "が" || next.surface_form === "を" || next.surface_form === "に")) {
+      return true;
+    }
+  }
+  if (next.pos === "助動詞" && (next.basic_form === "だ" || next.basic_form === "た" || next.basic_form === "です")) return true;
+  return false;
+}
+
+function isDiscourseFiller(token, next) {
+  if (token.surface_form === "あの" && next?.surface_form === "う") return true;
+  if (token.surface_form === "え" && (next?.surface_form === "えっ" || next?.surface_form === "っ")) return true;
+  return false;
+}
+
+function plainStyleFix(surface, tokens) {
+  if (surface === "だ") {
+    for (let i = 1; i < tokens.length; i += 1) {
+      if (tokens[i].surface_form !== "だ" || tokens[i].basic_form !== "だ") continue;
+      if (tokens[i - 1]?.basic_form === "ます") return "";
+    }
+    return "です";
+  }
+  if (surface.startsWith("ごめん") && surface !== "ごめんなさい") return "すみません";
+  return "";
 }
 
 function isContentNoun(token) {
   return token.pos === "名詞" && !PARTICLE_SKIP_NOUN.has(token.pos_detail_1);
 }
 
-function isMissingParticle(token, next) {
-  if (!next || !isContentNoun(token) || next.pos !== "動詞") return false;
-  return !VERB_COMPOUND.has(next.basic_form);
+function isMissingParticle(token, next, tokens, index) {
+  if (!next || next.pos !== "動詞") return false;
+  if (!isContentNoun(token)) return false;
+  if (token.pos === "副詞") return false;
+  if (token.pos_detail_1 === "助数詞" || token.pos_detail_1 === "数" || token.pos_detail_1 === "副詞可能") return false;
+  if (ADVERBIAL_NOUN.has(token.surface_form) || ADVERBIAL_NOUN.has(token.basic_form)) return false;
+  if (token.surface_form.startsWith("お") || token.surface_form.startsWith("ご")) return false;
+  const prev = tokens[index - 1];
+  if (prev && (prev.surface_form === "お" || prev.surface_form === "ご")) return false;
+  if (token.surface_form === "申し訳" && next.basic_form === "ある") return false;
+  if (VERB_COMPOUND.has(next.basic_form)) return false;
+  return true;
 }
 
 function isBrokenMasu(token, next) {

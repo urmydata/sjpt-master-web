@@ -221,6 +221,35 @@ test("politeness pairs are applied as separate replacements", () => {
   assert.equal(fixed, "すみません、その日は無理です。");
 });
 
+test("does not flag お願いいたします and drops だ after ます in a style mix", () => {
+  const honorific = analyzeJapanese("よろしくお願いいたします。", [
+    tok("よろしく", "副詞", "一般", "*"),
+    tok("お願い", "名詞", "サ変接続", "*"),
+    tok("いたし", "動詞", "非自立", "連用形", "いたす"),
+    tok("ます", "助動詞", "*", "基本形"),
+    tok("。", "記号", "句点", "*"),
+  ]);
+  assert.equal(honorific.some((item) => item.kind === "particle"), false);
+
+  const mixed = analyzeJapanese("予定います。私は行きますだよ。", [
+    tok("予定", "名詞", "サ変接続", "*"),
+    tok("い", "動詞", "非自立", "連用形", "いる"),
+    tok("ます", "助動詞", "*", "基本形"),
+    tok("。", "記号", "句点", "*"),
+    tok("私", "名詞", "代名詞", "*"),
+    tok("は", "助詞", "係助詞", "*"),
+    tok("行き", "動詞", "自立", "連用形", "行く"),
+    tok("ます", "助動詞", "*", "基本形"),
+    tok("だ", "助動詞", "*", "基本形"),
+    tok("よ", "助詞", "終助詞", "*"),
+    tok("。", "記号", "句点", "*"),
+  ]);
+  const fixed = applyRuleFixes("予定います。私は行きますだよ。", mixed);
+  assert.match(fixed, /行きますよ/);
+  assert.equal(fixed.includes("ですよ"), false);
+  assert.equal(fixed.includes("予定があります"), true);
+});
+
 test("flags listed loanwords but not スケジュール", () => {
   const findings = analyzeJapanese("スケジュールがビジーなのでアテンドできません。", [
     tok("スケジュール", "名詞", "一般", "*"),
