@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  STATE_SCHEMA,
   appendHistory,
   audioKey,
   continuePractice,
@@ -191,6 +192,19 @@ test("reset clears stored JSON and patchHistory updates one row", () => {
 
 test("recording helpers no-op when IndexedDB is missing", async () => {
   assert.equal(await saveRecording("clip", { size: 4 }), false);
+});
+
+test("legacy history remaps parts once and part averages cover seven buckets", () => {
+  const storage = memory();
+  const migrated = importBackup({ history: [{ question_id: "Q6-01", part: 6, score: 80 }] }, storage);
+  assert.equal(migrated.schema, STATE_SCHEMA);
+  assert.equal(migrated.history[0].part, 5);
+  assert.equal(migrated.history[0].legacy_part, 6);
+  assert.equal(migrated.history[0].score, 80);
+  const again = loadState(storage);
+  assert.equal(again.history[0].part, 5);
+  const averages = partAverages(migrated);
+  assert.equal(averages.length, 7);
 });
 
 function memoryFrom(json) {

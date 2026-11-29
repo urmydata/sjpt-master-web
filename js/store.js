@@ -4,13 +4,17 @@
  * `sjpt-audio` and stay out of the JSON backup. See docs/CONTRACTS.md.
  */
 
+import { legacyPartFromId, migrateStoredPart, partForLegacyId } from "./bank-map.js";
+
 export const STORAGE_KEY = "sjpt_user_data_v1";
+export const STATE_SCHEMA = 2;
 export const AUDIO_DB_NAME = "sjpt-audio";
 export const AUDIO_STORE = "recordings";
 export const WEAK_SCORE_BELOW = 70;
 
 export function defaultState() {
   return {
+    schema: STATE_SCHEMA,
     profile: {
       selected_level: "중급",
       target_sjpt_level: 6,
@@ -172,14 +176,14 @@ export function latestByQuestion(state) {
  * @param {object} state
  */
 export function partAverages(state) {
-  const buckets = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [] };
+  const buckets = { 1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [] };
   for (const item of state?.history ?? []) {
     const part = Number(item?.part);
     if (!buckets[part]) continue;
     if (typeof item.score !== "number" || !Number.isFinite(item.score)) continue;
     buckets[part].push(item.score);
   }
-  return [1, 2, 3, 4, 5, 6].map((part) => {
+  return [1, 2, 3, 4, 5, 6, 7].map((part) => {
     const scores = buckets[part];
     if (!scores.length) return { part, average: 0, attempts: 0, empty: true };
     const average = scores.reduce((sum, score) => sum + score, 0) / scores.length;
@@ -303,8 +307,43 @@ function localDate(now) {
 function normalizeState(input) {
   const base = defaultState();
   const profile = input?.profile && typeof input.profile === "object" ? input.profile : {};
-  const history = Array.isArray(input?.history) ? input.history.filter((item) => item && typeof item === "object") : [];
+  let history = Array.isArray(input?.history) ? input.history.filter((item) => item && typeof item === "object") : [];
+  let schema = Number(input?.schema);
+  const needsMigrate = !Number.isFinite(schema) || schema < STATE_SCHEMA;
+  if (needsMigrate) {
+    history = history.map((item) => {
+      const questionId = item?.question_id;
+      if (!questionId) return item;
+      const mapped = partForLegacyId(questionId);
+      const legacy =
+        item.legacy_part != null
+          ? item.legacy_part
+          : legacyPartFromId(questionId) ?? Number(item.part) ?? null;
+      const part = mapped ?? migrateStoredPart(questionId, item.part);
+      if (mapped == null && part === Number(item.part)) return { ...item, legacy_part: legacy ?? item.legacy_part };
+      return { ...item, part, legacy_part: legacy };
+    });
+    schema = STATE_SCHEMA;
+  }
+  const exams = Array.isArray(input?.exams)
+    ? input.exams.map((exam) => {
+        if (!exam || typeof exam !== "object") return exam;
+        if (!needsMigrate || !Array.isArray(exam.items)) return exam;
+        return {
+          ...exam,
+          bank_version: exam.bank_version ?? 1,
+          items: exam.items.map((row) => {
+            const id = row?.question_id;
+            if (!id) return row;
+            const part = partForLegacyId(id) ?? migrateStoredPart(id, row.part);
+            const legacy = row.legacy_part ?? legacyPartFromId(id) ?? row.part;
+            return { ...row, part, legacy_part: legacy };
+          }),
+        };
+      })
+    : undefined;
   return {
+    schema,
     profile: {
       selected_level: profile.selected_level || base.profile.selected_level,
       target_sjpt_level: clampLevel(profile.target_sjpt_level),
@@ -316,6 +355,7 @@ function normalizeState(input) {
       last_study_date: profile.last_study_date ?? null,
     },
     history,
+    ...(exams ? { exams } : {}),
   };
 }
 

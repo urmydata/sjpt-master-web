@@ -54,17 +54,23 @@ Keep the footer link to `lab/` and the build line (`빌드` plus `buildLabel()`)
 
 ## Question object
 
-`data/questions.json` is `{ "version": 1, "questions": [ ... ] }`. Load it with `loadQuestions()` from `js/content.js`. Do not fetch a second copy by hand.
+`data/questions.json` is `{ "version": 2, "questions": [ ... ] }`. Load it with `loadQuestions()` from `js/content.js`. Do not fetch a second copy by hand. Legacy ids stay (`Q6-01` is opinion in official part 5). New ids are `Q3N-01` … `Q4N-15`.
 
 ```js
 {
-  id: "Q3-01",          // Q{part}-{nn}
-  part: 3,              // 1–6
-  level: "초급",        // "초급" | "중급" | "상급". Editable per question. Not derived in the UI.
-  category: "거절",     // string or null. Parts 4–6 are null today.
+  id: "Q3-01",          // legacy string; digit is legacy_part, not official part
+  part: 6,              // official SJPT part 1–7
+  legacy_part: 3,       // 1–6 for Q1–Q6 items; null for Q3N/Q4N
+  task: "situation",    // intro | picture-fact | dialogue | explain | opinion | situation | story
+  subtype: "speech-act", // situation only: speech-act | three-questions
+  register: "polite",   // polite | casual | honorific (dialogue sets this)
+  level: "초급",
+  category: "거절",
   title: "친구의 약속 제안 거절",
-  timing: { prep_sec: 0, answer_sec: 20 },
-  image: null,          // "assets/img/Q2-01.webp" for parts 2 and 5, otherwise null
+  timing: { prep_sec: 30, answer_sec: 40 },
+  image: null,          // part 2 & 7 story: assets/img/{id}.webp; part 3 dialogue: null until art lands
+  interlocutor: null,   // dialogue: Korean label of the speaker
+  expected_act: null,   // dialogue: 수락 | 거절 | …
   question: {
     ja: "お名前は 何ですか。",             // readings removed, learner spaces kept
     ja_furigana: [                         // rebuilds `ja` when texts are joined
@@ -112,15 +118,15 @@ Keep the footer link to `lab/` and the build line (`빌드` plus `buildLabel()`)
     standard: { ja: "...", ko: "..." },
     advanced: { ja: "...", ko: "..." }
   },
-  visual: null,         // part 2: { elements: [{ label, text }] }
-  situation: null,      // part 4 Korean situation
-  segments: null,       // part 4: [{ start_sec, end_sec, guide }] for 0–6, 6–13, 13–20
-  panels: null,         // part 5: [{ index: 1–4, label, text }]
-  connectors: null      // part 5: { text, steps: [{ options: [{ ja, ko }] }] }
+  visual: null,         // picture-fact: { elements: [{ label, text }] } author notes
+  situation: null,      // three-questions: Korean situation
+  prompts: null,        // three-questions: [guide, guide, guide]
+  panels: null,         // story: [{ index: 1–4, label, text }]
+  connectors: null      // story: { text, steps: [{ options: [{ ja, ko }] }] }
 }
 ```
 
-Timing is fixed by part: part 1 answers in 10 seconds; parts 2–4 answer in 20 seconds with no prep; parts 5–6 prepare for 20 seconds and answer for 40. `PART_META` in `js/content.js` has the Korean part names.
+Official timings are in `PART_META` / `PART_TIMING` (7 parts). `js/bank-map.js` maps legacy ids to stored `part` when normalizing backups (`schema: 2` on `sjpt_user_data_v1`).
 
 A keyword group is an OR. `kind: "text"` is a literal synonym. `kind: "pattern"` is a regex from `~` / `[slot]` wildcards of at most 80 characters (`PATTERN_WILDCARD` in the generator). Kinds that start with `@` are open slots:
 

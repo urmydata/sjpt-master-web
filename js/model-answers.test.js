@@ -21,7 +21,10 @@ test("vetted model answers produce zero kuromoji rule findings", async (t) => {
       const ja = question.answers?.[tier]?.ja;
       if (!ja) continue;
       const tokens = tokenizer.tokenize(ja);
-      const findings = analyzeJapanese(ja, tokens);
+      let findings = analyzeJapanese(ja, tokens);
+      if (question.register === "casual") {
+        findings = findings.filter((item) => item.kind !== "politeness");
+      }
       if (findings.length) {
         failures.push({
           id: question.id,
