@@ -1,0 +1,49 @@
+# SJPT Master Web
+
+Static site for a serverless Japanese speaking-test practice app. The app itself is not here yet. What is here is a phone-and-desktop lab that checks whether an in-browser model can comment on a learner's Japanese with no server and no API key.
+
+After this is merged to `main`, GitHub Actions publishes the site to:
+
+- https://urmydata.github.io/sjpt-master-web/
+- Lab: https://urmydata.github.io/sjpt-master-web/lab/
+
+Pages is already set to deploy from GitHub Actions. Paths in the pages are relative, so the same files also open from a local static server.
+
+## Lab
+
+`lab/index.html` is plain HTML, CSS, and JS (CDN ESM, no build).
+
+- Capability check: WebGPU adapter, `navigator.deviceMemory` when the browser exposes it, user agent, and Chrome's built-in Prompt API (`LanguageModel.availability`, including a Japanese-in / Korean-out probe). The Prompt API is not called to download Gemini Nano.
+- On-device feedback via [@mlc-ai/web-llm 0.2.89](https://www.npmjs.com/package/@mlc-ai/web-llm). Weights stay in the browser Cache API, so a second visit should not download them again.
+- A kuromoji baseline ([@patdx/kuromoji 1.0.4](https://github.com/patdx/kuromoji.js/) with the uncompressed dictionary from `@aiktb/kuromoji@1.0.2`) for politeness mixing, a missing-particle heuristic, broken `ます` conjugation, fillers, and a few unnatural loanwords.
+- Five SJPT-style refusals of a party invitation: particle error, broken conjugation, mixed polite/casual speech, unnatural wording, and one natural answer. Speech recognition (`ja-JP`) is used when the browser has it.
+- The model is asked for Korean feedback as JSON (errors, a polite rewrite, a 1–5 score). If that JSON cannot be parsed, the raw text is shown.
+- Copy results puts device info, timings, and feedback on the clipboard.
+
+The model selector defaults to **Qwen2.5 0.5B Instruct**, the size meant to run on a Galaxy S24 (8GB) in Chrome. Larger models are labeled for flagship phones or desktops. On a phone, the desktop-tier options are visible but disabled so a thumb cannot start a multi-gigabyte download. On a wide screen the page is two columns; on a phone the actions stay in a bottom bar.
+
+### Models
+
+Sizes are Hugging Face repo totals measured 2026-11-29, plus about 6MB of WASM. VRAM is WebLLM's figure at a 4096-token context. Phones request a 2048 context. Qwen3 runs with `enable_thinking: false`.
+
+| Model | Download | VRAM | Where |
+| --- | --- | --- | --- |
+| Qwen2.5-0.5B-Instruct-q4f16_1-MLC | ~290MB | ~0.9GB | S24 default |
+| Qwen3-0.6B-q4f16_1-MLC | ~350MB | ~1.4GB | S24, tight |
+| Qwen2.5-1.5B-Instruct-q4f16_1-MLC | ~880MB | ~1.6GB | Flagship phone or PC |
+| gemma-2-2b-jpn-it-q4f16_1-MLC | ~1.5GB | ~1.9GB | Flagship or PC, needs shader-f16 |
+| Qwen3-1.7B-q4f16_1-MLC | ~1.0GB | ~2.0GB | Desktop |
+| Qwen2.5-3B-Instruct-q4f16_1-MLC | ~1.8GB | ~2.5GB | Desktop recommendation when shader-f16 is missing |
+| Qwen2.5-7B-Instruct-q4f16_1-MLC | ~4.3GB | ~5.1GB | High-end desktop only |
+
+## Limits
+
+- Chrome's Prompt API does not run on Android, iOS, Firefox, or Safari. It needs desktop Chrome, and the on-device model service has to be installed. `unavailable` means the API exists but the model cannot run here.
+- `navigator.deviceMemory` is missing in Firefox and Safari. Chrome reports a rounded bucket (historically capped at 8; Chrome 157 on this desktop reported 16). Do not use it to tell an 8GB phone from a larger PC. Pick the model from the label.
+- Chrome's Prompt API languages, per the October 2026 docs and a Chrome 157 console warning, are English, Japanese, Spanish, German, and French. Korean output is rejected, so Gemini Nano is not a path for the Korean feedback this lab asks WebLLM to write. The page only reports availability and does not download the model.
+- Android Chrome on an S24-class phone can lose the WebGPU device on models much above 0.5B. Close other tabs first. A 1.5GB+ download needs Wi-Fi; the page asks before those downloads.
+- iPhone and iPad Safari kill tabs at a lower memory watermark than Android Chrome, even when WebGPU exists. 0.5B may survive; 1.5B and Gemma 2 2B often will not. Speech recognition there is limited or absent. There is no Prompt API.
+- Firefox often has no usable WebGPU. The page still runs the kuromoji checks.
+- The rule baseline misses a lot (tense, most conjugation errors, word choice outside a short denylist) and can false-positive. That is the point of comparing it with the model.
+- 0.5B Japanese feedback will often be shallow or wrong. The lab is for speed and "is it useful at all", not for production scoring.
+- Cache API storage can be evicted under pressure or in private mode. The page asks for persistent storage when a download starts; the browser may refuse.
