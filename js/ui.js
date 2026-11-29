@@ -74,6 +74,9 @@ import {
   transcriptPieces,
 } from "./views/report.js?v=__BUILD_SHA__";
 import { renderExamReport, renderExamRun, renderExamSetup } from "./views/exam.js?v=__BUILD_SHA__";
+import { disposeExprDrill, renderExpressionsScreen } from "./views/expressions.js?v=__BUILD_SHA__";
+import { expressionLinks } from "./expressions-link.js?v=__BUILD_SHA__";
+import { loadExpressions } from "./expressions.js?v=__BUILD_SHA__";
 
 const TITLES = {
   home: "홈",
@@ -87,6 +90,11 @@ const TITLES = {
   exam: "모의고사",
   "exam-run": "모의고사",
   "exam-report": "모의고사 결과",
+  "expr-list": "표현",
+  "expr-detail": "표현",
+  "expr-drill": "표현 드릴",
+  "expr-result": "표현 결과",
+  "expr-review": "표현 복습함",
   missing: "없는 화면",
 };
 
@@ -200,6 +208,7 @@ async function paint(root) {
   closeZoom();
   detachMic?.();
   detachMic = null;
+  disposeExprDrill();
   const route = matchRoute(location.hash);
   if (globalThis.document) document.title = `${TITLES[route.name] || "SJPT"} · SJPT Master Web`;
   root.replaceChildren(shell(route));
@@ -207,7 +216,9 @@ async function paint(root) {
   try {
     const bank = await questions();
     if (token !== paintToken || root.querySelector("main") !== main) return;
-    const node = screen(route, bank);
+    const node = String(route.name).startsWith("expr")
+      ? await renderExpressionsScreen(route)
+      : screen(route, bank);
     if (token !== paintToken || root.querySelector("main") !== main) return;
     main.replaceChildren(node);
     hydrate(node, bank);
@@ -229,6 +240,78 @@ function hydrate(node, bank) {
   if (node?.dataset?.screen === "exam-setup") void probeExamGate();
   if (node?.dataset?.screen === "exam-run") void beginExamRun(bank);
   if (node?.dataset?.screen === "exam-report") void fillExamRules(node.dataset.examId);
+  if (node?.dataset?.screen === "result") void fillResultExpressions(node, bank);
+  if (node?.dataset?.screen === "question") void fillQuestionExpressions(node, bank);
+}
+
+let expressionsCachePromise = null;
+function expressionsCatalog() {
+  if (!expressionsCachePromise) expressionsCachePromise = loadExpressions();
+  return expressionsCachePromise;
+}
+
+async function fillResultExpressions(node, bank) {
+  const slot = node.querySelector("[data-result-expr]");
+  if (!slot) return;
+  const item = latestResult(loadState());
+  if (!item?.elements) return;
+  const question = findQuestion(bank, item.question_id);
+  if (!question) return;
+  try {
+    const expressions = await expressionsCatalog();
+    const { practice } = expressionLinks(question, item, expressions);
+    slot.replaceChildren();
+    if (!practice.length) return;
+    slot.append(
+      h("section", { class: "card" }, [
+        h("h3", {}, ["이 표현 연습"]),
+        h(
+          "div",
+          { class: "row" },
+          practice.map((expr) =>
+            h("a", { class: "button secondary", href: `#/expr/drill?focus=${expr.id}&mode=koja` }, [expr.ko]),
+          ),
+        ),
+      ]),
+    );
+  } catch {
+    slot.replaceChildren();
+  }
+}
+
+async function fillQuestionExpressions(node, bank) {
+  const slot = node.querySelector("[data-question-expr]");
+  if (!slot) return;
+  const route = matchRoute(location.hash);
+  if (route.name !== "question" || !route.id) return;
+  const state = loadState();
+  const seen = state.history.some((row) => row.question_id === route.id);
+  if (!seen) {
+    slot.replaceChildren();
+    return;
+  }
+  const question = findQuestion(bank, route.id);
+  if (!question) return;
+  try {
+    const expressions = await expressionsCatalog();
+    const { related } = expressionLinks(question, { elements: { missed: [] }, keywords: { missed: [] } }, expressions);
+    if (!related.length) {
+      slot.replaceChildren();
+      return;
+    }
+    slot.replaceChildren(
+      h("section", { class: "card" }, [
+        h("h3", {}, ["관련 표현"]),
+        h(
+          "ul",
+          {},
+          related.map((expr) => h("li", {}, [h("a", { href: `#/expr/${expr.id}` }, [`${expr.ja} · ${expr.ko}`])])),
+        ),
+      ]),
+    );
+  } catch {
+    slot.replaceChildren();
+  }
 }
 
 function shell(route) {
@@ -240,6 +323,7 @@ function shell(route) {
       h("nav", { class: "nav", "aria-label": "화면" }, [
         navLink("#/", "홈", name === "home"),
         navLink("#/select", "파트 선택", name === "select" || name === "browse"),
+        navLink("#/expr", "표현", String(name).startsWith("expr")),
         navLink("#/result", "결과", name === "result"),
         navLink("#/review", "약점 복습함", name === "review"),
         navLink("#/exam", "모의고사", name === "exam" || name === "exam-run" || name === "exam-report"),
@@ -324,6 +408,7 @@ function renderProgress(state, bank, summary) {
         ])
       : null,
     h("p", {}, [h("a", { href: "#/review" }, ["파트별 점수 보기"])]),
+    h("p", {}, [h("a", { class: "button secondary", href: "#/expr" }, ["핵심 표현"])]),
   ]);
 }
 
@@ -448,6 +533,7 @@ function renderQuestion(question) {
       h("a", { class: "button secondary", href: `#/practice/${question.id}` }, ["연습 화면"]),
     ]),
     ...questionBody(question, profile, chrome.showKo),
+    h("div", { "data-question-expr": "1" }),
   ]);
 }
 
@@ -841,6 +927,7 @@ function renderResult(bank) {
       renderKeywordCard(item.keywords),
       renderElementCard(item.elements),
     ]),
+    h("div", { "data-result-expr": "1" }),
     h("section", { class: "card" }, [
       h("h3", {}, ["받아쓰기"]),
       renderTranscript(item.transcript, findings),
