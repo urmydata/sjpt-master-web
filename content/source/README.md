@@ -28,4 +28,11 @@ Parts 4–6 as a `(초급|중급|상급)` suffix on the `## Qx-yy.` heading. Par
 4. Validate: no Hangul or Latin letters in Japanese question/model-answer text
    (allowed acronyms: IT, SNS, AI, QR, SJPT); every Part 2/5 question has an image.
 
-`data/questions.json` is generated from these files by the content pipeline (not yet in this PR).
+`data/questions.json` is generated from these files:
+
+```bash
+node tools/build-content.mjs
+node tools/validate-content.mjs
+```
+
+CI checks that the committed JSON matches the generator.
