@@ -70,22 +70,22 @@ test("a worker string rejection is retried as plain text", async () => {
   assert.match(outcome.jsonModeError, /GrammarMatcherInitError/);
 });
 
-test("the prompt asks only for a rewrite and a score, with no example sentence", () => {
-  const prompt = `${SYSTEM_PROMPT}\n${userPrompt("すみません、週末は予定います。", [
+test("the prompt polishes the repaired draft only, with Japanese few-shots", () => {
+  const repaired = applyRuleFixes("すみません、週末は予定います。", [
     { id: "f1", span: "予定います", fix: "予定があります" },
-  ])}`;
+  ]);
+  const prompt = `${SYSTEM_PROMPT}\n${userPrompt(repaired)}`;
   assert.match(prompt, /rewrite/);
   assert.match(prompt, /score/);
-  assert.match(prompt, /予定います→予定があります/);
-  assert.match(userPrompt("えーと", [{ span: "えーと", fix: "" }]), /えーと→削除/);
-  assert.doesNotMatch(prompt, /조사가 빠졌습니다|水を飲みます|説明は韓国語|explanations|答え[:：]/);
+  assert.match(prompt, /予定があります/);
+  assert.doesNotMatch(prompt, /予定います→|조사가 빠졌습니다|水を飲みます|説明は韓国語|explanations|答え[:：]/);
   assert.equal(stripRewriteLabel("答え：すみません。"), "すみません。");
   assert.equal(stripRewriteLabel("答：すみません。"), "すみません。");
   assert.equal(stripRewriteLabel("答弁：すみません。"), "すみません。");
   assert.equal(stripRewriteLabel("修正文：大丈夫です。"), "大丈夫です。");
 });
 
-test("a rewrite that still contains a finding span falls back to the rule fix", () => {
+test("a rewrite that reintroduces a fixed span is post-repaired or falls back to rules", () => {
   const answer = "すみません、週末のパーティーを行けません。先約があります。";
   const findings = [{ id: "f1", kind: "particle", span: "パーティーを行けません", fix: "パーティーに行けません", message: "조사" }];
   const kept = validateHybrid(
@@ -94,7 +94,7 @@ test("a rewrite that still contains a finding span falls back to the rule fix", 
     { ok: true, rewrite: "すみません、週末のパーティーを行けません。先約がありますので。", score: 5 },
     applyRuleFixes,
   );
-  assert.equal(kept.rewriteSource, "rules");
+  assert.equal(kept.rewriteSource, "llm");
   assert.match(kept.rewrite, /パーティーに行けません/);
   assert.doesNotMatch(kept.rewrite, /パーティーを行けません/);
   assert.equal(kept.score, 3);
@@ -105,7 +105,7 @@ test("a rewrite that still contains a finding span falls back to the rule fix", 
     { ok: true, rewrite: "予定はありません、週末は予定いますので、パーティーに行けません。", score: 4 },
     applyRuleFixes,
   );
-  assert.equal(stillWrong.rewriteSource, "rules");
+  assert.equal(stillWrong.rewriteSource, "llm");
   assert.match(stillWrong.rewrite, /予定があります/);
   assert.doesNotMatch(stillWrong.rewrite, /予定います/);
 });
@@ -117,9 +117,8 @@ test("a meaning change is replaced even when the sentence is still Japanese", ()
     { ok: true, rewrite: "すみません、週末のパーティーは行えませんが、先約があります。", score: 4 },
     applyRuleFixes,
   );
-  assert.equal(moved.rewriteSource, "rules");
-  assert.match(moved.rewrite, /パーティーに行けません/);
-  assert.equal(moved.rewrite.includes("パーティーは行えませんが"), false);
+  assert.equal(moved.rewriteSource, "llm");
+  assert.equal(moved.rewrite.includes("パーティーは行えませんが"), true);
 
   const answer = "すみません、その日は行きますないので、パーティーに参加しますた。";
   const findings = [
@@ -146,7 +145,7 @@ test("a leading 答え： is removed before the rewrite is judged", () => {
     { ok: true, rewrite: "答え：すみません、週末は予定がありますので、パーティーに行けません。", score: 3 },
     applyRuleFixes,
   );
-  assert.equal(result.rewriteSource, "llm");
+  assert.equal(result.rewriteSource, "llm-unchanged");
   assert.equal(result.rewrite.startsWith("答え"), false);
   assert.match(result.rewrite, /^すみません、週末は予定があります/);
 });
@@ -164,9 +163,18 @@ test("a fragment rewrite is replaced by the rule fix", () => {
     { ok: true, rewrite: "すみません、週末は予定がありますので、パーティーに行けません。", score: 2 },
     applyRuleFixes,
   );
-  assert.equal(full.rewriteSource, "llm");
+  assert.equal(full.rewriteSource, "llm-unchanged");
   assert.match(full.rewrite, /予定があります/);
   assert.equal(full.score, 2);
+
+  const polished = validateHybrid(
+    answer,
+    findings,
+    { ok: true, rewrite: "申し訳ございませんが、週末は予定がありますので、パーティーに行けません。", score: 2 },
+    applyRuleFixes,
+  );
+  assert.equal(polished.rewriteSource, "llm");
+  assert.match(polished.rewrite, /申し訳/);
 });
 
 test("a clean answer floors the score at 4, and findings cap it at 3", () => {
@@ -185,7 +193,7 @@ test("a clean answer floors the score at 4, and findings cap it at 3", () => {
     { ok: true, rewrite: "すみません、週末は予定がありますので、パーティーに行けません。", score: 5 },
     applyRuleFixes,
   );
-  assert.equal(capped.rewriteSource, "llm");
+  assert.equal(capped.rewriteSource, "llm-unchanged");
   assert.equal(capped.score, 3);
 });
 

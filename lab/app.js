@@ -5,6 +5,7 @@ import {
   SYSTEM_PROMPT,
   TASK,
   jsonObjectFormat,
+  polishMaxTokens,
   runJsonThenPlain,
   userPrompt,
   validateHybrid,
@@ -190,8 +191,11 @@ function applyPreset(id) {
 function updateAnswerMeta() {
   const length = els.answer.value.trim().length;
   els.answerCount.textContent = `${els.answer.value.length} / 800`;
+  const trimmed = els.answer.value.trim();
+  const findings = report.baseline?.answer === trimmed ? report.baseline.findings : [];
+  const repaired = applyRuleFixes(trimmed, findings);
   els.promptPreview.textContent = length
-    ? `SYSTEM\n${SYSTEM_PROMPT}\n\nUSER\n${userPrompt(els.answer.value.trim(), report.baseline?.answer === els.answer.value.trim() ? report.baseline.findings : [])}`
+    ? `SYSTEM\n${SYSTEM_PROMPT}\n\nUSER\n${userPrompt(repaired, findings)}`
     : "답안을 입력하면 여기에 프롬프트가 나타납니다.";
 }
 
@@ -934,14 +938,15 @@ async function readStream(request) {
 }
 
 async function generateFeedback(answer, model, findings) {
+  const repaired = applyRuleFixes(answer, findings);
   const request = {
     messages: [
       { role: "system", content: SYSTEM_PROMPT },
-      { role: "user", content: userPrompt(answer, findings) },
+      { role: "user", content: userPrompt(repaired, findings) },
     ],
     temperature: 0.2,
-    top_p: 0.9,
-    max_tokens: 640,
+    top_p: 0.85,
+    max_tokens: polishMaxTokens(repaired),
     stream: true,
     stream_options: { include_usage: true },
   };
@@ -1185,6 +1190,7 @@ function hideProgress() {
 
 function rewriteSourceLabel(source) {
   if (source === "llm") return "AI 다듬기";
+  if (source === "llm-unchanged") return "규칙 수정 (그대로)";
   if (source === "rules") return "규칙 수정";
   if (source === "original") return "원문 유지";
   return "없음";

@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tokensFromCase } from "../js/ai-comment.js";
 
-const GOOD = "すみません、週末は予定がありますので、パーティーに行けません。";
+const GOOD = "申し訳ございませんが、週末は予定がありますので、パーティーに行けません。";
 const IRU = "すみません、週末は予定いますので、パーティーに行けません。";
 
 const aiEngine = await import("../js/ai-engine.js?v=__BUILD_SHA__");
