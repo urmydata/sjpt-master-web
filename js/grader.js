@@ -7,6 +7,8 @@ import { analyzeJapanese } from "../lab/analyze.js";
 import { peekTokenizer, setTokenizer as setGlobalTokenizer } from "./grader-tokenize.js?v=__BUILD_SHA__";
 export { setGlobalTokenizer as setTokenizer };
 import { scoreAttemptV2 } from "./grader-match.js?v=__BUILD_SHA__";
+import { scoreAttemptV2 as scoreAttemptMain } from "./grader-match-main.js?v=__BUILD_SHA__";
+import { isKatakanaDominant } from "./grader-signals.js?v=__BUILD_SHA__";
 
 export const SCORE_WEIGHTS = {
   task: 35,
@@ -140,7 +142,12 @@ function buildSkills(breakdown, validity) {
 export function gradeAnswer(attempt) {
   const tokenizer = peekTokenizer();
   const tokenize = tokenizer ? (text) => tokenizer.tokenize(text) : null;
-  const scored = scoreAttemptV2(attempt, tokenize, analyzeJapanese);
+  // Katakana-dominant answers take main's scorer, including its level.
+  // Loanword mixes and kanji or hiragana answers stay on this branch.
+  const useMain = isKatakanaDominant(attempt?.transcript);
+  const scored = useMain
+    ? scoreAttemptMain(attempt, tokenize, analyzeJapanese)
+    : scoreAttemptV2(attempt, tokenize, analyzeJapanese);
   const taskCounted = scored.validity === "ok" || scored.validity === "uncertain";
   const breakdown = {
     task: taskCounted ? scored.task : 0,
@@ -151,12 +158,20 @@ export function gradeAnswer(attempt) {
   const total = breakdown.task + breakdown.grammar + breakdown.vocab + breakdown.fluency;
   const rawLevel = levelFromPracticeScore(total);
   const capped = applyLevelCaps(rawLevel, attempt?.question, scored.validity);
+  let level = capped.level;
+  let capReason = capped.cap_reason;
+  let cappedFrom = capped.capped_from;
+  if (!useMain && Number.isFinite(scored.level_cap) && level > scored.level_cap) {
+    level = scored.level_cap;
+    capReason = scored.level_cap_reason || "development";
+    cappedFrom = rawLevel;
+  }
   const expected_level = {
     label: LEVEL_LABEL,
-    level: capped.level,
-    band: `Lv${capped.level}`,
-    capped_from: capped.capped_from,
-    cap_reason: capped.cap_reason,
+    level,
+    band: `Lv${level}`,
+    capped_from: cappedFrom,
+    cap_reason: capReason,
   };
   return {
     grade_version: GRADE_VERSION,
