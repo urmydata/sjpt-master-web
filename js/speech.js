@@ -213,36 +213,39 @@ export function findFillers(text) {
  * @returns {{ pushInterim: (text: string) => void, pushFinal: (text: string, delta?: string) => void, syncFinal: (text: string) => void, list: () => string[] }}
  */
 export function createFillerTally() {
-  const committed = [];
+  const interimOnly = [];
+  const finalFillers = [];
   let pending = [];
   return {
     pushInterim(text) {
       const next = findFillers(text);
-      committed.push(...droppedFillers(pending, next));
+      interimOnly.push(...droppedFillers(pending, next));
       pending = next;
     },
     pushFinal(text, delta) {
       if (delta !== undefined) {
         if (delta === "") return;
         const finals = findFillers(String(delta));
-        committed.push(...droppedFillers(pending, finals));
-        committed.push(...finals);
+        interimOnly.push(...droppedFillers(pending, finals));
+        finalFillers.push(...finals);
         pending = [];
         return;
       }
       const finals = findFillers(String(text ?? ""));
-      committed.push(...droppedFillers(pending, finals));
-      committed.push(...finals);
+      interimOnly.push(...droppedFillers(pending, finals));
+      finalFillers.push(...finals);
       pending = [];
     },
-    /** Recompute fillers from the full transcript after a same-index revision publish. */
+    /** Rescan finals in the transcript; keep fillers seen only in interim hypotheses. */
     syncFinal(transcript) {
+      const finals = findFillers(String(transcript ?? ""));
+      interimOnly.push(...droppedFillers(pending, finals));
       pending = [];
-      committed.length = 0;
-      committed.push(...findFillers(String(transcript ?? "")));
+      finalFillers.length = 0;
+      finalFillers.push(...finals);
     },
     list() {
-      return committed.concat(pending);
+      return interimOnly.concat(finalFillers, pending);
     },
   };
 }
@@ -426,9 +429,11 @@ export function appendRecognitionFinal(state, piece, resultIndex, opts = {}) {
     shiftSpansAfter(base, index, text.length - oldLen);
     base.indexText.set(index, text);
     syncTailFromSpans(base);
+    const latest = latestResultIndex(base.seenIndices);
+    const nonLatest = index !== latest;
     return {
       delta: revision ? "" : suffix,
-      full: revision,
+      full: revision || nonLatest,
       state: base,
     };
   }

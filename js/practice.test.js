@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { registerHooks } from "node:module";
-import { MicDeniedError, recognitionNetworkHelp } from "./speech.js";
+import { MicDeniedError, recognitionNetworkHelp, startCapture } from "./speech.js";
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -446,6 +446,70 @@ test("a recognition network error keeps the recording and reports fillers and a 
   assert.equal(attempt.part4Marks, null);
   assert.equal(session.getState().recording instanceof Blob, true);
   await session.playRecording();
+  session.dispose();
+});
+
+test("interim-only fillers survive a full transcript revision during capture", async () => {
+  const { session, clock } = harness(2, {
+    warmup() {},
+    startCapture(captureOptions) {
+      class FakeRecognition {
+        start() {
+          queueMicrotask(() => {
+            captureOptions.onTranscript?.({ text: "えーと", interim: true });
+            captureOptions.onTranscript?.({ text: "図書館です。", interim: false });
+            captureOptions.onTranscript?.({
+              text: "私は図書館に行きました。",
+              interim: false,
+              full: true,
+            });
+          });
+        }
+        stop() {
+          this.onend?.();
+        }
+        abort() {
+          this.onend?.();
+        }
+      }
+      return startCapture({
+        ...captureOptions,
+        SpeechRecognition: FakeRecognition,
+        MediaRecorder: class {
+          start() {}
+          stop() {
+            this.onstop?.();
+          }
+        },
+        AudioContext: class {
+          resume() {}
+          createMediaStreamSource() {
+            return { connect() {} };
+          }
+          createAnalyser() {
+            return { fftSize: 2048, getByteTimeDomainData() {} };
+          }
+          close() {}
+        },
+        scheduleLevel: () => 0,
+        cancelLevel: () => {},
+      });
+    },
+    captureResult: {
+      blob: new Blob(["audio"], { type: "audio/webm" }),
+      elapsedMs: 3500,
+      levels: [],
+    },
+  });
+  session.start();
+  await settle();
+  clock.advance(LIMITS[2].prep_sec * 1000);
+  await settle();
+  clock.advance(LIMITS[2].answer_sec * 1000);
+  await settle();
+  const attempt = session.finish();
+  assert.equal(attempt.transcript, "私は図書館に行きました。");
+  assert.deepEqual(attempt.fillers, ["えーと"]);
   session.dispose();
 });
 

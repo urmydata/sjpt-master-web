@@ -597,6 +597,26 @@ test("filler tally syncs once after same-index revision", () => {
   assert.deepEqual(tally.list(), ["あのー"]);
 });
 
+test("filler tally keeps interim-only fillers across syncFinal", () => {
+  const tally = createFillerTally();
+  tally.pushInterim("えーと");
+  tally.pushFinal("図書館です。");
+  tally.syncFinal("私は図書館に行きました。");
+  assert.deepEqual(tally.list(), ["えーと"]);
+});
+
+test("older index relist extension publishes full transcript", () => {
+  const ua = { userAgent: "Mozilla/5.0 (Macintosh)" };
+  let state = createRecognitionTranscriptState();
+  let step = appendRecognitionFinal(state, "こんにちは", 0, ua);
+  state = step.state;
+  step = appendRecognitionFinal(state, "趣味は旅行です", 1, ua);
+  state = step.state;
+  step = appendRecognitionFinal(state, "こんにちは。", 0, ua);
+  assert.equal(step.full, true);
+  assert.equal(step.state.committed, "こんにちは。趣味は旅行です");
+});
+
 test("glued distinctive fillers are counted without false positives", () => {
   assert.deepEqual(findFillers("えーと私は"), ["えーと"]);
   assert.deepEqual(findFillers("私はえーと"), ["えーと"]);
