@@ -39,11 +39,13 @@ const FILLER_GLUE_PATTERN =
 /** Bare えー candidates (えーと is handled by {@link FILLER_GLUE_PATTERN}). */
 const FILLER_BARE_EE_CANDIDATE =
   /(?:^|[\s、。，．！？!?…·]|(?<=[\p{L}\p{N}]))(?<![えへねよ])(えー+(?!と))/gu;
-/** Marks a 1–2 hiragana tail after えー as one kana word (えーごを, えーきまで). */
-const HIRAGANA_STEM_PARTICLE =
-  /^(?:まで|から|より|って|て(?=[いるた])|[をがにへともやかのは])/u;
-/** Marks a 1–2 kanji tail glued as one spoken word (えー駅まで); は keeps えー私は. */
-const KANJI_STEM_PARTICLE = /^(?:まで|から|より|って|[をがにへともや])/u;
+/**
+ * Kana spellings speech recognition uses for words that start with えー (not fillers).
+ * Each applies when the stem is followed by a particle, です/だ, or end of string.
+ */
+const KANA_EE_WORD_STEMS = ["ご", "き", "が", "ぎょう", "る", "えん", "がい"];
+const KANA_EE_WORD_TAIL =
+  /^(?:です|だ|だよ|だった|でした)(?=$|[\s、。！？!?])|^(?:まで|から|より|って|[をがにではともへやかのは])/u;
 /** Second+ filler in a glued run (えーとあのー…). */
 const FILLER_CHAIN_PATTERN =
   /(?<=[\p{L}\p{N}])(えーっと|えーと|えっと|あのー+|んー+|うーん+)(?=[\p{L}\p{N}])/gu;
@@ -195,30 +197,25 @@ export function recognitionErrorHelp(code) {
  * @param {number} start
  * @param {string} token
  */
+function isKanaEeWordAfterBareEe(after) {
+  for (const stem of KANA_EE_WORD_STEMS) {
+    if (!after.startsWith(stem)) continue;
+    const rest = after.slice(stem.length);
+    if (!rest) return true;
+    if (KANA_EE_WORD_TAIL.test(rest)) return true;
+  }
+  return false;
+}
+
 function bareEeCountsAsFiller(source, start, token) {
   const after = source.slice(start + token.length);
   if (!after) return true;
+  if (after.startsWith("っ")) return false;
   const head = after[0];
   if (/[\s、。，．！？!?…·]/.test(head)) return true;
   if (head === "え" || head === "エ") return true;
-  if (/\p{Script=Han}/u.test(head)) {
-    const kanjiStem = /^(\p{Script=Han}{1,2})(.*)$/u.exec(after);
-    if (kanjiStem) {
-      const rest = kanjiStem[2];
-      if (!rest) return false;
-      if (KANJI_STEM_PARTICLE.test(rest)) return false;
-    }
-    return true;
-  }
-  if (!/^\p{Script=Hiragana}/u.test(after)) return true;
-  const one = /^(\p{Script=Hiragana})(.*)$/u.exec(after);
-  if (one) {
-    const rest = one[2];
-    if (!rest) return false;
-    if (HIRAGANA_STEM_PARTICLE.test(rest)) return false;
-  }
-  const two = /^(\p{Script=Hiragana}{2})(.*)$/u.exec(after);
-  if (two && two[2] && HIRAGANA_STEM_PARTICLE.test(two[2])) return false;
+  if (/\p{Script=Han}/u.test(head)) return true;
+  if (isKanaEeWordAfterBareEe(after)) return false;
   return true;
 }
 
@@ -242,8 +239,9 @@ export function findFillers(text) {
   }
   for (const match of source.matchAll(FILLER_BARE_EE_CANDIDATE)) {
     const token = match[1];
-    if (!token) continue;
-    const at = match.index ?? 0;
+    const raw = match[0];
+    if (!token || !raw) continue;
+    const at = (match.index ?? 0) + raw.length - token.length;
     if (bareEeCountsAsFiller(source, at, token)) {
       hits.push({ token, at });
     }

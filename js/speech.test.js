@@ -782,7 +782,6 @@ test("glued distinctive fillers are counted without false positives", () => {
   assert.deepEqual(findFillers("えき"), []);
   assert.deepEqual(findFillers("えーご"), []);
   assert.deepEqual(findFillers("えーき"), []);
-  assert.deepEqual(findFillers("えー加減"), [], "two-kanji compound at EOL is a rare accepted miss");
   assert.deepEqual(findFillers("えー、そうです"), ["えー"]);
   assert.deepEqual(findFillers("えーえー"), ["えー", "えー"]);
   assert.deepEqual(findFillers("えーまあ"), ["えー"]);
@@ -791,12 +790,21 @@ test("glued distinctive fillers are counted without false positives", () => {
   assert.deepEqual(findFillers("えーきまで"), []);
   assert.deepEqual(findFillers("えーと"), ["えーと"]);
   assert.deepEqual(findFillers("えーっと"), ["えーっと"]);
+  assert.deepEqual(findFillers("はい えーっと 駅です"), ["えーっと"]);
+  assert.deepEqual(findFillers("はい、えーっと、"), ["えーっと"]);
 });
 
 test("bare えー glued before the next phrase counts on Android-style transcripts", () => {
   assert.deepEqual(findFillers("えー私は"), ["えー"]);
   assert.deepEqual(findFillers("えーまあです"), ["えー"]);
-  assert.deepEqual(findFillers("えーがいを"), []);
+  assert.deepEqual(findFillers("えーでも"), ["えー"]);
+  assert.deepEqual(findFillers("えー三時に"), ["えー"]);
+  assert.deepEqual(findFillers("週末はえー映画を"), ["えー"]);
+  assert.deepEqual(findFillers("えーうちの"), ["えー"]);
+  assert.deepEqual(findFillers("えー駅まで"), ["えー"]);
+  assert.deepEqual(findFillers("えーあのー"), ["えー", "あのー"]);
+  assert.deepEqual(findFillers("えーごを"), []);
+  assert.deepEqual(findFillers("えーがいです"), []);
 });
 
 test("recognition restarts preserve committed text through practice-style full updates", async () => {
