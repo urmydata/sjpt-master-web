@@ -307,42 +307,6 @@ function nfkc(text) {
   return String(text ?? "").normalize("NFKC");
 }
 
-function commonPrefixLength(a, b) {
-  const left = nfkc(a);
-  const right = nfkc(b);
-  const limit = Math.min(left.length, right.length);
-  let index = 0;
-  for (; index < limit; index += 1) {
-    if (left[index] !== right[index]) break;
-  }
-  return index;
-}
-
-function longestCommonSubstringLen(a, b) {
-  const left = nfkc(a);
-  const right = nfkc(b);
-  if (!left.length || !right.length) return 0;
-  let best = 0;
-  for (let i = 0; i < left.length; i += 1) {
-    for (let j = 0; j < right.length; j += 1) {
-      let size = 0;
-      while (i + size < left.length && j + size < right.length && left[i + size] === right[j + size]) size += 1;
-      if (size > best) best = size;
-    }
-  }
-  return best;
-}
-
-function maxSuffixPrefixOverlap(previous, next) {
-  const prev = nfkc(previous);
-  const piece = nfkc(next);
-  const limit = Math.min(prev.length, piece.length);
-  for (let size = limit; size >= 1; size -= 1) {
-    if (prev.slice(prev.length - size) === piece.slice(0, size)) return size;
-  }
-  return 0;
-}
-
 function rawSliceByPrefix(previous, next, prefixLen) {
   if (next.startsWith(previous) && nfkc(next).startsWith(nfkc(previous))) {
     return next.slice(previous.length);
@@ -358,69 +322,19 @@ function rawSliceByPrefix(previous, next, prefixLen) {
   return next.slice(rawPrefix);
 }
 
-function substantialOverlap(previous, next) {
+/** New text extends the entire previous piece (NFKC) and adds at least one character. */
+function extendsEntirePrevious(previous, next) {
   const nPrev = nfkc(previous);
   const nNext = nfkc(next);
-  if (nPrev === nNext) return false;
-  if (nNext.startsWith(nPrev) && nNext.length > nPrev.length) return false;
-  const overlap = maxSuffixPrefixOverlap(previous, next);
-  const prefix = commonPrefixLength(previous, next);
-  return overlap >= 4 || prefix >= 4;
+  return nPrev.length > 0 && nNext.startsWith(nPrev) && nNext.length > nPrev.length;
 }
 
-function cumulativeMergeDelta(committed, lastPiece, next, committedTailStart) {
-  const prev = String(lastPiece ?? "");
+function extensionSuffix(previous, next) {
+  const prev = String(previous ?? "");
   const piece = String(next ?? "");
-  if (!piece) return { delta: "", committed, tailStart: committedTailStart, lastPiece: prev };
-  const nPrev = nfkc(prev);
-  const nNext = nfkc(piece);
-  if (nNext.startsWith(nPrev) && nNext.length > nPrev.length) {
-    let delta = piece;
-    if (piece.startsWith(prev)) delta = piece.slice(prev.length);
-    else delta = rawSliceByPrefix(prev, piece, nPrev.length);
-    const merged = committed.slice(0, committedTailStart) + piece;
-    return { delta, committed: merged, tailStart: committedTailStart, lastPiece: piece };
-  }
-  const sharedStart = commonPrefixLength(prev, piece);
-  const tail = committed.slice(committedTailStart);
-  if (
-    sharedStart >= 2 &&
-    nNext.length > nPrev.length &&
-    !nNext.startsWith(nPrev) &&
-    tail === prev
-  ) {
-    const merged = committed.slice(0, committedTailStart) + piece;
-    return {
-      delta: piece.slice(sharedStart),
-      committed: merged,
-      tailStart: committedTailStart,
-      lastPiece: piece,
-      replaced: true,
-    };
-  }
-  const overlap = maxSuffixPrefixOverlap(prev, piece);
-  if (overlap >= 4 || (nPrev.length > 0 && overlap >= nPrev.length * 0.6)) {
-    const delta = piece.slice(overlap);
-    return { delta, committed: committed + delta, tailStart: committed.length, lastPiece: piece };
-  }
-  const prefix = commonPrefixLength(prev, piece);
-  const lcs = longestCommonSubstringLen(prev, piece);
-  if (
-    prefix >= 4 ||
-    lcs >= 4 ||
-    (nPrev.length > 0 && (prefix >= nPrev.length * 0.6 || lcs >= nPrev.length * 0.6))
-  ) {
-    const merged = committed.slice(0, committedTailStart) + piece;
-    const delta = piece.slice(prefix);
-    return {
-      delta,
-      committed: merged,
-      tailStart: committedTailStart,
-      lastPiece: piece,
-      replaced: prefix < prev.length,
-    };
-  }
-  return { delta: piece, committed: committed + piece, tailStart: committed.length, lastPiece: piece };
+  if (!extendsEntirePrevious(prev, piece)) return null;
+  if (piece.startsWith(prev)) return piece.slice(prev.length);
+  return rawSliceByPrefix(prev, piece, nfkc(prev).length);
 }
 
 /**
@@ -437,8 +351,9 @@ export function createRecognitionTranscriptState() {
 }
 
 /**
- * Append one recognition final. Desktop keeps each new result index once; cumulative
- * devices merge extensions, suffix-prefix overlaps, and same-index revisions.
+ * Append one recognition final. Same index: replace that slot (identical relist = no-op).
+ * New index: replace the previous final only when the new text extends the entire last
+ * final (NFKC); otherwise append.
  * @param {ReturnType<typeof createRecognitionTranscriptState>} state
  * @param {string} piece
  * @param {number} resultIndex
@@ -451,24 +366,6 @@ export function appendRecognitionFinal(state, piece, resultIndex, opts = {}) {
   if (!text) return { delta: "", state: base };
 
   const relisted = base.seenIndices.has(index);
-  const eventRelist = Number.isFinite(opts.eventResultIndex) && opts.eventResultIndex > index;
-  const nPrev = nfkc(base.lastPiece);
-  const nNext = nfkc(text);
-  const sharedPrefix = commonPrefixLength(base.lastPiece, text);
-  const tailPiece = base.committed.slice(base.tailStart);
-  const extension =
-    nNext.startsWith(nPrev) &&
-    nNext.length > nPrev.length &&
-    nNext.length - nPrev.length >= 2;
-  const cumulativeSignal =
-    relisted ||
-    eventRelist ||
-    extension ||
-    substantialOverlap(base.lastPiece, text) ||
-    (sharedPrefix >= 2 &&
-      nNext.length > nPrev.length &&
-      tailPiece === base.lastPiece &&
-      !nNext.startsWith(nPrev));
 
   if (relisted) {
     const prior = base.indexText.get(index) ?? "";
@@ -476,38 +373,37 @@ export function appendRecognitionFinal(state, piece, resultIndex, opts = {}) {
       return { delta: "", state: base };
     }
     const head = base.committed.slice(0, base.tailStart);
-    const merged = cumulativeMergeDelta(head, prior, text, head.length);
-    base.committed = merged.committed;
-    base.tailStart = merged.tailStart;
-    base.lastPiece = merged.lastPiece;
+    const suffix = extensionSuffix(prior, text);
+    const revision = suffix == null;
+    base.committed = head + text;
+    base.tailStart = head.length;
+    base.lastPiece = text;
     base.indexText.set(index, text);
+    const delta = suffix == null ? text : suffix;
     return {
-      delta: merged.delta,
-      full: Boolean(merged.replaced),
+      delta,
+      full: revision,
       state: base,
     };
   }
 
   base.seenIndices.add(index);
 
-  if (!cumulativeSignal) {
-    base.committed += text;
-    base.tailStart = base.committed.length - text.length;
+  if (extendsEntirePrevious(base.lastPiece, text)) {
+    const head = base.committed.slice(0, base.tailStart);
+    const delta = extensionSuffix(base.lastPiece, text) ?? "";
+    base.committed = head + text;
+    base.tailStart = head.length;
     base.lastPiece = text;
     base.indexText.set(index, text);
-    return { delta: text, state: base };
+    return { delta, state: base };
   }
 
-  const merged = cumulativeMergeDelta(base.committed, base.lastPiece, text, base.tailStart);
-  base.committed = merged.committed;
-  base.tailStart = merged.tailStart;
-  base.lastPiece = merged.lastPiece;
+  base.committed += text;
+  base.tailStart = base.committed.length - text.length;
+  base.lastPiece = text;
   base.indexText.set(index, text);
-  return {
-    delta: merged.delta || text,
-    full: Boolean(merged.replaced),
-    state: base,
-  };
+  return { delta: text, state: base };
 }
 
 /**

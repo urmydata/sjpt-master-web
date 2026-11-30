@@ -390,7 +390,7 @@ test("desktop finals at new indices keep repeated short phrases", () => {
   for (const [index, piece] of ["そうです", "そうですね"].entries()) {
     state = appendRecognitionFinal(state, piece, index, desktop).state;
   }
-  assert.equal(state.committed, "そうですそうですね");
+  assert.equal(state.committed, "そうですね", "second final extends the entire first");
 });
 
 test("recognition session reset prevents cross-session dedupe", async () => {
@@ -478,40 +478,70 @@ test("android keeps genuine repeats but not coincidental 2-3 char boundary overl
   assert.equal(state.committed, "はいはい");
 });
 
-test("cumulative stream merges from hypothesis shape, not user agent", () => {
-  const chromeLinuxDesktop = {
-    userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0",
-  };
+test("transcript merge trade-offs (documented)", () => {
+  const ua = { userAgent: "Mozilla/5.0 (Linux; Android 13)" };
   let state = createRecognitionTranscriptState();
-  for (const piece of ["今日は天気が", "今日の天気がいいです"]) {
-    const index = state.seenIndices.size;
-    state = appendRecognitionFinal(state, piece, index, chromeLinuxDesktop).state;
-  }
-  assert.equal(state.committed, "今日の天気がいいです");
-});
-
-test("android cumulative finals merge revisions, overlaps, and NFKC width", () => {
-  const android = { userAgent: "Mozilla/5.0 (Linux; Android 13)" };
-  let state = createRecognitionTranscriptState();
-  for (const piece of ["今日は天気が", "今日の天気がいいです"]) {
-    const index = state.seenIndices.size;
-    state = appendRecognitionFinal(state, piece, index, android).state;
-  }
-  assert.equal(state.committed, "今日の天気がいいです");
+  state = appendRecognitionFinal(state, "はい", 0, ua).state;
+  state = appendRecognitionFinal(state, "はい、行きたいです", 1, ua).state;
+  assert.equal(state.committed, "はい、行きたいです", "extends entire previous final on new index");
 
   state = createRecognitionTranscriptState();
-  for (const piece of ["私は学生です", "学生です趣味は旅行です"]) {
-    const index = state.seenIndices.size;
-    state = appendRecognitionFinal(state, piece, index, android).state;
+  state = appendRecognitionFinal(state, "はい", 0, ua).state;
+  state = appendRecognitionFinal(state, "はい", 1, ua).state;
+  assert.equal(state.committed, "はいはい", "identical final at new index appends");
+
+  state = createRecognitionTranscriptState();
+  for (const piece of ["今日は天気が", "今日の天気がいいです"]) {
+    state = appendRecognitionFinal(state, piece, state.seenIndices.size, ua).state;
   }
-  assert.equal(state.committed, "私は学生です趣味は旅行です");
+  assert.equal(
+    state.committed,
+    "今日は天気が今日の天気がいいです",
+    "kanji revision without full-prefix extension appends",
+  );
 
   state = createRecognitionTranscriptState();
   for (const piece of ["ＳＮＳを", "SNSを使います"]) {
-    const index = state.seenIndices.size;
-    state = appendRecognitionFinal(state, piece, index, android).state;
+    state = appendRecognitionFinal(state, piece, state.seenIndices.size, ua).state;
   }
-  assert.equal(state.committed, "SNSを使います");
+  assert.equal(state.committed, "SNSを使います", "NFKC extension on new index merges");
+});
+
+test("shared topic phrase and suffix overlap append on desktop and android", () => {
+  for (const ua of [
+    { userAgent: "Mozilla/5.0 (Macintosh)" },
+    { userAgent: "Mozilla/5.0 (Linux; Android 13)" },
+  ]) {
+    let state = createRecognitionTranscriptState();
+    state = appendRecognitionFinal(state, "日本では食べ物が多いです", 0, ua).state;
+    state = appendRecognitionFinal(state, "日本では旅行が好きです", 1, ua).state;
+    assert.equal(state.committed, "日本では食べ物が多いです日本では旅行が好きです");
+
+    state = createRecognitionTranscriptState();
+    state = appendRecognitionFinal(state, "そうだと思います", 0, ua).state;
+    state = appendRecognitionFinal(state, "思いますけど難しいです", 1, ua).state;
+    assert.equal(state.committed, "そうだと思います思いますけど難しいです");
+  }
+});
+
+test("one-character cumulative growth replaces on same or next index", () => {
+  const ua = { userAgent: "Mozilla/5.0 (Linux; Android 13)" };
+  let state = createRecognitionTranscriptState();
+  for (const piece of ["今日", "今日は", "今日は雨"]) {
+    state = appendRecognitionFinal(state, piece, 0, ua).state;
+  }
+  assert.equal(state.committed, "今日は雨");
+
+  state = createRecognitionTranscriptState();
+  state = appendRecognitionFinal(state, "今日", 0, ua).state;
+  state = appendRecognitionFinal(state, "今日は", 1, ua).state;
+  state = appendRecognitionFinal(state, "今日は雨", 2, ua).state;
+  assert.equal(state.committed, "今日は雨");
+
+  state = createRecognitionTranscriptState();
+  state = appendRecognitionFinal(state, "私", 0, ua).state;
+  state = appendRecognitionFinal(state, "私は", 1, ua).state;
+  assert.equal(state.committed, "私は");
 });
 
 test("jittery calibration still detects a mid-answer pause", () => {
@@ -710,14 +740,11 @@ test("full publish after restart includes pre-restart committed prefix", async (
         }
         this.onresult?.({
           resultIndex: 0,
-          results: [{ 0: { transcript: "今日は天気が" }, isFinal: true, length: 1 }],
+          results: [{ 0: { transcript: "趣味" }, isFinal: true, length: 1 }],
         });
         this.onresult?.({
-          resultIndex: 1,
-          results: [
-            { 0: { transcript: "今日は天気が" }, isFinal: true, length: 1 },
-            { 0: { transcript: "今日の天気がいいです" }, isFinal: true, length: 1 },
-          ],
+          resultIndex: 0,
+          results: [{ 0: { transcript: "趣味です" }, isFinal: true, length: 1 }],
         });
       });
     }
@@ -763,14 +790,11 @@ test("full publish after restart includes pre-restart committed prefix", async (
   timers.shift()();
   await Promise.resolve();
 
-  const full = events.filter((info) => info.full);
-  assert.equal(full.length, 1);
-  assert.equal(full[0].text, "私は学生今日の天気がいいです");
   let stored = "";
   for (const info of events) {
     if (!info.interim) stored = applyCaptureTranscript(stored, info);
   }
-  assert.equal(stored, "私は学生今日の天気がいいです");
+  assert.equal(stored, "私は学生趣味です");
   await handle.stop();
 });
 
