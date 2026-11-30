@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { registerHooks } from "node:module";
-import { MicDeniedError, recognitionNetworkHelp, startCapture } from "./speech.js";
+import {
+  MicDeniedError,
+  recognitionNetworkHelp,
+  speechRecognitionUnsupportedHelp,
+  startCapture,
+} from "./speech.js";
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -921,6 +926,47 @@ test("exam sessions ignore practice_skip_prep and keep prep timing", async () =>
   await settle();
   assert.equal(session.getState().phase, "recording");
   assert.equal(session.getState().remainingMs, LIMITS[5].answer_sec * 1000);
+  session.dispose();
+});
+
+test("missing SpeechRecognition uses Chrome/text help instead of mic-blocked copy", async () => {
+  const { session, clock } = harness(1, {
+    warmup() {},
+    startCapture(captureOptions) {
+      queueMicrotask(() => {
+        captureOptions.onError?.({ type: "unsupported", message: "n/a" });
+        captureOptions.onAudioReady?.({ source: "no-sr", ms: 0 });
+      });
+      return { stop: async () => ({ blob: null, elapsedMs: 0, levels: [] }) };
+    },
+  });
+  session.start();
+  await settle();
+  assert.equal(session.getState().inputMode, "text");
+  assert.equal(session.getState().micHelp, speechRecognitionUnsupportedHelp());
+  assert.equal(session.getState().micHelp.includes("자물쇠"), false);
+  session.dispose();
+});
+
+test("sr-only diagnostics still return partial recording for playback", async () => {
+  const blob = new Blob(["partial-audio"], { type: "audio/webm" });
+  const { session, clock } = harness(2, {
+    warmup() {},
+    captureResult: {
+      blob,
+      elapsedMs: 1800,
+      levels: [{ rms: 0.05, at: 100 }],
+      recognitionDiagnostics: { captureMode: "sr-only", srOnlyRetry: true },
+    },
+  });
+  session.start();
+  await settle();
+  clock.advance(LIMITS[2].prep_sec * 1000 + LIMITS[2].answer_sec * 1000);
+  await settle();
+  const attempt = session.finish();
+  assert.ok(attempt.audio);
+  assert.equal(attempt.audio.durationMs, 1800);
+  assert.equal(session.getState().recording instanceof Blob, true);
   session.dispose();
 });
 

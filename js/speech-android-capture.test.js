@@ -6,10 +6,70 @@ import {
   adjustPieceForSessionOverlap,
   appendRecognitionFinal,
   createRecognitionTranscriptState,
+  fillersFromSlot,
   startCapture,
 } from "./speech.js";
 
 const ANDROID_UA = "Mozilla/5.0 (Linux; Android 14; SM-S928B) AppleWebKit/537.36 Chrome/120.0.0.0 Mobile Safari/537.36";
+const DESKTOP_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36";
+
+async function stopFinalOverInterimTest(userAgent, noOpenStream) {
+  const transcripts = [];
+  const instances = [];
+  class FakeRecognition {
+    constructor() {
+      instances.push(this);
+    }
+    start() {
+      queueMicrotask(() => this.onaudiostart?.());
+    }
+    stop() {
+      queueMicrotask(() => {
+        this.onresult?.({
+          resultIndex: 0,
+          results: [{ 0: { transcript: "趣味は旅行です" }, isFinal: true, length: 1 }],
+        });
+        this.onend?.();
+      });
+    }
+  }
+  const handle = startCapture({
+    userAgent,
+    stream: noOpenStream ? null : { getTracks: () => [{ stop() {}, label: "mic" }] },
+    openStream: noOpenStream ? undefined : async () => ({ getTracks: () => [{ stop() {}, label: "mic" }] }),
+    SpeechRecognition: FakeRecognition,
+    MediaRecorder: class {
+      start() {}
+      stop() {
+        this.onstop?.();
+      }
+      static isTypeSupported() {
+        return true;
+      }
+    },
+    AudioContext: class {
+      resume() {}
+      createMediaStreamSource() {
+        return { connect() {} };
+      }
+      createAnalyser() {
+        return { fftSize: 2048, getByteTimeDomainData() {} };
+      }
+      close() {}
+    },
+    onTranscript: (info) => transcripts.push(info),
+  });
+  await Promise.resolve();
+  instances[0].onresult?.({
+    resultIndex: 0,
+    results: [{ 0: { transcript: "趣味は旅行で" }, isFinal: false, length: 1 }],
+  });
+  await handle.stop();
+  const finals = transcripts.filter((row) => !row.interim);
+  const slot = finals.at(-1)?.slotText ?? finals.at(-1)?.text ?? "";
+  assert.equal(slot, "趣味は旅行です");
+  assert.equal(transcripts.some((row) => row.interim && row.text === "趣味は旅行で"), true);
+}
 
 function fakeRecognizerHarness(extra = {}) {
   const instances = [];
@@ -210,7 +270,62 @@ test("many empty restarts during a long answer do not hit a fatal cap", async ()
 
 test("adjustPieceForSessionOverlap dedupes repeated finals", () => {
   assert.equal(adjustPieceForSessionOverlap("私は学生です", "私は学生です", "私は学生です"), "");
-  assert.equal(adjustPieceForSessionOverlap("駅", "駅", "駅の近くです"), "の近くです");
+  assert.equal(adjustPieceForSessionOverlap("最寄り駅", "駅", "駅の近くです"), "の近くです");
+});
+
+test("adjustPieceForSessionOverlap does not trim when nothing was carried from interim", () => {
+  assert.equal(adjustPieceForSessionOverlap("そうです", "", "ですから"), "ですから");
+  assert.equal(adjustPieceForSessionOverlap("そうです", "", "そうですから"), "そうですから");
+});
+
+test("stop keeps Chrome final over half-finished interim (Android UA)", async () => {
+  await stopFinalOverInterimTest(ANDROID_UA, true);
+});
+
+test("stop keeps Chrome final over half-finished interim (desktop UA)", async () => {
+  await stopFinalOverInterimTest(DESKTOP_UA, false);
+});
+
+test("glued filler interim is credited when the following final omits it", () => {
+  const fillers = fillersFromSlot("図書館です", new Map([["まぁ", 1]]));
+  assert.ok(fillers.includes("まぁ"));
+});
+
+test("audio-capture during delayed mic open does not attach recorder", async () => {
+  let finishOpen;
+  const openStream = () => new Promise((resolve) => {
+    finishOpen = resolve;
+  });
+  let recorders = 0;
+  const { handle, timers } = fakeRecognizerHarness({
+    androidRecordWithSpeech: true,
+    openStream,
+    onStart(rec) {
+      queueMicrotask(() => {
+        rec.onaudiostart?.();
+        rec.onerror?.({ error: "audio-capture" });
+      });
+    },
+    MediaRecorder: class {
+      constructor() {
+        recorders += 1;
+      }
+      start() {}
+      stop() {
+        this.onstop?.();
+      }
+      static isTypeSupported() {
+        return true;
+      }
+    },
+  });
+  await Promise.resolve();
+  for (const fn of timers.splice(0)) fn?.();
+  await Promise.resolve();
+  finishOpen?.({ getTracks: () => [{ stop() {} }] });
+  await Promise.resolve();
+  assert.equal(recorders, 0);
+  await handle.stop();
 });
 
 test("resultTranscriptMode surfaces error codes without audio", () => {

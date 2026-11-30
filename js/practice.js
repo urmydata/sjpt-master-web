@@ -17,6 +17,7 @@ import {
   micDeniedHelp,
   micUnavailableHelp,
   openMicrophone,
+  speechRecognitionUnsupportedHelp,
   playBlob,
   queryMicPermission,
   speakJapanese,
@@ -391,14 +392,17 @@ export function createPracticeSession(question, options = {}) {
         onError: (error) => {
           if (token !== runToken) return;
           const type = error?.type || "";
-          if (
-            type === "not-allowed"
-            || type === "service-not-allowed"
-            || type === "unsupported"
-            || type === "start"
-            || type === "language-not-supported"
-          ) {
+          if (type === "not-allowed" || type === "service-not-allowed") {
             fallBackToText(Object.assign(new Error("mic"), { name: "NotAllowedError" }));
+            return;
+          }
+          if (type === "unsupported" || type === "start" || type === "language-not-supported") {
+            ensureAnswerWindowIfWarming();
+            publish({
+              mic: "unsupported",
+              micHelp: speechRecognitionUnsupportedHelp(),
+              inputMode: "text",
+            }, { force: true });
             return;
           }
           if (type === "recorder" && state.phase === "warming" && !androidSrOnly) {
@@ -451,13 +455,11 @@ export function createPracticeSession(question, options = {}) {
     stopTracks(stream);
     stream = null;
     const usedLevels = result?.levels?.length ? result.levels : levelBackup;
-    const srOnly = result?.recognitionDiagnostics?.captureMode === "sr-only";
-    const recordAudio = state.inputMode !== "text" && !srOnly;
-    const heardAudio = recordAudio && (Boolean(result?.blob) || usedLevels.length > 0);
+    const blob = state.inputMode !== "text" ? (result?.blob ?? null) : null;
+    const heardAudio = state.inputMode !== "text" && (Boolean(blob) || usedLevels.length > 0);
     const silence = heardAudio
       ? detectSilence({ levels: usedLevels, speechMarks, endAt: elapsedMs })
       : { longPauses: 0, pauseMs: [] };
-    const blob = recordAudio ? (result?.blob ?? null) : null;
     if (result?.recognitionDiagnostics) {
       recognitionDiagnostics = { ...result.recognitionDiagnostics };
       publishDiag();

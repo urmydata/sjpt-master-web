@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { formatRecognitionDiagnostics } from "./recognition-diagnostics.js";
-import { AUDIO_START_FALLBACK_MS, recognitionErrorHelp, startCapture } from "./speech.js";
+import {
+  AUDIO_START_FALLBACK_MS,
+  ERROR_RESTART_STREAK_CAP,
+  recognitionErrorHelp,
+  startCapture,
+} from "./speech.js";
 import { advanceTimer, createCountdown, initialTimer } from "./timer.js";
 import { createVersionChecker, versionMismatch } from "./version-check.js";
 import { sessionRecognitionAlert, sessionTranscriptView } from "./views/session-chrome.js";
@@ -106,6 +111,35 @@ test("aborted three times surfaces an alert", async () => {
   assert.equal(errors.length, 1);
   assert.equal(errors[0].type, "aborted");
   assert.match(errors[0].message, /3회/);
+});
+
+test("desktop error-driven restart streak surfaces restart alert", async () => {
+  let clock = 0;
+  const { errors, timers, handle } = fakeSpeechHarness({
+    now: () => clock,
+    capture: {
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36",
+      shouldRestart: () => true,
+    },
+    onStart(rec) {
+      queueMicrotask(() => {
+        rec.onaudiostart?.();
+        rec.onerror?.({ error: "no-match" });
+        rec.onend?.();
+      });
+    },
+  });
+  await Promise.resolve();
+  for (let n = 0; n < ERROR_RESTART_STREAK_CAP + 6; n += 1) {
+    while (timers.length) {
+      const fn = timers.shift();
+      fn?.();
+    }
+    await Promise.resolve();
+    clock += 800;
+  }
+  await handle.stop();
+  assert.ok(errors.some((row) => row.type === "restart"));
 });
 
 test("rapid empty ends restart freely without restart fatal alert", async () => {

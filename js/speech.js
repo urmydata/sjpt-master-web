@@ -77,6 +77,14 @@ export function micUnavailableHelp() {
   return "이 기기에서 마이크를 열지 못했습니다. 마이크가 연결되어 있는지 확인한 뒤, 데스크톱 Chrome에서 다시 시도해 주세요.";
 }
 
+/** Shown when SpeechRecognition / webkitSpeechRecognition is missing (not mic permission). */
+export function speechRecognitionUnsupportedHelp() {
+  return "이 브라우저는 음성 인식을 지원하지 않아요 — Chrome을 사용하거나 글로 입력해 주세요";
+}
+
+/** Desktop only: fatal alert after this many consecutive session restarts that followed a recognition error. */
+export const ERROR_RESTART_STREAK_CAP = 6;
+
 export class MicDeniedError extends Error {
   /**
    * @param {string} [message]
@@ -230,23 +238,28 @@ export function recognitionErrorHelp(code, opts = {}) {
  * @param {number} [minOverlap]
  * @returns {string} Text to feed into appendRecognitionFinal (empty = skip duplicate).
  */
-export function adjustPieceForSessionOverlap(committed, flushedInterim, piece, minOverlap = 2) {
-  let p = String(piece ?? "");
+export function adjustPieceForSessionOverlap(committed, flushedInterim, piece) {
+  const raw = String(piece ?? "");
+  let p = raw;
   const f = String(flushedInterim ?? "").trim();
-  if (!p) return "";
-  if (f) {
-    if (nfkc(p) === nfkc(f)) return "";
-    if (nfkc(p).startsWith(nfkc(f))) {
-      const c = String(committed ?? "");
-      if (c.endsWith(f) || nfkc(c).endsWith(nfkc(f))) return p.slice(f.length) || "";
-      return p;
-    }
+  if (!p.trim() || !f) return raw;
+  if (nfkc(p) === nfkc(f)) return "";
+  if (nfkc(p).startsWith(nfkc(f))) {
+    const c = String(committed ?? "");
+    if (c.endsWith(f) || nfkc(c).endsWith(nfkc(f))) return p.slice(f.length) || "";
+    return raw;
   }
   const c = String(committed ?? "");
-  for (let n = Math.min(c.length, p.length); n >= minOverlap; n -= 1) {
-    if (c.slice(-n) === p.slice(0, n)) return p.slice(n);
+  for (let n = Math.min(f.length, p.length); n >= 1; n -= 1) {
+    if (f.slice(-n) !== p.slice(0, n)) continue;
+    if (n === 1) {
+      const tail = f.slice(-1);
+      if (c.endsWith(tail) || nfkc(c).endsWith(nfkc(tail))) return p.slice(1);
+    } else {
+      return p.slice(n);
+    }
   }
-  return p;
+  return raw;
 }
 
 /**
@@ -770,6 +783,8 @@ export function startCapture(opts = {}) {
   let audioStartFallbackTimer = 0;
   let audioCtx = null;
   let recognition = null;
+  /** Session we are waiting to stop; still accepts onresult until onend/timeout. */
+  let stoppingRecognition = null;
   let sessionEpoch = 0;
   let suppressRestartEpoch = -1;
   let lastStart = 0;
@@ -794,8 +809,13 @@ export function startCapture(opts = {}) {
   let srOnlyRetryDone = false;
   let srAloneMode = !recordAudio;
   let rapidEmptyEnd = 0;
+  let errorRestartStreak = 0;
   let lastInterimFlushText = "";
   let finalsThisSession = 0;
+
+  function sessionAcceptsEvents(session) {
+    return recognition === session || stoppingRecognition === session;
+  }
   let recorder = null;
   const chunks = [];
   let recorderStartedAt = startedAt;
@@ -910,7 +930,10 @@ export function startCapture(opts = {}) {
     if (srAloneMode) return;
     consumersAttached = true;
     const attach = (mediaStream) => {
-      if (stopped || !mediaStream) return;
+      if (stopped || !mediaStream || srAloneMode || !recordAudio) {
+        if (mediaStream) stopLocalTracks(mediaStream);
+        return;
+      }
       stream = mediaStream;
       streamOwned = Boolean(openStream);
       const track = mediaStream.getTracks?.()[0];
@@ -1017,6 +1040,7 @@ export function startCapture(opts = {}) {
     session.interimResults = true;
     session.continuous = capturePlan.continuous;
     let sessionHadResult = false;
+    let sessionHadError = false;
     function syncInterimsFromResults(results) {
       const len = results.length;
       for (const index of [...inflightInterimByIndex.keys()]) {
@@ -1046,7 +1070,7 @@ export function startCapture(opts = {}) {
       recordRecognitionTiming(recognitionDiag, key, Math.max(0, clock() - recognitionSessionStart));
     };
     session.onaudiostart = () => {
-      if (recognition !== session || sessionAudioSignalled) return;
+      if (!sessionAcceptsEvents(session) || sessionAudioSignalled) return;
       sessionAudioSignalled = true;
       noteSessionTime("startToAudioStartMs");
       signalAudioReady("onaudiostart");
@@ -1055,7 +1079,7 @@ export function startCapture(opts = {}) {
     session.onspeechstart = () => noteSessionTime("startToSpeechStartMs");
 
     session.onresult = (event) => {
-      if (recognition !== session) return;
+      if (!sessionAcceptsEvents(session)) return;
       const results = event?.results;
       if (!results) return;
       sessionHadResult = true;
@@ -1066,8 +1090,8 @@ export function startCapture(opts = {}) {
       for (let i = startIndex; i < results.length; i += 1) {
         let piece = results[i]?.[0]?.transcript ?? "";
         if (!results[i]?.isFinal) continue;
-        if (recognition !== session) return;
-        if (finalsThisSession === 0) {
+        if (!sessionAcceptsEvents(session)) return;
+        if (finalsThisSession === 0 && lastInterimFlushText) {
           piece = adjustPieceForSessionOverlap(publishedTranscript(), lastInterimFlushText, piece);
           lastInterimFlushText = "";
         }
@@ -1094,10 +1118,11 @@ export function startCapture(opts = {}) {
       syncInterimsFromResults(results);
     };
     session.onerror = (event) => {
-      if (recognition !== session) return;
+      if (!sessionAcceptsEvents(session)) return;
       const code = event?.error || "unknown";
       const errAt = Math.max(0, clock() - recognitionSessionStart);
       recordError(code, errAt);
+      if (code !== "no-speech" && code !== "aborted") sessionHadError = true;
       if (code === "aborted") {
         if (recognitionDiag.abortedCount >= ABORTED_ALERT_AFTER) {
           onError({
@@ -1171,6 +1196,17 @@ export function startCapture(opts = {}) {
       if (!restart) {
         recognition = null;
         return;
+      }
+      if (!androidClient && sessionHadError) {
+        errorRestartStreak += 1;
+        if (errorRestartStreak > ERROR_RESTART_STREAK_CAP) {
+          fatal = true;
+          onError({ type: "restart", message: errorHelp("restart") });
+          recognition = null;
+          return;
+        }
+      } else if (!sessionHadError) {
+        errorRestartStreak = 0;
       }
       flushPendingInterim();
       const since = clock() - lastStart;
@@ -1286,8 +1322,12 @@ export function startCapture(opts = {}) {
   function endRecognitionNow() {
     if (recognitionEndPromise) return recognitionEndPromise;
     const active = recognition;
-    recognition = null;
+    if (active) {
+      stoppingRecognition = active;
+      recognition = null;
+    }
     recognitionEndPromise = waitForRecognitionEnd(active).then(() => {
+      stoppingRecognition = null;
       flushPendingInterim();
     });
     return recognitionEndPromise;
