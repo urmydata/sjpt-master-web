@@ -766,7 +766,7 @@ test("glued distinctive fillers are counted without false positives", () => {
   assert.deepEqual(findFillers("私はえーと"), ["えーと"]);
   assert.deepEqual(findFillers("えーとあのーすみません"), ["えーと", "あのー"]);
   assert.deepEqual(findFillers("あのーすみません"), ["あのー"]);
-  assert.deepEqual(findFillers("えー本当ですか"), ["えー"]);
+  assert.deepEqual(findFillers("えー本当ですか"), []);
   assert.deepEqual(findFillers("まあまあです"), []);
   assert.deepEqual(findFillers("あの人は"), []);
   assert.deepEqual(findFillers("その本"), []);
@@ -780,6 +780,10 @@ test("glued distinctive fillers are counted without false positives", () => {
   assert.deepEqual(findFillers("ケーキ"), []);
   assert.deepEqual(findFillers("えいが"), []);
   assert.deepEqual(findFillers("えき"), []);
+  assert.deepEqual(findFillers("えーご"), []);
+  assert.deepEqual(findFillers("えーき"), []);
+  assert.deepEqual(findFillers("えー加減"), []);
+  assert.deepEqual(findFillers("えー、そうです"), ["えー"]);
 });
 
 test("recognition restarts preserve committed text through practice-style full updates", async () => {
@@ -986,6 +990,195 @@ test("ambient recording hint is Korean and concise for narrow viewports", () => 
   assert.match(hint, /주변 대화/);
   assert.match(hint, /조용한/);
   assert.ok(hint.length < 80);
+});
+
+function fakeCaptureHarness(extra = {}) {
+  const instances = [];
+  const transcripts = [];
+  const timers = [];
+  class FakeRecognition {
+    constructor() {
+      instances.push(this);
+      this.id = instances.length;
+    }
+    start() {
+      extra.onStart?.(this);
+    }
+    stop() {
+      this.stopped = true;
+      if (extra.deferOnEnd) queueMicrotask(() => this.onend?.());
+      else this.onend?.();
+    }
+    abort() {
+      this.onend?.();
+    }
+  }
+  const handle = startCapture({
+    stream: { id: "mic" },
+    userAgent: extra.userAgent ?? "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    SpeechRecognition: FakeRecognition,
+    MediaRecorder: class {
+      constructor() {
+        this.state = "recording";
+        this.mimeType = "audio/webm";
+      }
+      start() {}
+      stop() {
+        this.state = "inactive";
+        this.onstop?.();
+      }
+    },
+    AudioContext: class {
+      resume() {}
+      createMediaStreamSource() {
+        return { connect() {} };
+      }
+      createAnalyser() {
+        return { fftSize: 2048, getByteTimeDomainData() {} };
+      }
+      close() {}
+    },
+    scheduleLevel() {
+      return 0;
+    },
+    cancelLevel() {},
+    setTimeout(fn) {
+      timers.push(fn);
+      return timers.length;
+    },
+    clearTimeout() {},
+    shouldRestart: extra.shouldRestart,
+    onTranscript(info) {
+      transcripts.push(info);
+    },
+    ...extra.capture,
+  });
+  return { instances, transcripts, timers, handle };
+}
+
+function transcriptFromEvents(events) {
+  let stored = "";
+  for (const info of events) {
+    if (!info.interim) stored = applyCaptureTranscript(stored, info);
+  }
+  return stored;
+}
+
+test("desktop split-index interims collapse without duplicate on stop", async () => {
+  const prelude = "先約があって行けないんだ";
+  const tail = " 次回は是非一緒に行こうね";
+  const merged = `${prelude}${tail}`.trim();
+  const { instances, transcripts, handle } = fakeCaptureHarness({
+    onStart(rec) {
+      queueMicrotask(() => {
+        rec.onresult?.({
+          resultIndex: 0,
+          results: [
+            { 0: { transcript: prelude }, isFinal: false, length: 1 },
+            { 0: { transcript: tail }, isFinal: false, length: 1 },
+          ],
+        });
+        rec.onresult?.({
+          resultIndex: 0,
+          results: [{ 0: { transcript: merged }, isFinal: true, length: 1 }],
+        });
+      });
+    },
+  });
+  instances[0].start();
+  await handle.stop();
+  const finals = transcripts.filter((entry) => !entry.interim);
+  assert.equal(finals.length, 1);
+  assert.equal(finals[0].text, merged);
+  assert.equal(transcriptFromEvents(transcripts), merged);
+});
+
+test("desktop split-index final on onend before stop does not duplicate", async () => {
+  const merged = "先約があって行けないんだ次回は是非一緒に行こうね";
+  const { instances, transcripts, handle } = fakeCaptureHarness({
+    deferOnEnd: true,
+    onStart(rec) {
+      queueMicrotask(() => {
+        rec.onresult?.({
+          resultIndex: 0,
+          results: [
+            { 0: { transcript: "行けないんだ" }, isFinal: false, length: 1 },
+            { 0: { transcript: "次回は是非一緒に行こうね" }, isFinal: false, length: 1 },
+          ],
+        });
+      });
+    },
+  });
+  instances[0].start();
+  await Promise.resolve();
+  instances[0].onresult?.({
+    resultIndex: 0,
+    results: [{ 0: { transcript: merged }, isFinal: true, length: 1 }],
+  });
+  await handle.stop();
+  assert.equal(transcriptFromEvents(transcripts), merged);
+});
+
+test("android interim flush merges cumulative prefix on stop", async () => {
+  const androidUa = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36";
+  for (const [final0, interim1, expected] of [
+    ["私は学生です", "私は学生です趣味は", "私は学生です趣味は"],
+    ["えーと、週末は", "えーと、週末は映画を", "えーと、週末は映画を"],
+  ]) {
+    const { instances, transcripts, handle } = fakeCaptureHarness({
+      userAgent: androidUa,
+      onStart(rec) {
+        queueMicrotask(() => {
+          rec.onresult?.({
+            resultIndex: 0,
+            results: [{ 0: { transcript: final0 }, isFinal: true, length: 1 }],
+          });
+          rec.onresult?.({
+            resultIndex: 1,
+            results: [
+              { 0: { transcript: final0 }, isFinal: true, length: 1 },
+              { 0: { transcript: interim1 }, isFinal: false, length: 1 },
+            ],
+          });
+        });
+      },
+    });
+    instances[0].start();
+    await handle.stop();
+    assert.equal(transcriptFromEvents(transcripts), expected, `${final0} + ${interim1}`);
+  }
+});
+
+test("restart then stop drops stale interim and keeps committed prefix", async () => {
+  const { instances, transcripts, timers, handle } = fakeCaptureHarness({
+    onStart(rec) {
+      queueMicrotask(() => {
+        if (rec.id === 1) {
+          rec.onresult?.({
+            resultIndex: 0,
+            results: [{ 0: { transcript: "私は" }, isFinal: true, length: 1 }],
+          });
+          rec.onresult?.({
+            resultIndex: 1,
+            results: [
+              { 0: { transcript: "私は" }, isFinal: true, length: 1 },
+              { 0: { transcript: "えーと学生" }, isFinal: false, length: 1 },
+            ],
+          });
+          rec.onend?.();
+        }
+      });
+    },
+  });
+  instances[0].start();
+  await Promise.resolve();
+  instances[0].onend();
+  timers.shift()();
+  await Promise.resolve();
+  instances[1].start();
+  await handle.stop();
+  assert.ok(transcripts.some((entry) => entry.recognitionSession));
+  assert.equal(transcriptFromEvents(transcripts), "私は");
 });
 
 test("recognition restarts after an early end, and a network error does not", async () => {

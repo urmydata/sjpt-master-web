@@ -10,6 +10,7 @@ import {
   openMicrophone,
   queryMicPermission,
   speakJapanese,
+  applyCaptureTranscript,
   startCapture,
   stopSpeaking,
 } from "./speech.js";
@@ -289,12 +290,17 @@ export function mountExprDrill({ root, expressions, query, deps = {} }) {
         stream: opened,
         onTranscript: (info) => {
           if (disposed || uiPhase === "paused" || runPhase !== "answer") return;
+          if (info?.recognitionSession) {
+            interim = "";
+            if (transcriptEl) transcriptEl.textContent = transcript;
+            return;
+          }
           if (info.interim) {
             interim = info.text || "";
             if (transcriptEl) transcriptEl.textContent = `${transcript}${interim}`;
             return;
           }
-          transcript = info.full ? String(info.text || "") : `${transcript}${info.text || ""}`;
+          transcript = applyCaptureTranscript(transcript, info);
           interim = "";
           if (transcriptEl) transcriptEl.textContent = transcript;
           const s = session();

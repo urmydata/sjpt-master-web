@@ -193,6 +193,7 @@ export function createPracticeSession(question, options = {}) {
     speechMarks.push(Math.max(0, deps.now() - origin));
     if (info?.recognitionSession) {
       tally.beginSession();
+      if (!transcriptLocked) publish({ interim: "" }, { force: true });
       return;
     }
     const resultIndex = info?.resultIndex;
