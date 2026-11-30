@@ -38,6 +38,12 @@ export const RECOGNITION_END_TIMEOUT_MS = 1500;
 /** Wait for SpeechRecognition onaudiostart before opening a second mic consumer. */
 export const AUDIO_START_FALLBACK_MS = 1500;
 
+/** On Android, start SR this many ms before prep ends so BT SCO can warm up. */
+export const SR_PREWARM_LEAD_MS = 1500;
+
+/** Extra wait after onaudiostart when the user uses Bluetooth earbuds. */
+export const BT_EARBUD_EXTRA_MS = 1000;
+
 /** Pauses at least this long are reported to the grader. */
 export const LONG_PAUSE_MS = 2500;
 

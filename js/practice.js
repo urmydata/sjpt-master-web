@@ -23,6 +23,8 @@ import {
   speakJapanese,
   startCapture,
   stopSpeaking,
+  BT_EARBUD_EXTRA_MS,
+  SR_PREWARM_LEAD_MS,
 } from "./speech.js?v=__BUILD_SHA__";
 import { BUILD_SHA } from "./build.js?v=__BUILD_SHA__";
 import {
@@ -79,6 +81,8 @@ export function createPracticeSession(question, options = {}) {
       }
     }),
     warmup: options.warmup,
+    later: options.setTimeout ?? ((fn, ms) => setTimeout(fn, ms)),
+    cancelLater: options.clearTimeout ?? ((id) => clearTimeout(id)),
   };
 
   let state = {
@@ -121,6 +125,11 @@ export function createPracticeSession(question, options = {}) {
   let tickChain = Promise.resolve();
   let skipPrepBusy = false;
   let recognitionDiagnostics = null;
+  let captureStartedAt = null;
+  let audioReadyAt = null;
+  let audioReadySeen = false;
+  let answerGateOpened = false;
+  let gateTimer = 0;
 
   function skipPrepPhaseEnabled() {
     if (options.allowSkipPrep === false) return false;
@@ -190,6 +199,73 @@ export function createPracticeSession(question, options = {}) {
     stream = null;
     tickChain = Promise.resolve();
     recognitionDiagnostics = null;
+    captureStartedAt = null;
+    audioReadyAt = null;
+    audioReadySeen = false;
+    answerGateOpened = false;
+    if (gateTimer) deps.cancelLater(gateTimer);
+    gateTimer = 0;
+  }
+
+  function clientUserAgent() {
+    if (typeof options.userAgent === "string") return options.userAgent;
+    return typeof globalThis.navigator?.userAgent === "string" ? globalThis.navigator.userAgent : "";
+  }
+
+  function preWarmBudgetMs() {
+    if (state.inputMode !== "speech") return 0;
+    if (!isAndroidClient(clientUserAgent())) return 0;
+    return SR_PREWARM_LEAD_MS;
+  }
+
+  function btEarbudDelayMs() {
+    try {
+      return deps.readProfile()?.practice_bt_earbuds === true ? BT_EARBUD_EXTRA_MS : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  function openAnswerGate() {
+    if (answerGateOpened || state.phase !== "warming" || !audioReadySeen) return;
+    const warmBudget = preWarmBudgetMs();
+    const btDelay = btEarbudDelayMs();
+    const now = deps.now();
+    if (captureStartedAt != null && now - captureStartedAt < warmBudget) return;
+    if (audioReadyAt != null && now - audioReadyAt < btDelay) return;
+    answerGateOpened = true;
+    if (recognitionDiagnostics) {
+      recognitionDiagnostics.preWarmMs =
+        captureStartedAt == null ? null : Math.round(now - captureStartedAt);
+      recognitionDiagnostics.btEarbuds = btDelay > 0;
+      recognitionDiagnostics.audioStartLatencyMs =
+        recognitionDiagnostics.timings?.startToAudioStartMs ?? null;
+      publishDiag();
+    }
+    tally = createFillerTally();
+    publish({ transcript: "", interim: "" }, { force: true });
+    beginAnswerWindow();
+  }
+
+  function scheduleAnswerGate() {
+    if (answerGateOpened || state.phase !== "warming" || !audioReadySeen) return;
+    const warmBudget = preWarmBudgetMs();
+    const btDelay = btEarbudDelayMs();
+    const now = deps.now();
+    const warmLeft =
+      captureStartedAt == null ? warmBudget : Math.max(0, warmBudget - (now - captureStartedAt));
+    const btLeft =
+      audioReadyAt == null ? btDelay : Math.max(0, btDelay - (now - audioReadyAt));
+    const waitMs = Math.max(warmLeft, btLeft);
+    if (waitMs <= 0) {
+      openAnswerGate();
+      return;
+    }
+    if (gateTimer) deps.cancelLater(gateTimer);
+    gateTimer = deps.later(() => {
+      gateTimer = 0;
+      scheduleAnswerGate();
+    }, waitMs);
   }
 
   function startWarmup() {
@@ -233,7 +309,16 @@ export function createPracticeSession(question, options = {}) {
   }
 
   function noteTranscript(info) {
-    if (closed || (state.phase !== "recording" && state.phase !== "warming")) return;
+    if (closed) return;
+    if (
+      state.phase === "preparing"
+      || (state.phase === "warming" && !answerGateOpened)
+    ) {
+      if (recognitionDiagnostics) recordRecognitionEvent(recognitionDiagnostics, info);
+      publishDiag();
+      return;
+    }
+    if (state.phase !== "recording") return;
     const origin = answerStartedAt ?? deps.now();
     speechMarks.push(Math.max(0, deps.now() - origin));
     if (recognitionDiagnostics) recordRecognitionEvent(recognitionDiagnostics, info);
@@ -306,15 +391,7 @@ export function createPracticeSession(question, options = {}) {
     } else {
       publish({ mic: "unsupported", micHelp: micUnavailableHelp(), inputMode: "text" }, { force: true });
     }
-    if (state.phase === "warming" && countdown?.resumeRecording?.()) {
-      const snap = countdown.getState();
-      if (answerStartedAt == null) answerStartedAt = deps.now();
-      publish({
-        phase: "recording",
-        remainingMs: snap.remainingMs,
-        elapsedMs: 0,
-      }, { force: true });
-    }
+    ensureAnswerWindowIfWarming();
   }
 
   function stopTracks(media) {
@@ -348,7 +425,10 @@ export function createPracticeSession(question, options = {}) {
   }
 
   function ensureAnswerWindowIfWarming() {
-    if (state.phase === "warming") beginAnswerWindow();
+    if (state.phase !== "warming") return;
+    audioReadySeen = true;
+    if (audioReadyAt == null) audioReadyAt = deps.now();
+    scheduleAnswerGate();
   }
 
   async function openAndCapture(token) {
@@ -371,9 +451,15 @@ export function createPracticeSession(question, options = {}) {
           recognitionDiagnostics = { ...diag };
           publishDiag();
         },
-        onAudioReady: () => {
+        onAudioReady: (info) => {
           if (token !== runToken || closed) return;
-          beginAnswerWindow();
+          audioReadyAt = deps.now();
+          audioReadySeen = true;
+          if (recognitionDiagnostics && Number.isFinite(info?.ms)) {
+            recognitionDiagnostics.audioStartLatencyMs = Math.round(info.ms);
+            publishDiag();
+          }
+          scheduleAnswerGate();
         },
         onStreamReady: (opened) => {
           if (token !== runToken || state.inputMode === "text") {
@@ -418,6 +504,11 @@ export function createPracticeSession(question, options = {}) {
           && (state.phase === "recording" || state.phase === "warming"),
       };
       if (!androidSrOnly) captureOpts.openStream = deps.openMicrophone;
+      captureStartedAt = deps.now();
+      if (recognitionDiagnostics) {
+        recognitionDiagnostics.btEarbuds = btEarbudDelayMs() > 0;
+        publishDiag();
+      }
       capture = startCaptureImpl(captureOpts);
     } catch (error) {
       capturePromise = null;
@@ -512,6 +603,13 @@ export function createPracticeSession(question, options = {}) {
     }
     if (snapshot.phase === "preparing") {
       publish({ phase: "preparing", remainingMs: snapshot.remainingMs, elapsedMs: 0 });
+      const ua = clientUserAgent();
+      if (state.inputMode === "speech" && isAndroidClient(ua)) {
+        const lead = Math.min(SR_PREWARM_LEAD_MS, timing.prep_sec * 1000);
+        if (snapshot.remainingMs <= lead) {
+          await ensureCapture(token);
+        }
+      }
       return;
     }
     if (snapshot.phase === "warming") {
@@ -521,6 +619,7 @@ export function createPracticeSession(question, options = {}) {
         elapsedMs: 0,
       }, { force: true });
       await ensureCapture(token);
+      scheduleAnswerGate();
       return;
     }
     if (snapshot.phase === "recording") {
@@ -586,6 +685,8 @@ export function createPracticeSession(question, options = {}) {
 
   function cancelFlow() {
     runToken = ++generation;
+    if (gateTimer) deps.cancelLater(gateTimer);
+    gateTimer = 0;
     countdown?.stop();
     countdown = null;
     speechSkip?.();

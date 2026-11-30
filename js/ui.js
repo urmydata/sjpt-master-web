@@ -12,6 +12,11 @@
 
 import * as aiApi from "./ai.js?v=__BUILD_SHA__";
 import { BUILD_SHA } from "./build.js?v=__BUILD_SHA__";
+import {
+  chromeNoticeModel,
+  readChromeNoticeDismissed,
+  writeChromeNoticeDismissed,
+} from "./chrome-notice.js?v=__BUILD_SHA__";
 import { formatRecognitionDiagnostics } from "./recognition-diagnostics.js?v=__BUILD_SHA__";
 import { createVersionChecker } from "./version-check.js?v=__BUILD_SHA__";
 import { LEVELS, PART_META, loadQuestions, questionsByPart } from "./content.js?v=__BUILD_SHA__";
@@ -349,9 +354,64 @@ async function fillQuestionExpressions(node, bank) {
   }
 }
 
+function renderChromeNotice() {
+  const model = chromeNoticeModel({
+    userAgent: globalThis.navigator?.userAgent ?? "",
+    pageUrl: globalThis.location?.href ?? "",
+    dismissed: readChromeNoticeDismissed(),
+    SpeechRecognition: globalThis.SpeechRecognition,
+    webkitSpeechRecognition: globalThis.webkitSpeechRecognition,
+  });
+  if (model.variant === "hidden") return null;
+  const className = model.variant === "warn" ? "chrome-notice chrome-notice--warn" : "chrome-notice chrome-notice--subtle";
+  const children = [h("span", {}, [model.message])];
+  const actions = [];
+  if (model.showOpenChrome) {
+    actions.push(h("button", {
+      type: "button",
+      class: "secondary",
+      onclick: () => {
+        const url = model.intentUrl;
+        if (url) {
+          globalThis.location.href = url;
+          return;
+        }
+        void copyCurrentUrl();
+      },
+    }, ["Chrome으로 열기"]));
+  }
+  if (model.showDismiss) {
+    actions.push(h("button", {
+      type: "button",
+      class: "linkish",
+      onclick: () => {
+        writeChromeNoticeDismissed(true);
+        render();
+      },
+    }, ["닫기"]));
+  }
+  if (actions.length) {
+    children.push(h("div", { class: "chrome-notice__actions" }, actions));
+  }
+  return h("div", { id: "chrome-notice", class: className, role: "status", "data-notice-variant": model.variant }, children);
+}
+
+async function copyCurrentUrl() {
+  const href = globalThis.location?.href ?? "";
+  try {
+    await globalThis.navigator?.clipboard?.writeText(href);
+    settingsNote = "주소를 복사했습니다. Chrome에서 열어 주세요.";
+    render();
+  } catch {
+    settingsNote = "Chrome에서 이 주소로 접속해 주세요.";
+    render();
+  }
+}
+
 function shell(route) {
   const name = route.name;
   return h("div", { class: "frame" }, [
+    renderChromeNotice(),
     h("header", { class: "site-header" }, [
       h("p", { class: "eyebrow" }, ["SJPT Master Web"]),
       h("h1", {}, ["일본어 말하기 연습"]),
@@ -1407,6 +1467,17 @@ function renderSettings() {
         " 녹음도 함께 저장 (일부 안드로이드에서 인식이 안 될 수 있음)",
       ]),
       h("p", { class: "muted" }, ["Android 기본값은 끔. 음성 인식만 쓰면 받아쓰기 안정성이 좋습니다."]),
+      h("label", { class: "field" }, [
+        h("input", {
+          type: "checkbox",
+          "data-focus": "practice-bt-earbuds",
+          checked: profile.practice_bt_earbuds === true,
+          onchange: (event) =>
+            updateProfile({ practice_bt_earbuds: event.target.checked }, "practice-bt-earbuds"),
+        }),
+        " 블루투스 이어폰 사용 (마이크 준비 시간 +1초)",
+      ]),
+      h("p", { class: "muted" }, ["이어폰 연결 시 마이크가 늦게 켜져 앞말이 잘릴 수 있어요. 켜 두면 준비 시간을 더 둡니다."]),
       h("label", { class: "field" }, [
         h("input", {
           type: "checkbox",

@@ -30,11 +30,27 @@ export function sessionTranscriptView(state) {
  */
 export function sessionRecognitionAlert(state) {
   const message = String(state?.recognitionError || "").trim();
-  if (!message) return null;
+  const clip = clipSuspicionHint(state);
+  if (!message && !clip) return null;
   return {
-    message,
+    message: clip ? `${clip} ${message}`.trim() : message,
     code: String(state?.recognitionErrorCode || "").trim(),
   };
+}
+
+/**
+ * @param {object} state
+ * @returns {string}
+ */
+export function clipSuspicionHint(state) {
+  const diag = state?.recognitionDiagnostics;
+  const text = String(state?.transcript || "").trim();
+  if (!diag || !text || state?.phase !== "recording") return "";
+  const latency = diag.audioStartLatencyMs ?? diag.timings?.startToAudioStartMs;
+  if (Number.isFinite(latency) && latency < 200 && text.length < 8) {
+    return "마이크가 늦게 켜져 앞부분이 잘렸을 수 있어요. 설정에서 블루투스 이어폰 옵션을 켜 보세요.";
+  }
+  return "";
 }
 
 /**
