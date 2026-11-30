@@ -35,10 +35,13 @@ const FILLER_UO_BOUNDED =
   /(?:^|[^\p{L}\p{N}])((?:あのう|そのう)(?:[うー]+|(?=$|[^\p{L}\p{N}])))/gu;
 /** Fillers after punctuation/space or glued before the next word (e.g. えーと私は). */
 const FILLER_GLUE_PATTERN =
-  /(?:^|[\s、。，．！？!?…·]|(?<=[\p{L}\p{N}]))(えーっと|えーと|えっと|あのー+|そのー+|(?<![えへねよ])(えー+(?!と))|んー+|うーん+)(?=$|[^\p{L}\p{N}]|[\p{L}\p{N}])/gu;
+  /(?:^|[\s、。，．！？!?…·]|(?<=[\p{L}\p{N}]))(えーっと|えーと|えっと|あのー+|そのー+|んー+|うーん+)(?=$|[^\p{L}\p{N}]|[\p{L}\p{N}])/gu;
+/** Bare えー counts only at a word boundary, not as a prefix of a word (えーご, えーき). */
+const FILLER_BARE_EE_PATTERN =
+  /(?:^|[\s、。，．！？!?…·]|(?<=[\p{L}\p{N}]))(?<![えへねよ])(えー+(?!と))(?=$|[^\p{L}\p{N}])/gu;
 /** Second+ filler in a glued run (えーとあのー…). */
 const FILLER_CHAIN_PATTERN =
-  /(?<=[\p{L}\p{N}])(えーっと|えーと|えっと|あのー+|(?<![えへねよ])(えー+(?!と))|んー+|うーん+)(?=[\p{L}\p{N}])/gu;
+  /(?<=[\p{L}\p{N}])(えーっと|えーと|えっと|あのー+|んー+|うーん+)(?=[\p{L}\p{N}])/gu;
 const BOUNDED_FILLER_PATTERN = /(?:^|[^\p{L}\p{N}])(ええと|ま[ぁあ](?!ま))(?=$|[^\p{L}\p{N}])/gu;
 
 let activeUtterance = null;
@@ -190,7 +193,13 @@ export function findFillers(text) {
   if (!text) return [];
   const hits = [];
   const source = String(text);
-  for (const pattern of [FILLER_GLUE_PATTERN, FILLER_CHAIN_PATTERN, FILLER_UO_BOUNDED, BOUNDED_FILLER_PATTERN]) {
+  for (const pattern of [
+    FILLER_GLUE_PATTERN,
+    FILLER_BARE_EE_PATTERN,
+    FILLER_CHAIN_PATTERN,
+    FILLER_UO_BOUNDED,
+    BOUNDED_FILLER_PATTERN,
+  ]) {
     for (const match of source.matchAll(pattern)) {
       if (match[1]) hits.push({ token: match[1], at: match.index ?? 0 });
     }
@@ -737,36 +746,56 @@ export function startCapture(opts = {}) {
     session.lang = "ja-JP";
     session.interimResults = true;
     session.continuous = true;
+    function syncInterimsFromResults(results) {
+      const len = results.length;
+      for (const index of [...inflightInterimByIndex.keys()]) {
+        if (index >= len) inflightInterimByIndex.delete(index);
+      }
+      let firstFinal = len;
+      for (let i = 0; i < len; i += 1) {
+        if (results[i]?.isFinal) {
+          firstFinal = i;
+          break;
+        }
+      }
+      const interimFrom = firstFinal < len ? firstFinal : 0;
+      for (const [index, entry] of [...inflightInterimByIndex.entries()]) {
+        if (entry.generation === recognitionGeneration) inflightInterimByIndex.delete(index);
+      }
+      for (let i = interimFrom; i < len; i += 1) {
+        if (results[i]?.isFinal) continue;
+        const piece = results[i]?.[0]?.transcript ?? "";
+        inflightInterimByIndex.set(i, { text: piece, generation: recognitionGeneration });
+        deliverTranscript({ text: piece, interim: true, resultIndex: i });
+      }
+    }
+
     session.onresult = (event) => {
       const results = event?.results;
       if (!results) return;
       const startIndex = event.resultIndex ?? 0;
       for (let i = startIndex; i < results.length; i += 1) {
         const piece = results[i]?.[0]?.transcript ?? "";
-        if (results[i]?.isFinal) {
-          const { delta, state, full } = appendRecognitionFinal(transcriptState, piece, i, {
-            userAgent,
-            eventResultIndex: startIndex,
+        if (!results[i]?.isFinal) continue;
+        const { delta, state, full } = appendRecognitionFinal(transcriptState, piece, i, {
+          userAgent,
+          eventResultIndex: startIndex,
+        });
+        transcriptState = state;
+        if (full) {
+          deliverTranscript({
+            text: publishedTranscript(),
+            interim: false,
+            full: true,
+            delta,
+            resultIndex: i,
+            slotText: piece,
           });
-          transcriptState = state;
-          inflightInterimByIndex.delete(i);
-          if (full) {
-            deliverTranscript({
-              text: publishedTranscript(),
-              interim: false,
-              full: true,
-              delta,
-              resultIndex: i,
-              slotText: piece,
-            });
-          } else if (delta) {
-            deliverTranscript({ text: delta, interim: false, resultIndex: i, slotText: piece });
-          }
-        } else {
-          inflightInterimByIndex.set(i, { text: piece, generation: recognitionGeneration });
-          deliverTranscript({ text: piece, interim: true, resultIndex: i });
+        } else if (delta) {
+          deliverTranscript({ text: delta, interim: false, resultIndex: i, slotText: piece });
         }
       }
+      syncInterimsFromResults(results);
     };
     session.onerror = (event) => {
       const code = event?.error || "unknown";
@@ -826,18 +855,32 @@ export function startCapture(opts = {}) {
       const entry = inflightInterimByIndex.get(index);
       if (!entry || entry.generation !== recognitionGeneration) continue;
       const pending = String(entry.text ?? "").trim();
+      inflightInterimByIndex.delete(index);
       if (!pending) continue;
-      deliverTranscript({
-        text: pending,
-        interim: false,
-        resultIndex: index,
-        slotText: pending,
-        flush: true,
+      const { delta, state, full } = appendRecognitionFinal(transcriptState, pending, index, {
+        userAgent,
+        eventResultIndex: index,
       });
-    }
-    for (const index of indices) {
-      const entry = inflightInterimByIndex.get(index);
-      if (entry?.generation === recognitionGeneration) inflightInterimByIndex.delete(index);
+      transcriptState = state;
+      if (full) {
+        deliverTranscript({
+          text: publishedTranscript(),
+          interim: false,
+          full: true,
+          delta,
+          resultIndex: index,
+          slotText: pending,
+          flush: true,
+        });
+      } else if (delta) {
+        deliverTranscript({
+          text: delta,
+          interim: false,
+          resultIndex: index,
+          slotText: pending,
+          flush: true,
+        });
+      }
     }
   }
 
