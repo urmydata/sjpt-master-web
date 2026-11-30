@@ -83,7 +83,12 @@ import {
   transcriptPieces,
 } from "./views/report.js?v=__BUILD_SHA__";
 import { renderExamReport, renderExamRun, renderExamSetup } from "./views/exam.js?v=__BUILD_SHA__";
-import { resultTranscriptMode, sessionRecognitionAlert, sessionTranscriptView } from "./views/session-chrome.js?v=__BUILD_SHA__";
+import {
+  resultClipHint,
+  resultTranscriptMode,
+  sessionRecognitionAlert,
+  sessionTranscriptView,
+} from "./views/session-chrome.js?v=__BUILD_SHA__";
 import { disposeExprDrill, renderExpressionsScreen } from "./views/expressions.js?v=__BUILD_SHA__";
 import { expressionLinks } from "./expressions-link.js?v=__BUILD_SHA__";
 import { loadExpressions } from "./expressions.js?v=__BUILD_SHA__";
@@ -354,6 +359,11 @@ async function fillQuestionExpressions(node, bank) {
   }
 }
 
+function removeChromeNotice() {
+  writeChromeNoticeDismissed(true);
+  globalThis.document?.getElementById("chrome-notice")?.remove();
+}
+
 function renderChromeNotice() {
   const model = chromeNoticeModel({
     userAgent: globalThis.navigator?.userAgent ?? "",
@@ -364,47 +374,39 @@ function renderChromeNotice() {
   });
   if (model.variant === "hidden") return null;
   const className = model.variant === "warn" ? "chrome-notice chrome-notice--warn" : "chrome-notice chrome-notice--subtle";
-  const children = [h("span", {}, [model.message])];
-  const actions = [];
+  const inner = [h("span", { class: "chrome-notice__text" }, [model.message])];
   if (model.showOpenChrome) {
-    actions.push(h("button", {
-      type: "button",
-      class: "secondary",
-      onclick: () => {
-        const url = model.intentUrl;
-        if (url) {
-          globalThis.location.href = url;
-          return;
-        }
-        void copyCurrentUrl();
-      },
-    }, ["Chrome으로 열기"]));
+    inner.push(
+      h("button", {
+        type: "button",
+        class: "chrome-notice__open",
+        onclick: () => {
+          const url = model.intentUrl;
+          if (url) globalThis.location.href = url;
+          else void copyCurrentUrlQuiet();
+        },
+      }, ["Chrome으로 열기"]),
+    );
   }
   if (model.showDismiss) {
-    actions.push(h("button", {
-      type: "button",
-      class: "linkish",
-      onclick: () => {
-        writeChromeNoticeDismissed(true);
-        render();
-      },
-    }, ["닫기"]));
+    inner.push(
+      h("button", {
+        type: "button",
+        class: "chrome-notice__close",
+        "aria-label": "닫기",
+        onclick: removeChromeNotice,
+      }, ["✕"]),
+    );
   }
-  if (actions.length) {
-    children.push(h("div", { class: "chrome-notice__actions" }, actions));
-  }
-  return h("div", { id: "chrome-notice", class: className, role: "status", "data-notice-variant": model.variant }, children);
+  return h("div", { id: "chrome-notice", class: className, role: "status", "data-notice-variant": model.variant }, inner);
 }
 
-async function copyCurrentUrl() {
+async function copyCurrentUrlQuiet() {
   const href = globalThis.location?.href ?? "";
   try {
     await globalThis.navigator?.clipboard?.writeText(href);
-    settingsNote = "주소를 복사했습니다. Chrome에서 열어 주세요.";
-    render();
   } catch {
-    settingsNote = "Chrome에서 이 주소로 접속해 주세요.";
-    render();
+    /* clipboard may be blocked */
   }
 }
 
@@ -1094,6 +1096,7 @@ function renderResult(bank) {
         audioId: item.audio_id,
         errorCode: item.recognition_diagnostics?.lastErrorCode || "",
         diagnostics: item.recognition_diagnostics,
+        btEarbuds: item.recognition_diagnostics?.btEarbuds === true,
         speechAttempt: Boolean(item.recognition_diagnostics),
         textInputEnabled: profile.text_input_mode === true,
         practiceHref: `#/practice/${item.question_id}`,
@@ -1216,10 +1219,17 @@ function renderTranscript(text, findings, options = {}) {
       h("p", {}, [retryLink]),
     ]);
   }
-  const pieces = transcriptPieces(mode.text, findings);
-  return h("p", { class: "transcript", lang: "ja" }, pieces.map((piece) => (
-    piece.mark ? h("mark", {}, [piece.text]) : piece.text
-  )));
+  const clip = resultClipHint({
+    transcript: mode.text,
+    diagnostics: options.diagnostics,
+    btEarbuds: options.btEarbuds,
+  });
+  return h("div", {}, [
+    clip ? h("p", { class: "muted", role: "status" }, [clip]) : null,
+    h("p", { class: "transcript", lang: "ja" }, transcriptPieces(mode.text, findings).map((piece) => (
+      piece.mark ? h("mark", {}, [piece.text]) : piece.text
+    ))),
+  ]);
 }
 
 function renderRecognitionDiagnostics(diagnostics, options = {}) {
@@ -1475,9 +1485,9 @@ function renderSettings() {
           onchange: (event) =>
             updateProfile({ practice_bt_earbuds: event.target.checked }, "practice-bt-earbuds"),
         }),
-        " 블루투스 이어폰 사용 (마이크 준비 시간 +1초)",
+        " 블루투스 이어폰 사용 (onaudiostart 후 +1초)",
       ]),
-      h("p", { class: "muted" }, ["이어폰 연결 시 마이크가 늦게 켜져 앞말이 잘릴 수 있어요. 켜 두면 준비 시간을 더 둡니다."]),
+      h("p", { class: "muted" }, ["이어폰 연결 시 마이크가 늦게 켜져 앞말이 잘릴 수 있어요. 켜 두면 onaudiostart 이후 1초 더 기다립니다."]),
       h("label", { class: "field" }, [
         h("input", {
           type: "checkbox",

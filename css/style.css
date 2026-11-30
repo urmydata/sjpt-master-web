@@ -359,12 +359,16 @@ ruby rt { font-size: 0.45em; color: var(--muted); }
 }
 
 .chrome-notice {
-  margin: 0 0 0.65rem;
-  padding: 0.45rem 0.75rem;
-  border-radius: 12px;
-  font-size: 0.88rem;
-  line-height: 1.35;
-  text-align: center;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem 0.55rem;
+  margin: 0 0 0.5rem;
+  padding: 0.35rem 0.55rem;
+  border-radius: 10px;
+  font-size: 0.82rem;
+  line-height: 1.25;
 }
 
 .chrome-notice--subtle {
@@ -379,23 +383,26 @@ ruby rt { font-size: 0.45em; color: var(--muted); }
   border: 1px solid var(--warn-line);
 }
 
-.chrome-notice__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  justify-content: center;
-  margin-top: 0.45rem;
+.chrome-notice__text {
+  flex: 1 1 12rem;
+  text-align: center;
 }
 
-.chrome-notice .linkish {
+.chrome-notice__open {
+  font-size: 0.78rem;
+  padding: 0.2rem 0.45rem;
+  white-space: nowrap;
+}
+
+.chrome-notice__close {
   background: none;
   border: none;
-  color: var(--accent);
+  color: inherit;
   font: inherit;
-  font-weight: 700;
-  text-decoration: underline;
+  line-height: 1;
+  padding: 0.1rem 0.25rem;
   cursor: pointer;
-  padding: 0;
+  opacity: 0.75;
 }
 
 .version-banner {

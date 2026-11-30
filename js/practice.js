@@ -30,6 +30,7 @@ import { BUILD_SHA } from "./build.js?v=__BUILD_SHA__";
 import {
   createRecognitionDiagnostics,
   isAndroidClient,
+  mergeRecognitionDiagnostics,
   recordRecognitionEvent,
   snapshotRecognitionDiagnostics,
 } from "./recognition-diagnostics.js?v=__BUILD_SHA__";
@@ -124,7 +125,9 @@ export function createPracticeSession(question, options = {}) {
   let closed = false;
   let tickChain = Promise.resolve();
   let skipPrepBusy = false;
-  let recognitionDiagnostics = null;
+  let captureDiagnostics = null;
+  let gateDiagnostics = null;
+  let captureLatencyMs = null;
   let captureStartedAt = null;
   let audioReadyAt = null;
   let audioReadySeen = false;
@@ -198,7 +201,9 @@ export function createPracticeSession(question, options = {}) {
     endPromise = null;
     stream = null;
     tickChain = Promise.resolve();
-    recognitionDiagnostics = null;
+    captureDiagnostics = null;
+    gateDiagnostics = null;
+    captureLatencyMs = null;
     captureStartedAt = null;
     audioReadyAt = null;
     audioReadySeen = false;
@@ -234,14 +239,14 @@ export function createPracticeSession(question, options = {}) {
     if (captureStartedAt != null && now - captureStartedAt < warmBudget) return;
     if (audioReadyAt != null && now - audioReadyAt < btDelay) return;
     answerGateOpened = true;
-    if (recognitionDiagnostics) {
-      recognitionDiagnostics.preWarmMs =
-        captureStartedAt == null ? null : Math.round(now - captureStartedAt);
-      recognitionDiagnostics.btEarbuds = btDelay > 0;
-      recognitionDiagnostics.audioStartLatencyMs =
-        recognitionDiagnostics.timings?.startToAudioStartMs ?? null;
-      publishDiag();
-    }
+    gateDiagnostics = {
+      preWarmMs: captureStartedAt == null ? null : Math.round(now - captureStartedAt),
+      btEarbuds: btDelay > 0,
+      audioStartLatencyMs:
+        captureLatencyMs ?? captureDiagnostics?.timings?.startToAudioStartMs ?? null,
+    };
+    capture?.resetTranscript?.();
+    publishDiag();
     tally = createFillerTally();
     publish({ transcript: "", interim: "" }, { force: true });
     beginAnswerWindow();
@@ -314,14 +319,14 @@ export function createPracticeSession(question, options = {}) {
       state.phase === "preparing"
       || (state.phase === "warming" && !answerGateOpened)
     ) {
-      if (recognitionDiagnostics) recordRecognitionEvent(recognitionDiagnostics, info);
+      if (captureDiagnostics) recordRecognitionEvent(captureDiagnostics, info);
       publishDiag();
       return;
     }
     if (state.phase !== "recording") return;
     const origin = answerStartedAt ?? deps.now();
     speechMarks.push(Math.max(0, deps.now() - origin));
-    if (recognitionDiagnostics) recordRecognitionEvent(recognitionDiagnostics, info);
+    if (captureDiagnostics) recordRecognitionEvent(captureDiagnostics, info);
     if (info?.recognitionSession) {
       tally.beginSession();
       if (!transcriptLocked) publish({ interim: "" }, { force: true });
@@ -356,8 +361,9 @@ export function createPracticeSession(question, options = {}) {
   }
 
   function publishDiag() {
-    if (!recognitionDiagnostics) return;
-    publish({ recognitionDiagnostics: snapshotRecognitionDiagnostics(recognitionDiagnostics) });
+    const snap = mergeRecognitionDiagnostics(captureDiagnostics, gateDiagnostics);
+    if (!snap) return;
+    publish({ recognitionDiagnostics: snap });
   }
 
   function noteRecognitionError(error) {
@@ -368,7 +374,7 @@ export function createPracticeSession(question, options = {}) {
       return;
     }
     if (type === "aborted") {
-      if (recognitionDiagnostics && recognitionDiagnostics.abortedCount < 3) {
+      if (captureDiagnostics && captureDiagnostics.abortedCount < 3) {
         publishDiag();
         return;
       }
@@ -378,9 +384,8 @@ export function createPracticeSession(question, options = {}) {
     publish({
       recognitionError,
       recognitionErrorCode: type,
-      recognitionDiagnostics: recognitionDiagnostics
-        ? snapshotRecognitionDiagnostics(recognitionDiagnostics)
-        : state.recognitionDiagnostics,
+      recognitionDiagnostics: mergeRecognitionDiagnostics(captureDiagnostics, gateDiagnostics)
+        ?? state.recognitionDiagnostics,
     }, { force: true });
   }
 
@@ -440,7 +445,9 @@ export function createPracticeSession(question, options = {}) {
       const profile = deps.readProfile();
       const androidRecordWithSpeech = profile.android_record_with_speech === true;
       const androidSrOnly = isAndroidClient(ua) && !androidRecordWithSpeech;
-      recognitionDiagnostics = createRecognitionDiagnostics({ userAgent: ua, buildSha: BUILD_SHA });
+      captureDiagnostics = createRecognitionDiagnostics({ userAgent: ua, buildSha: BUILD_SHA });
+      gateDiagnostics = null;
+      captureLatencyMs = null;
       publishDiag();
       const captureOpts = {
         androidRecordWithSpeech,
@@ -448,17 +455,14 @@ export function createPracticeSession(question, options = {}) {
         userAgent: ua,
         onDiagnostics: (diag) => {
           if (token !== runToken || closed) return;
-          recognitionDiagnostics = { ...diag };
+          captureDiagnostics = { ...diag };
           publishDiag();
         },
         onAudioReady: (info) => {
           if (token !== runToken || closed) return;
           audioReadyAt = deps.now();
           audioReadySeen = true;
-          if (recognitionDiagnostics && Number.isFinite(info?.ms)) {
-            recognitionDiagnostics.audioStartLatencyMs = Math.round(info.ms);
-            publishDiag();
-          }
+          if (Number.isFinite(info?.ms)) captureLatencyMs = Math.round(info.ms);
           scheduleAnswerGate();
         },
         onStreamReady: (opened) => {
@@ -500,15 +504,14 @@ export function createPracticeSession(question, options = {}) {
           }
           noteRecognitionError(error);
         },
-        shouldRestart: () => token === runToken && !closed
-          && (state.phase === "recording" || state.phase === "warming"),
+        shouldRestart: () => {
+          if (token !== runToken || closed) return false;
+          if (state.phase === "recording" || state.phase === "warming") return true;
+          return state.phase === "preparing" && capture != null;
+        },
       };
       if (!androidSrOnly) captureOpts.openStream = deps.openMicrophone;
       captureStartedAt = deps.now();
-      if (recognitionDiagnostics) {
-        recognitionDiagnostics.btEarbuds = btEarbudDelayMs() > 0;
-        publishDiag();
-      }
       capture = startCaptureImpl(captureOpts);
     } catch (error) {
       capturePromise = null;
@@ -552,7 +555,7 @@ export function createPracticeSession(question, options = {}) {
       ? detectSilence({ levels: usedLevels, speechMarks, endAt: elapsedMs })
       : { longPauses: 0, pauseMs: [] };
     if (result?.recognitionDiagnostics) {
-      recognitionDiagnostics = { ...result.recognitionDiagnostics };
+      captureDiagnostics = { ...result.recognitionDiagnostics };
       publishDiag();
     }
     const attempt = {
@@ -564,9 +567,7 @@ export function createPracticeSession(question, options = {}) {
       fillers: tally.list(),
       audio: blob ? { durationMs: Math.round(result?.elapsedMs ?? elapsedMs) } : null,
       part4Marks: null,
-      recognitionDiagnostics: recognitionDiagnostics
-        ? snapshotRecognitionDiagnostics(recognitionDiagnostics)
-        : null,
+      recognitionDiagnostics: mergeRecognitionDiagnostics(captureDiagnostics, gateDiagnostics),
     };
     publish(
       {

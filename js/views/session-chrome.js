@@ -30,27 +30,25 @@ export function sessionTranscriptView(state) {
  */
 export function sessionRecognitionAlert(state) {
   const message = String(state?.recognitionError || "").trim();
-  const clip = clipSuspicionHint(state);
-  if (!message && !clip) return null;
+  if (!message) return null;
   return {
-    message: clip ? `${clip} ${message}`.trim() : message,
+    message,
     code: String(state?.recognitionErrorCode || "").trim(),
   };
 }
 
 /**
- * @param {object} state
+ * Optional result-screen hint when audio was slow to start and the answer looks clipped.
+ * @param {object} opts
  * @returns {string}
  */
-export function clipSuspicionHint(state) {
-  const diag = state?.recognitionDiagnostics;
-  const text = String(state?.transcript || "").trim();
-  if (!diag || !text || state?.phase !== "recording") return "";
+export function resultClipHint(opts = {}) {
+  const text = String(opts.transcript || "").trim();
+  const diag = opts.diagnostics;
+  if (!text || !diag || opts.btEarbuds === true) return "";
   const latency = diag.audioStartLatencyMs ?? diag.timings?.startToAudioStartMs;
-  if (Number.isFinite(latency) && latency < 200 && text.length < 8) {
-    return "마이크가 늦게 켜져 앞부분이 잘렸을 수 있어요. 설정에서 블루투스 이어폰 옵션을 켜 보세요.";
-  }
-  return "";
+  if (!Number.isFinite(latency) || latency <= 800 || text.length >= 12) return "";
+  return "마이크가 늦게 켜져 앞부분이 잘렸을 수 있어요. 설정에서 블루투스 이어폰 옵션을 켜 보세요.";
 }
 
 /**

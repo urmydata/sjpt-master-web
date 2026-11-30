@@ -63,5 +63,33 @@ test("intent builder keeps path and hash", () => {
 test("in-app browser labels", () => {
   assert.equal(describeChromeNoticeBrowser(KAKAO).id, "kakao");
   assert.equal(describeChromeNoticeBrowser(SAMSUNG).id, "samsung");
+  assert.equal(
+    describeChromeNoticeBrowser("Mozilla/5.0 (Linux; Android 13; wv) AppleWebKit/537.36").inApp,
+    true,
+  );
   assert.equal(hasSpeechRecognitionInEnv({ SpeechRecognition: FakeRec }), true);
+});
+
+test("iOS Chrome with SR hides the notice", () => {
+  const iosChrome =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.0.0 Mobile/15E148 Safari/604.1";
+  assert.equal(
+    chromeNoticeModel({
+      userAgent: iosChrome,
+      SpeechRecognition: FakeRec,
+      webkitSpeechRecognition: FakeRec,
+    }).variant,
+    "hidden",
+  );
+});
+
+test("iOS Safari without SR uses iOS guidance text", () => {
+  const model = chromeNoticeModel({
+    userAgent: SAFARI_IOS,
+    SpeechRecognition: undefined,
+    webkitSpeechRecognition: undefined,
+  });
+  assert.equal(model.variant, "warn");
+  assert.match(model.message, /Android Chrome/);
+  assert.equal(model.showOpenChrome, false);
 });

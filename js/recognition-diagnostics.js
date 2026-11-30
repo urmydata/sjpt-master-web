@@ -156,6 +156,23 @@ export function snapshotRecognitionDiagnostics(diag) {
 }
 
 /**
+ * Merge speech capture counters with practice-owned gate timing fields.
+ * @param {ReturnType<typeof createRecognitionDiagnostics> | null} capture
+ * @param {{ preWarmMs?: number | null, btEarbuds?: boolean, audioStartLatencyMs?: number | null } | null} gate
+ */
+export function mergeRecognitionDiagnostics(capture, gate) {
+  if (!capture && !gate) return null;
+  const base = capture ? { ...capture } : createRecognitionDiagnostics();
+  if (!gate) return snapshotRecognitionDiagnostics(base);
+  return snapshotRecognitionDiagnostics({
+    ...base,
+    preWarmMs: gate.preWarmMs ?? base.preWarmMs,
+    btEarbuds: gate.btEarbuds === true,
+    audioStartLatencyMs: gate.audioStartLatencyMs ?? base.audioStartLatencyMs,
+  });
+}
+
+/**
  * @param {object} diag
  * @returns {string}
  */

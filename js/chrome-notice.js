@@ -4,8 +4,21 @@
 
 export const CHROME_NOTICE_DISMISS_KEY = "sjpt_chrome_notice_dismissed";
 
-export const CHROME_NOTICE_TEXT =
-  "🎙️ 음성 인식은 Chrome에서 가장 잘 동작해요. Chrome으로 접속해 주세요.";
+export const CHROME_NOTICE_TEXT_DEFAULT =
+  "🎙️ 음성 인식이 잘 되도록 Chrome으로 접속해 주세요.";
+
+export const CHROME_NOTICE_TEXT_IOS =
+  "🎙️ 음성 인식은 Android Chrome이나 PC Chrome에서 가장 잘 동작해요.";
+
+function isInAppBrowser(text, lower) {
+  if (/kakaotalk/i.test(text)) return true;
+  if (/naver/i.test(lower) && /inapp/i.test(lower)) return true;
+  if (/line\//i.test(text)) return true;
+  if (/instagram/i.test(lower)) return true;
+  if (/\bband\//i.test(text)) return true;
+  if (/; wv\)/i.test(text)) return true;
+  return false;
+}
 
 /**
  * @param {string} ua
@@ -17,35 +30,39 @@ export function describeChromeNoticeBrowser(ua) {
   const chromium = /Chrome\/([\d.]+)/.exec(text);
   const android = /android/i.test(text);
   const ios = /iPhone|iPad|iPod/.test(text);
+  const inApp = isInAppBrowser(text, lower);
 
-  if (/kakaotalk/i.test(text)) {
-    return { id: "kakao", label: "카카오톡", android, ios, chromium: chromium?.[1] ?? "" };
+  if (inApp && /kakaotalk/i.test(text)) {
+    return { id: "kakao", label: "카카오톡", android, ios, chromium: chromium?.[1] ?? "", inApp: true };
   }
-  if (/naver/i.test(text) && /inapp/i.test(lower)) {
-    return { id: "naver", label: "네이버", android, ios, chromium: chromium?.[1] ?? "" };
+  if (inApp && /naver/i.test(lower)) {
+    return { id: "naver", label: "네이버", android, ios, chromium: chromium?.[1] ?? "", inApp: true };
   }
-  if (/line\//i.test(text) && /liff/i.test(lower)) {
-    return { id: "line", label: "LINE", android, ios, chromium: chromium?.[1] ?? "" };
+  if (inApp && /line\//i.test(text)) {
+    return { id: "line", label: "LINE", android, ios, chromium: chromium?.[1] ?? "", inApp: true };
+  }
+  if (inApp) {
+    return { id: "inapp", label: "인앱 브라우저", android, ios, chromium: chromium?.[1] ?? "", inApp: true };
   }
   if (samsung) {
-    return { id: "samsung", label: `삼성 인터넷 ${samsung[1]}`, android, ios, chromium: chromium?.[1] ?? "" };
+    return { id: "samsung", label: `삼성 인터넷 ${samsung[1]}`, android, ios, chromium: chromium?.[1] ?? "", inApp: false };
   }
   if (/firefox\//i.test(text)) {
-    return { id: "firefox", label: "Firefox", android, ios, chromium: "" };
+    return { id: "firefox", label: "Firefox", android, ios, chromium: "", inApp: false };
   }
   if (/crios\//i.test(text)) {
-    return { id: "chrome", label: `Chrome iOS ${chromium?.[1] ?? ""}`, android: false, ios: true, chromium: chromium?.[1] ?? "" };
+    return { id: "chrome", label: `Chrome iOS ${chromium?.[1] ?? ""}`, android: false, ios: true, chromium: chromium?.[1] ?? "", inApp: false };
   }
   if (chromium && android && !samsung) {
-    return { id: "chrome", label: `Chrome ${chromium[1]}`, android, ios, chromium: chromium[1] };
+    return { id: "chrome", label: `Chrome ${chromium[1]}`, android, ios, chromium: chromium[1], inApp: false };
   }
   if (chromium && !ios) {
-    return { id: "chrome", label: `Chrome ${chromium[1]}`, android: false, ios, chromium: chromium[1] };
+    return { id: "chrome", label: `Chrome ${chromium[1]}`, android: false, ios, chromium: chromium[1], inApp: false };
   }
   if (/safari\//i.test(text) && !chromium) {
-    return { id: "safari", label: ios ? "Safari (iOS)" : "Safari", android, ios, chromium: "" };
+    return { id: "safari", label: ios ? "Safari (iOS)" : "Safari", android, ios, chromium: "", inApp: false };
   }
-  return { id: "other", label: "기타 브라우저", android, ios, chromium: chromium?.[1] ?? "" };
+  return { id: "other", label: "기타 브라우저", android, ios, chromium: chromium?.[1] ?? "", inApp: false };
 }
 
 /**
@@ -70,16 +87,21 @@ export function chromeNoticeModel(opts = {}) {
   const isChrome = browser.id === "chrome";
   const warn = !isChrome || !hasSr;
 
+  if (browser.ios && hasSr && isChrome) {
+    return { variant: "hidden", message: "", showOpenChrome: false, showDismiss: false, intentUrl: "" };
+  }
+
   if (!warn && dismissed) {
     return { variant: "hidden", message: "", showOpenChrome: false, showDismiss: false, intentUrl: "" };
   }
 
   const variant = warn ? "warn" : "subtle";
-  const showOpenChrome = warn && browser.android && Boolean(href);
+  const message = browser.ios && warn ? CHROME_NOTICE_TEXT_IOS : CHROME_NOTICE_TEXT_DEFAULT;
+  const showOpenChrome = warn && browser.android && !browser.ios && Boolean(href);
   const intentUrl = showOpenChrome ? chromeIntentUrl(href) : "";
   return {
     variant,
-    message: CHROME_NOTICE_TEXT,
+    message,
     showOpenChrome,
     showDismiss: !warn,
     intentUrl,

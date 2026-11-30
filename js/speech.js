@@ -837,6 +837,12 @@ export function startCapture(opts = {}) {
     transcriptState = createRecognitionTranscriptState();
   }
 
+  function resetTranscript() {
+    sessionCommitted = "";
+    transcriptState = createRecognitionTranscriptState();
+    lastInterimFlushText = "";
+  }
+
   function stopLocalTracks(media) {
     try {
       for (const track of media?.getTracks?.() ?? []) track.stop();
@@ -1354,6 +1360,7 @@ export function startCapture(opts = {}) {
   }
 
   return {
+    resetTranscript,
     stop() {
       stopped = true;
       cancelSchedule(levelHandle);
