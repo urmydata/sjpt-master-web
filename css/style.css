@@ -316,6 +316,27 @@ ruby rt { font-size: 0.45em; color: var(--muted); }
 
 .session-card h3 { margin-bottom: 0.25rem; }
 
+.session-card .session-main-actions button,
+.session-card .session-flow-actions button {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+}
+
+.session-card .session-flow-actions,
+.session-card .session-main-actions {
+  max-width: 100%;
+}
+
+.session-card .session-flow-actions button,
+.session-card .session-main-actions button {
+  flex: 1 1 auto;
+}
+
+.practice-skip-prep {
+  margin: 0.35rem 0 0;
+  font-size: 0.95rem;
+}
+
 .timer {
   background: var(--soft);
   border-radius: 14px;

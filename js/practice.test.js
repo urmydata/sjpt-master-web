@@ -117,6 +117,8 @@ function harness(part, overrides = {}) {
   if ("ttsRate" in overrides) options.ttsRate = overrides.ttsRate;
   if ("readProfile" in overrides) options.readProfile = overrides.readProfile;
   if ("warmup" in overrides) options.warmup = overrides.warmup;
+  if ("allowSkipPrep" in overrides) options.allowSkipPrep = overrides.allowSkipPrep;
+  if ("skipPrepPhase" in overrides) options.skipPrepPhase = overrides.skipPrepPhase;
   if (typeof overrides.startCapture === "function") options.startCapture = overrides.startCapture;
   const session = createPracticeSession(question, options);
   return {
@@ -805,6 +807,87 @@ test("warmup runs during prep and a failure never blocks the timer", async () =>
   await settle();
   assert.equal(throwing.session.getState().phase, "recording");
   throwing.session.dispose();
+});
+
+test("skipPrep moves to recording with the full answer window and starts capture once", async () => {
+  const { session, clock, tones, captures } = harness(5, { warmup() {} });
+  session.start();
+  await settle();
+  assert.equal(session.getState().phase, "preparing");
+  assert.equal(captures(), 0);
+  session.skipPrep();
+  await settle();
+  assert.equal(session.getState().phase, "recording");
+  assert.equal(session.getState().remainingMs, LIMITS[5].answer_sec * 1000);
+  assert.deepEqual(tones.map((tone) => tone.freq), [880]);
+  await settle();
+  assert.equal(captures(), 1);
+  clock.advance(LIMITS[5].answer_sec * 1000);
+  await settle();
+  assert.equal(session.finish().elapsedMs, LIMITS[5].answer_sec * 1000);
+  session.dispose();
+});
+
+test("skipPrep ignores a second tap and is a no-op after prep ends naturally", async () => {
+  const { session, clock, tones } = harness(5, { warmup() {} });
+  session.start();
+  await settle();
+  session.skipPrep();
+  session.skipPrep();
+  await settle();
+  assert.equal(session.getState().phase, "recording");
+  assert.deepEqual(tones.map((tone) => tone.freq), [880]);
+  session.dispose();
+
+  const natural = harness(5, { warmup() {} });
+  natural.session.start();
+  await settle();
+  natural.clock.advance(LIMITS[5].prep_sec * 1000);
+  await settle();
+  assert.equal(natural.session.getState().phase, "recording");
+  natural.session.skipPrep();
+  await settle();
+  assert.equal(natural.session.getState().phase, "recording");
+  assert.deepEqual(natural.tones.map((tone) => tone.freq), [880]);
+  natural.session.dispose();
+});
+
+test("practice_skip_prep setting skips the prep phase entirely", async () => {
+  const { session, clock, captures } = harness(5, {
+    warmup() {},
+    readProfile: () => ({ practice_skip_prep: true }),
+  });
+  session.start();
+  await settle();
+  assert.equal(session.getState().phase, "recording");
+  assert.equal(session.getState().remainingMs, LIMITS[5].answer_sec * 1000);
+  await settle();
+  assert.equal(captures(), 1);
+  clock.advance(LIMITS[5].answer_sec * 1000);
+  await settle();
+  assert.equal(session.finish().answerLimitSec, LIMITS[5].answer_sec);
+  session.dispose();
+});
+
+test("exam sessions ignore practice_skip_prep and keep prep timing", async () => {
+  const { session, clock } = harness(5, {
+    warmup() {},
+    allowSkipPrep: false,
+    skipPrepPhase: false,
+    readProfile: () => ({ practice_skip_prep: true }),
+  });
+  session.start();
+  await settle();
+  assert.equal(session.getState().phase, "preparing");
+  assert.equal(session.getState().remainingMs, LIMITS[5].prep_sec * 1000);
+  session.skipPrep();
+  await settle();
+  assert.equal(session.getState().phase, "preparing");
+  clock.advance(LIMITS[5].prep_sec * 1000);
+  await settle();
+  assert.equal(session.getState().phase, "recording");
+  assert.equal(session.getState().remainingMs, LIMITS[5].answer_sec * 1000);
+  session.dispose();
 });
 
 test("dispose drops listeners and ignores later controls", async () => {

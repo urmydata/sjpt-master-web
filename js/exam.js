@@ -258,6 +258,8 @@ export function createExamRun(exam, questionsById, deps = {}) {
 
         session = createSession(question, {
           mount: false,
+          allowSkipPrep: false,
+          skipPrepPhase: false,
           ttsRate: 1,
           warmup: () => {},
           now: examClock.now,
