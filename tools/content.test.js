@@ -121,6 +121,13 @@ test("keywords become synonym groups, slots, and best-effort regexes", () => {
   assert.equal(reason.kind, "pattern");
   assert.equal(reason.label, "理由");
   assert.equal(byId.get("Q1-10").grading.keyword_groups[0].matchers[0].kind, "@work");
+  const gym = byId.get("Q4-03").grading.concepts.find((concept) => concept.source.startsWith("会費"));
+  assert.ok(gym.terms.includes("入会金"));
+  const study = byId.get("Q4N-06").grading.concepts.find((concept) => concept.source === "アプリ");
+  assert.ok(study.terms.includes("文法"));
+  assert.ok(study.terms.includes("字幕"));
+  const breakfast = byId.get("Q4N-01").grading.concepts.find((concept) => concept.source === "パン");
+  assert.ok(breakfast.terms.includes("ご飯"));
   const patterns = byId.get("Q1-01").grading.patterns;
   assert.equal(patterns.alternatives.length, 2);
   assert.equal(new RegExp(patterns.alternatives[0].regex).test("私はキムと申します"), true);
@@ -225,6 +232,7 @@ function withJapanese(question, ja) {
   question.answers.standard.ja = ja;
   question.answers.advanced.ja = ja;
   question.grading.keyword_groups = [{ source: "です", matchers: [{ kind: "text", value: "です" }] }];
+  question.grading.concepts = [{ source: "です", terms: [] }];
   return question;
 }
 
@@ -233,5 +241,6 @@ function impossible(question, id) {
   question.grading.keyword_groups = [
     { source: "絶対にない語", matchers: [{ kind: "text", value: "絶対にない語" }] },
   ];
+  question.grading.concepts = [{ source: "絶対にない語", terms: [] }];
   return question;
 }

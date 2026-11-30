@@ -1002,6 +1002,52 @@ function isRefusalTemplate(text) {
  * Accepting, when the prompt asks for a refusal, gets no task credit so it
  * stays under a real refusal.
  */
+function distantAddressee(question) {
+  const who = `${question?.interlocutor || ""}`;
+  const cat = `${question?.category || ""} ${question?.title || ""}`;
+  if (/친구|같은 반|동료/.test(who)) return false;
+  if (/점원|역무|의사|상사|면접|거래처|선생|선배|호텔|손님/.test(who)) return true;
+  if (question?.register === "honorific") return true;
+  if (question?.task === "situation" && /문의|교환|클레임|호텔|분실|길 안내|상점|약국|상사|비즈니스/.test(cat)) {
+    return true;
+  }
+  if (question?.register === "polite" && question?.task === "dialogue" && who && !/친구|동료|같은 반/.test(who)) {
+    return true;
+  }
+  return false;
+}
+
+/** Plain endings, and none of the polite frames a clerk or a superior expects. */
+function isPlainSpeech(text) {
+  if (/です|ます|ません|ました|でしょう|ください|お願い|ござい|いたし|いただ|伺/.test(text)) return false;
+  return /(?:だ|た|ない|ね|よ|な|う|る)(?:[。！？!?]|$)/.test(text)
+    || /だよ|だね|じゃん|かな|んだけど|んだ/.test(text);
+}
+
+/**
+ * Role-play answers that take the wrong act, or talk casually to a clerk,
+ * stranger, or superior. Level cap only; keyword scoring is unchanged.
+ * @returns {{ levelCap: number, reason: string } | null}
+ */
+export function roleplayAdjustment(question, transcript) {
+  const task = question?.task;
+  const role = task === "dialogue" || (task === "situation" && question?.subtype === "speech-act");
+  if (!role) return null;
+  const text = String(transcript || "");
+  if (!text.trim()) return null;
+  if (expectsRefusal(question)) {
+    const signals = actSignals(text);
+    const declines = signals.refuse
+      || signals.apologize
+      || /ちょっと|また今度|別の日|先約|都合|用事|シフト/.test(text);
+    if (signals.accept && !declines) return { levelCap: 4, reason: "roleplay" };
+  }
+  if (distantAddressee(question) && isPlainSpeech(text)) {
+    return { levelCap: 4, reason: "roleplay" };
+  }
+  return null;
+}
+
 export function blocksTaskCredit(question, transcript) {
   const body = String(transcript || "");
   if (!body.trim()) return false;

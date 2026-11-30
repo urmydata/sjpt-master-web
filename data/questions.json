@@ -98,7 +98,17 @@
         "syllables": {
           "min": 26,
           "max": 30
-        }
+        },
+        "concepts": [
+          {
+            "source": "名前",
+            "terms": []
+          },
+          {
+            "source": "と申します / です",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -205,7 +215,17 @@
         "syllables": {
           "min": 22,
           "max": 33
-        }
+        },
+        "concepts": [
+          {
+            "source": "場所名",
+            "terms": []
+          },
+          {
+            "source": "住んでいます",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -327,7 +347,23 @@
         "syllables": {
           "min": 30,
           "max": 34
-        }
+        },
+        "concepts": [
+          {
+            "source": "趣味(音楽/読書/スポーツ/料理)",
+            "terms": [
+              "音楽"
+            ]
+          },
+          {
+            "source": "好き",
+            "terms": []
+          },
+          {
+            "source": "こと",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -446,7 +482,23 @@
         "syllables": {
           "min": 18,
           "max": 32
-        }
+        },
+        "concepts": [
+          {
+            "source": "会社員 / 学生",
+            "terms": [
+              "学生",
+              "若い人"
+            ]
+          },
+          {
+            "source": "働いています / 勉強しています",
+            "terms": [
+              "勉強しています",
+              "授業を受け"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -571,7 +623,34 @@
         "syllables": {
           "min": 30,
           "max": 34
-        }
+        },
+        "concepts": [
+          {
+            "source": "[기간]",
+            "terms": []
+          },
+          {
+            "source": "勉強",
+            "terms": [
+              "アプリ",
+              "文法",
+              "文型",
+              "単語",
+              "復習",
+              "字幕",
+              "聞き取り",
+              "ノート",
+              "教科書",
+              "テキスト",
+              "勉強",
+              "学習"
+            ]
+          },
+          {
+            "source": "年/ヶ月",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -687,7 +766,17 @@
         "syllables": {
           "min": 27,
           "max": 34
-        }
+        },
+        "concepts": [
+          {
+            "source": "休みの日",
+            "terms": []
+          },
+          {
+            "source": "~たり~たり",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -841,7 +930,21 @@
         "syllables": {
           "min": 14,
           "max": 23
-        }
+        },
+        "concepts": [
+          {
+            "source": "季節名(春/秋など)",
+            "terms": []
+          },
+          {
+            "source": "好き",
+            "terms": []
+          },
+          {
+            "source": "理由(~から)",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -991,7 +1094,28 @@
         "syllables": {
           "min": 25,
           "max": 34
-        }
+        },
+        "concepts": [
+          {
+            "source": "時間(何時)",
+            "terms": []
+          },
+          {
+            "source": "起きて",
+            "terms": []
+          },
+          {
+            "source": "交通手段(電車/バスなど)",
+            "terms": [
+              "電車",
+              "地下鉄",
+              "列車",
+              "バス",
+              "自転車",
+              "徒歩"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -1129,7 +1253,17 @@
         "syllables": {
           "min": 16,
           "max": 33
-        }
+        },
+        "concepts": [
+          {
+            "source": "場所/店名",
+            "terms": []
+          },
+          {
+            "source": "よく行く/お気に入り",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -1281,7 +1415,21 @@
         "syllables": {
           "min": 20,
           "max": 25
-        }
+        },
+        "concepts": [
+          {
+            "source": "作品名/ジャンル",
+            "terms": []
+          },
+          {
+            "source": "見た/読んだ",
+            "terms": []
+          },
+          {
+            "source": "感想",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -1404,7 +1552,25 @@
         "syllables": {
           "min": 30,
           "max": 34
-        }
+        },
+        "concepts": [
+          {
+            "source": "ストレス",
+            "terms": []
+          },
+          {
+            "source": "解消",
+            "terms": []
+          },
+          {
+            "source": "行動(運動/音楽など)",
+            "terms": [
+              "運動",
+              "体をほぐ",
+              "音楽"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -1542,7 +1708,21 @@
         "syllables": {
           "min": 17,
           "max": 22
-        }
+        },
+        "concepts": [
+          {
+            "source": "[experience]/地名",
+            "terms": []
+          },
+          {
+            "source": "行ったことがある/行きたい",
+            "terms": []
+          },
+          {
+            "source": "理由",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -1676,7 +1856,21 @@
         "syllables": {
           "min": 30,
           "max": 34
-        }
+        },
+        "concepts": [
+          {
+            "source": "やりがい",
+            "terms": []
+          },
+          {
+            "source": "瞬間(感謝される/達成する)",
+            "terms": []
+          },
+          {
+            "source": "感じる",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -1821,7 +2015,29 @@
         "syllables": {
           "min": 27,
           "max": 32
-        }
+        },
+        "concepts": [
+          {
+            "source": "[goal]",
+            "terms": []
+          },
+          {
+            "source": "目標",
+            "terms": []
+          },
+          {
+            "source": "計画",
+            "terms": []
+          },
+          {
+            "source": "達成したい",
+            "terms": []
+          },
+          {
+            "source": "努力",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -1981,7 +2197,32 @@
         "syllables": {
           "min": 12,
           "max": 28
-        }
+        },
+        "concepts": [
+          {
+            "source": "住んで",
+            "terms": []
+          },
+          {
+            "source": "静か/閑静/暮らしやすい/生活しやすい",
+            "terms": [
+              "静か",
+              "黙って"
+            ]
+          },
+          {
+            "source": "公園",
+            "terms": []
+          },
+          {
+            "source": "交通/駅/スーパー",
+            "terms": [
+              "買い物",
+              "スーパー",
+              "食材"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -2114,7 +2355,27 @@
         "syllables": {
           "min": 16,
           "max": 34
-        }
+        },
+        "concepts": [
+          {
+            "source": "健康",
+            "terms": [
+              "健康",
+              "飲み物を減ら"
+            ]
+          },
+          {
+            "source": "水/水分",
+            "terms": []
+          },
+          {
+            "source": "運動/歩く/ジョギング/ストレッチ",
+            "terms": [
+              "運動",
+              "体をほぐ"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -2250,7 +2511,25 @@
         "syllables": {
           "min": 12,
           "max": 28
-        }
+        },
+        "concepts": [
+          {
+            "source": "週末",
+            "terms": []
+          },
+          {
+            "source": "映画/読書",
+            "terms": []
+          },
+          {
+            "source": "友達/カフェ/気分転換",
+            "terms": [
+              "カフェ",
+              "喫茶",
+              "喫茶店"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -2408,7 +2687,21 @@
         "syllables": {
           "min": 16,
           "max": 34
-        }
+        },
+        "concepts": [
+          {
+            "source": "季節/冬/秋",
+            "terms": []
+          },
+          {
+            "source": "鍋/旬",
+            "terms": []
+          },
+          {
+            "source": "理由/から/ため",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -2532,7 +2825,33 @@
         "syllables": {
           "min": 16,
           "max": 34
-        }
+        },
+        "concepts": [
+          {
+            "source": "連絡",
+            "terms": [
+              "連絡",
+              "メッセージ",
+              "メール",
+              "チャット",
+              "電話"
+            ]
+          },
+          {
+            "source": "ニュース/情報",
+            "terms": [
+              "ニュース",
+              "情報",
+              "天気予報",
+              "記事",
+              "報道"
+            ]
+          },
+          {
+            "source": "SNS",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -2687,7 +3006,21 @@
         "syllables": {
           "min": 16,
           "max": 34
-        }
+        },
+        "concepts": [
+          {
+            "source": "旅行/京都/北海道",
+            "terms": []
+          },
+          {
+            "source": "印象/残って/心に残って",
+            "terms": []
+          },
+          {
+            "source": "景色/寺/自然/景観",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -2779,7 +3112,17 @@
         "syllables": {
           "min": 8,
           "max": 18
-        }
+        },
+        "concepts": [
+          {
+            "source": "図書館 / ライブラリ",
+            "terms": [
+              "図書館",
+              "本棚",
+              "閲覧"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -2900,7 +3243,17 @@
         "syllables": {
           "min": 8,
           "max": 18
-        }
+        },
+        "concepts": [
+          {
+            "source": "バス / バス停",
+            "terms": [
+              "バス",
+              "自転車",
+              "徒歩"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -3021,7 +3374,13 @@
         "syllables": {
           "min": 8,
           "max": 18
-        }
+        },
+        "concepts": [
+          {
+            "source": "右 / 右に曲がる",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -3138,7 +3497,13 @@
         "syllables": {
           "min": 8,
           "max": 18
-        }
+        },
+        "concepts": [
+          {
+            "source": "店員を呼 / 呼んで",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -3252,7 +3617,19 @@
         "syllables": {
           "min": 8,
           "max": 18
-        }
+        },
+        "concepts": [
+          {
+            "source": "ピクニック / お弁当",
+            "terms": [
+              "ピクニック",
+              "芝生",
+              "シート",
+              "お弁当",
+              "弁当"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -3373,7 +3750,13 @@
         "syllables": {
           "min": 8,
           "max": 18
-        }
+        },
+        "concepts": [
+          {
+            "source": "路線図 / 案内図",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -3491,7 +3874,13 @@
         "syllables": {
           "min": 8,
           "max": 18
-        }
+        },
+        "concepts": [
+          {
+            "source": "プレゼン / 発表 / プレゼンテーション",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -3612,7 +4001,17 @@
         "syllables": {
           "min": 8,
           "max": 18
-        }
+        },
+        "concepts": [
+          {
+            "source": "会計 / レジ / 並んで",
+            "terms": [
+              "財布",
+              "サイフ",
+              "会計"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -3737,7 +4136,25 @@
         "syllables": {
           "min": 8,
           "max": 18
-        }
+        },
+        "concepts": [
+          {
+            "source": "荷物 / 重い / 超過 / オーバー",
+            "terms": [
+              "荷物",
+              "かばん",
+              "スーツケース",
+              "重い",
+              "重さ",
+              "重すぎ",
+              "重く",
+              "超過",
+              "オーバー",
+              "制限",
+              "上回"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -3851,7 +4268,13 @@
         "syllables": {
           "min": 8,
           "max": 18
-        }
+        },
+        "concepts": [
+          {
+            "source": "横断歩道 / 渡って",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -3954,7 +4377,13 @@
         "syllables": {
           "min": 8,
           "max": 18
-        }
+        },
+        "concepts": [
+          {
+            "source": "美容院 / 美容室",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -4057,7 +4486,13 @@
         "syllables": {
           "min": 8,
           "max": 18
-        }
+        },
+        "concepts": [
+          {
+            "source": "病院 / 待合室",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -4171,7 +4606,25 @@
         "syllables": {
           "min": 8,
           "max": 18
-        }
+        },
+        "concepts": [
+          {
+            "source": "パン / 選んで",
+            "terms": [
+              "パン",
+              "ご飯",
+              "ごはん",
+              "味噌汁",
+              "みそ汁",
+              "朝食",
+              "朝ごはん",
+              "おにぎり",
+              "果物",
+              "ヨーグルト",
+              "牛乳"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -4274,7 +4727,13 @@
         "syllables": {
           "min": 8,
           "max": 18
-        }
+        },
+        "concepts": [
+          {
+            "source": "ジム / スポーツジム",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -4388,7 +4847,13 @@
         "syllables": {
           "min": 8,
           "max": 18
-        }
+        },
+        "concepts": [
+          {
+            "source": "降って / 雨",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -4491,7 +4956,13 @@
         "syllables": {
           "min": 8,
           "max": 18
-        }
+        },
+        "concepts": [
+          {
+            "source": "本屋 / 書店",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -4644,7 +5115,35 @@
         "syllables": {
           "min": 58,
           "max": 90
-        }
+        },
+        "concepts": [
+          {
+            "source": "残念",
+            "terms": [
+              "残念",
+              "ごめん",
+              "ごめんなさい",
+              "申し訳"
+            ]
+          },
+          {
+            "source": "先約 / 用事",
+            "terms": [
+              "先約",
+              "用事",
+              "シフト"
+            ]
+          },
+          {
+            "source": "次回",
+            "terms": [
+              "次回",
+              "別の日",
+              "別の週末",
+              "また今度"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -4775,7 +5274,21 @@
         "syllables": {
           "min": 53,
           "max": 70
-        }
+        },
+        "concepts": [
+          {
+            "source": "もちろん",
+            "terms": []
+          },
+          {
+            "source": "手伝う",
+            "terms": []
+          },
+          {
+            "source": "何から",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -4922,7 +5435,25 @@
         "syllables": {
           "min": 67,
           "max": 72
-        }
+        },
+        "concepts": [
+          {
+            "source": "まっすぐ",
+            "terms": []
+          },
+          {
+            "source": "角",
+            "terms": []
+          },
+          {
+            "source": "左 / 右",
+            "terms": []
+          },
+          {
+            "source": "見える",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -5062,7 +5593,35 @@
         "syllables": {
           "min": 56,
           "max": 92
-        }
+        },
+        "concepts": [
+          {
+            "source": "連絡",
+            "terms": [
+              "連絡",
+              "メッセージ",
+              "メール",
+              "チャット",
+              "電話"
+            ]
+          },
+          {
+            "source": "大丈夫",
+            "terms": []
+          },
+          {
+            "source": "気をつけて",
+            "terms": []
+          },
+          {
+            "source": "カフェ",
+            "terms": [
+              "カフェ",
+              "喫茶",
+              "喫茶店"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -5175,7 +5734,27 @@
         "syllables": {
           "min": 54,
           "max": 67
-        }
+        },
+        "concepts": [
+          {
+            "source": "プレゼント",
+            "terms": [
+              "プレゼント",
+              "贈り物"
+            ]
+          },
+          {
+            "source": "おすすめ",
+            "terms": [
+              "おすすめ",
+              "喜ばれ"
+            ]
+          },
+          {
+            "source": "探して",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -5310,7 +5889,21 @@
         "syllables": {
           "min": 53,
           "max": 83
-        }
+        },
+        "concepts": [
+          {
+            "source": "まだまだ",
+            "terms": []
+          },
+          {
+            "source": "独学 / 授業",
+            "terms": []
+          },
+          {
+            "source": "褒めて",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -5441,7 +6034,24 @@
         "syllables": {
           "min": 61,
           "max": 81
-        }
+        },
+        "concepts": [
+          {
+            "source": "予約",
+            "terms": [
+              "予約",
+              "押さえ"
+            ]
+          },
+          {
+            "source": "変更/キャンセル",
+            "terms": []
+          },
+          {
+            "source": "人数/時間",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -5580,7 +6190,33 @@
         "syllables": {
           "min": 55,
           "max": 93
-        }
+        },
+        "concepts": [
+          {
+            "source": "ごめんなさい/申し訳ない",
+            "terms": [
+              "残念",
+              "ごめん",
+              "ごめんなさい",
+              "申し訳"
+            ]
+          },
+          {
+            "source": "遅れる/まだ",
+            "terms": [
+              "遅れる",
+              "読み終える"
+            ]
+          },
+          {
+            "source": "来週返す",
+            "terms": [
+              "来週返す",
+              "戻します",
+              "お手元"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -5720,7 +6356,25 @@
         "syllables": {
           "min": 56,
           "max": 73
-        }
+        },
+        "concepts": [
+          {
+            "source": "大丈夫",
+            "terms": []
+          },
+          {
+            "source": "心配",
+            "terms": []
+          },
+          {
+            "source": "お大事に",
+            "terms": []
+          },
+          {
+            "source": "休んで",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -5841,7 +6495,21 @@
         "syllables": {
           "min": 60,
           "max": 101
-        }
+        },
+        "concepts": [
+          {
+            "source": "購入",
+            "terms": []
+          },
+          {
+            "source": "動かない/故障",
+            "terms": []
+          },
+          {
+            "source": "交換/返品",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -5991,7 +6659,30 @@
         "syllables": {
           "min": 70,
           "max": 102
-        }
+        },
+        "concepts": [
+          {
+            "source": "誘い/感謝",
+            "terms": []
+          },
+          {
+            "source": "先約/用事",
+            "terms": [
+              "先約",
+              "用事",
+              "シフト"
+            ]
+          },
+          {
+            "source": "申し訳ない/次回",
+            "terms": [
+              "次回",
+              "別の日",
+              "別の週末",
+              "また今度"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -6130,7 +6821,21 @@
         "syllables": {
           "min": 61,
           "max": 104
-        }
+        },
+        "concepts": [
+          {
+            "source": "夜遅く/音",
+            "terms": []
+          },
+          {
+            "source": "響く/聞こえる",
+            "terms": []
+          },
+          {
+            "source": "静かにお願い",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -6264,7 +6969,21 @@
         "syllables": {
           "min": 68,
           "max": 104
-        }
+        },
+        "concepts": [
+          {
+            "source": "禁煙ルーム",
+            "terms": []
+          },
+          {
+            "source": "変更",
+            "terms": []
+          },
+          {
+            "source": "空きがある",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -6419,7 +7138,27 @@
         "syllables": {
           "min": 73,
           "max": 94
-        }
+        },
+        "concepts": [
+          {
+            "source": "お電話/連絡",
+            "terms": [
+              "連絡",
+              "メッセージ",
+              "メール",
+              "チャット",
+              "電話"
+            ]
+          },
+          {
+            "source": "日程/変更",
+            "terms": []
+          },
+          {
+            "source": "候補日(木曜日など)",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -6566,7 +7305,28 @@
         "syllables": {
           "min": 68,
           "max": 134
-        }
+        },
+        "concepts": [
+          {
+            "source": "禁煙",
+            "terms": []
+          },
+          {
+            "source": "変更",
+            "terms": []
+          },
+          {
+            "source": "予約",
+            "terms": [
+              "予約",
+              "押さえ"
+            ]
+          },
+          {
+            "source": "匂い/苦手",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -6702,7 +7462,30 @@
         "syllables": {
           "min": 60,
           "max": 125
-        }
+        },
+        "concepts": [
+          {
+            "source": "サイズ",
+            "terms": [
+              "サイズ",
+              "色違い",
+              "試着",
+              "予算"
+            ]
+          },
+          {
+            "source": "届いた",
+            "terms": []
+          },
+          {
+            "source": "交換",
+            "terms": []
+          },
+          {
+            "source": "注文",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -6835,7 +7618,34 @@
         "syllables": {
           "min": 63,
           "max": 126
-        }
+        },
+        "concepts": [
+          {
+            "source": "ごめん/謝",
+            "terms": [
+              "残念",
+              "ごめん",
+              "ごめんなさい",
+              "申し訳"
+            ]
+          },
+          {
+            "source": "電車",
+            "terms": [
+              "電車",
+              "地下鉄",
+              "列車"
+            ]
+          },
+          {
+            "source": "遅れ",
+            "terms": []
+          },
+          {
+            "source": "待って",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -7003,7 +7813,24 @@
         "syllables": {
           "min": 72,
           "max": 101
-        }
+        },
+        "concepts": [
+          {
+            "source": "引っ越し祝い/プレゼント",
+            "terms": [
+              "プレゼント",
+              "贈り物"
+            ]
+          },
+          {
+            "source": "提案/案",
+            "terms": []
+          },
+          {
+            "source": "一緒/連名/二人",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -7130,7 +7957,28 @@
         "syllables": {
           "min": 58,
           "max": 121
-        }
+        },
+        "concepts": [
+          {
+            "source": "喉/熱",
+            "terms": []
+          },
+          {
+            "source": "風邪薬",
+            "terms": []
+          },
+          {
+            "source": "おすすめ/お勧め",
+            "terms": [
+              "おすすめ",
+              "喜ばれ"
+            ]
+          },
+          {
+            "source": "眠くならない/眠くなる",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -7252,7 +8100,29 @@
         "syllables": {
           "min": 52,
           "max": 118
-        }
+        },
+        "concepts": [
+          {
+            "source": "忘れ",
+            "terms": []
+          },
+          {
+            "source": "傘",
+            "terms": []
+          },
+          {
+            "source": "電車",
+            "terms": [
+              "電車",
+              "地下鉄",
+              "列車"
+            ]
+          },
+          {
+            "source": "届いて",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -7384,7 +8254,41 @@
         "syllables": {
           "min": 88,
           "max": 134
-        }
+        },
+        "concepts": [
+          {
+            "source": "費用/料金",
+            "terms": [
+              "会費",
+              "月額",
+              "月会費",
+              "入会金",
+              "利用料金",
+              "料金",
+              "費用",
+              "金額",
+              "代金",
+              "受講料"
+            ]
+          },
+          {
+            "source": "食事/ホテル",
+            "terms": [
+              "食事",
+              "朝ごはん",
+              "朝食",
+              "ホテル",
+              "宿泊"
+            ]
+          },
+          {
+            "source": "予約",
+            "terms": [
+              "予約",
+              "押さえ"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -7512,7 +8416,21 @@
         "syllables": {
           "min": 79,
           "max": 118
-        }
+        },
+        "concepts": [
+          {
+            "source": "時給",
+            "terms": []
+          },
+          {
+            "source": "勤務時間",
+            "terms": []
+          },
+          {
+            "source": "履歴書/持ち物",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -7648,7 +8566,46 @@
         "syllables": {
           "min": 77,
           "max": 117
-        }
+        },
+        "concepts": [
+          {
+            "source": "会費/月額",
+            "terms": [
+              "会費",
+              "月額",
+              "月会費",
+              "入会金",
+              "利用料金",
+              "料金",
+              "費用",
+              "金額",
+              "代金",
+              "受講料"
+            ]
+          },
+          {
+            "source": "トレーナー/プログラム",
+            "terms": [
+              "トレーナー",
+              "インストラクター",
+              "指導",
+              "プログラム",
+              "トレーニング"
+            ]
+          },
+          {
+            "source": "営業時間/駐車場",
+            "terms": [
+              "営業時間",
+              "開店",
+              "閉店",
+              "開いて",
+              "夜遅くまで",
+              "駐車場",
+              "駐車"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -7795,7 +8752,25 @@
         "syllables": {
           "min": 84,
           "max": 124
-        }
+        },
+        "concepts": [
+          {
+            "source": "家賃/管理費",
+            "terms": []
+          },
+          {
+            "source": "徒歩/駅",
+            "terms": [
+              "バス",
+              "自転車",
+              "徒歩"
+            ]
+          },
+          {
+            "source": "内見/即入居",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -7942,7 +8917,51 @@
         "syllables": {
           "min": 92,
           "max": 115
-        }
+        },
+        "concepts": [
+          {
+            "source": "費用/受講料",
+            "terms": [
+              "会費",
+              "月額",
+              "月会費",
+              "入会金",
+              "利用料金",
+              "料金",
+              "費用",
+              "金額",
+              "代金",
+              "受講料"
+            ]
+          },
+          {
+            "source": "授業時間/レベル",
+            "terms": [
+              "授業時間",
+              "クラス",
+              "レベル"
+            ]
+          },
+          {
+            "source": "テキスト/振り替え",
+            "terms": [
+              "アプリ",
+              "文法",
+              "文型",
+              "単語",
+              "復習",
+              "字幕",
+              "聞き取り",
+              "ノート",
+              "教科書",
+              "テキスト",
+              "勉強",
+              "学習",
+              "振り替え",
+              "代わり"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -8070,7 +9089,36 @@
         "syllables": {
           "min": 88,
           "max": 113
-        }
+        },
+        "concepts": [
+          {
+            "source": "料金",
+            "terms": [
+              "会費",
+              "月額",
+              "月会費",
+              "入会金",
+              "利用料金",
+              "料金",
+              "費用",
+              "金額",
+              "代金",
+              "受講料"
+            ]
+          },
+          {
+            "source": "保険",
+            "terms": []
+          },
+          {
+            "source": "ナビ/返却場所",
+            "terms": [
+              "地図",
+              "経路",
+              "ナビ"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -8206,7 +9254,32 @@
         "syllables": {
           "min": 86,
           "max": 135
-        }
+        },
+        "concepts": [
+          {
+            "source": "会費",
+            "terms": [
+              "会費",
+              "月額",
+              "月会費",
+              "入会金",
+              "利用料金",
+              "料金",
+              "費用",
+              "金額",
+              "代金",
+              "受講料"
+            ]
+          },
+          {
+            "source": "活動頻度/日時",
+            "terms": []
+          },
+          {
+            "source": "初心者/手続き",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -8341,7 +9414,21 @@
         "syllables": {
           "min": 91,
           "max": 116
-        }
+        },
+        "concepts": [
+          {
+            "source": "予約日",
+            "terms": []
+          },
+          {
+            "source": "注意事項/絶食",
+            "terms": []
+          },
+          {
+            "source": "時間/結果",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -8490,7 +9577,52 @@
         "syllables": {
           "min": 85,
           "max": 120
-        }
+        },
+        "concepts": [
+          {
+            "source": "料金/一泊",
+            "terms": [
+              "会費",
+              "月額",
+              "月会費",
+              "入会金",
+              "利用料金",
+              "料金",
+              "費用",
+              "金額",
+              "代金",
+              "受講料"
+            ]
+          },
+          {
+            "source": "朝食/食事",
+            "terms": [
+              "パン",
+              "ご飯",
+              "ごはん",
+              "味噌汁",
+              "みそ汁",
+              "朝食",
+              "朝ごはん",
+              "おにぎり",
+              "果物",
+              "ヨーグルト",
+              "牛乳",
+              "食事"
+            ]
+          },
+          {
+            "source": "チェックイン/チェックアウト",
+            "terms": []
+          },
+          {
+            "source": "Wi-Fi/駐車場",
+            "terms": [
+              "駐車場",
+              "駐車"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -8634,7 +9766,35 @@
         "syllables": {
           "min": 75,
           "max": 97
-        }
+        },
+        "concepts": [
+          {
+            "source": "料金/参加費",
+            "terms": [
+              "会費",
+              "月額",
+              "月会費",
+              "入会金",
+              "利用料金",
+              "料金",
+              "費用",
+              "金額",
+              "代金",
+              "受講料"
+            ]
+          },
+          {
+            "source": "メニュー/作る",
+            "terms": []
+          },
+          {
+            "source": "予約/キャンセル",
+            "terms": [
+              "予約",
+              "押さえ"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -8766,7 +9926,32 @@
         "syllables": {
           "min": 76,
           "max": 108
-        }
+        },
+        "concepts": [
+          {
+            "source": "料金/時間",
+            "terms": [
+              "会費",
+              "月額",
+              "月会費",
+              "入会金",
+              "利用料金",
+              "料金",
+              "費用",
+              "金額",
+              "代金",
+              "受講料"
+            ]
+          },
+          {
+            "source": "ヘルメット/保険",
+            "terms": []
+          },
+          {
+            "source": "返却/支払い",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -8895,7 +10080,32 @@
         "syllables": {
           "min": 80,
           "max": 112
-        }
+        },
+        "concepts": [
+          {
+            "source": "日時/会場",
+            "terms": []
+          },
+          {
+            "source": "料金/席",
+            "terms": [
+              "会費",
+              "月額",
+              "月会費",
+              "入会金",
+              "利用料金",
+              "料金",
+              "費用",
+              "金額",
+              "代金",
+              "受講料"
+            ]
+          },
+          {
+            "source": "受け取り/返金",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -9034,7 +10244,35 @@
         "syllables": {
           "min": 79,
           "max": 107
-        }
+        },
+        "concepts": [
+          {
+            "source": "料金/カット",
+            "terms": [
+              "会費",
+              "月額",
+              "月会費",
+              "入会金",
+              "利用料金",
+              "料金",
+              "費用",
+              "金額",
+              "代金",
+              "受講料"
+            ]
+          },
+          {
+            "source": "時間/所要",
+            "terms": []
+          },
+          {
+            "source": "予約/キャンセル",
+            "terms": [
+              "予約",
+              "押さえ"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -9174,7 +10412,32 @@
         "syllables": {
           "min": 93,
           "max": 130
-        }
+        },
+        "concepts": [
+          {
+            "source": "見積/料金",
+            "terms": [
+              "会費",
+              "月額",
+              "月会費",
+              "入会金",
+              "利用料金",
+              "料金",
+              "費用",
+              "金額",
+              "代金",
+              "受講料"
+            ]
+          },
+          {
+            "source": "梱包/作業",
+            "terms": []
+          },
+          {
+            "source": "日程/保険",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -9312,7 +10575,45 @@
         "syllables": {
           "min": 83,
           "max": 105
-        }
+        },
+        "concepts": [
+          {
+            "source": "月謝/料金",
+            "terms": [
+              "会費",
+              "月額",
+              "月会費",
+              "入会金",
+              "利用料金",
+              "料金",
+              "費用",
+              "金額",
+              "代金",
+              "受講料"
+            ]
+          },
+          {
+            "source": "食事",
+            "terms": [
+              "食事",
+              "朝ごはん",
+              "朝食"
+            ]
+          },
+          {
+            "source": "通勤/距離",
+            "terms": [
+              "通勤時間",
+              "移動",
+              "通勤",
+              "通学"
+            ]
+          },
+          {
+            "source": "ルール/門限",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -9451,7 +10752,24 @@
         "syllables": {
           "min": 90,
           "max": 131
-        }
+        },
+        "concepts": [
+          {
+            "source": "身分証/書類",
+            "terms": []
+          },
+          {
+            "source": "冊数/期間",
+            "terms": []
+          },
+          {
+            "source": "延滞/予約",
+            "terms": [
+              "予約",
+              "押さえ"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -9591,7 +10909,32 @@
         "syllables": {
           "min": 83,
           "max": 102
-        }
+        },
+        "concepts": [
+          {
+            "source": "月額/基本料",
+            "terms": [
+              "会費",
+              "月額",
+              "月会費",
+              "入会金",
+              "利用料金",
+              "料金",
+              "費用",
+              "金額",
+              "代金",
+              "受講料"
+            ]
+          },
+          {
+            "source": "データ/通話",
+            "terms": []
+          },
+          {
+            "source": "契約/解約",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -9731,7 +11074,35 @@
         "syllables": {
           "min": 87,
           "max": 120
-        }
+        },
+        "concepts": [
+          {
+            "source": "料金/挙式",
+            "terms": [
+              "会費",
+              "月額",
+              "月会費",
+              "入会金",
+              "利用料金",
+              "料金",
+              "費用",
+              "金額",
+              "代金",
+              "受講料"
+            ]
+          },
+          {
+            "source": "人数/披露宴",
+            "terms": []
+          },
+          {
+            "source": "予約/申込金",
+            "terms": [
+              "予約",
+              "押さえ"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -9881,7 +11252,47 @@
         "syllables": {
           "min": 232,
           "max": 288
-        }
+        },
+        "concepts": [
+          {
+            "source": "カフェ",
+            "terms": [
+              "カフェ",
+              "喫茶",
+              "喫茶店"
+            ]
+          },
+          {
+            "source": "財布",
+            "terms": [
+              "財布",
+              "サイフ",
+              "会計"
+            ]
+          },
+          {
+            "source": "忘れる/ない",
+            "terms": [
+              "忘れる",
+              "見当たら"
+            ]
+          },
+          {
+            "source": "スマホ/決済",
+            "terms": [
+              "スマホ",
+              "携帯",
+              "決済"
+            ]
+          },
+          {
+            "source": "安心",
+            "terms": [
+              "安心",
+              "ほっと"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -10088,7 +11499,33 @@
         "syllables": {
           "min": 242,
           "max": 281
-        }
+        },
+        "concepts": [
+          {
+            "source": "図書館",
+            "terms": [
+              "図書館",
+              "本棚",
+              "閲覧"
+            ]
+          },
+          {
+            "source": "大切な書類",
+            "terms": []
+          },
+          {
+            "source": "紛失/なくす",
+            "terms": []
+          },
+          {
+            "source": "届ける/保管",
+            "terms": []
+          },
+          {
+            "source": "お礼",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -10291,7 +11728,29 @@
         "syllables": {
           "min": 246,
           "max": 272
-        }
+        },
+        "concepts": [
+          {
+            "source": "タクシー乗り場",
+            "terms": []
+          },
+          {
+            "source": "行列/並ぶ",
+            "terms": []
+          },
+          {
+            "source": "お年寄り/おばあさん",
+            "terms": []
+          },
+          {
+            "source": "譲る",
+            "terms": []
+          },
+          {
+            "source": "感謝",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -10493,7 +11952,41 @@
         "syllables": {
           "min": 242,
           "max": 264
-        }
+        },
+        "concepts": [
+          {
+            "source": "寝坊/二度寝",
+            "terms": [
+              "寝坊",
+              "目覚まし",
+              "朝遅く"
+            ]
+          },
+          {
+            "source": "急いで/走る",
+            "terms": [
+              "急いで",
+              "あわてて",
+              "走る"
+            ]
+          },
+          {
+            "source": "電車/駅",
+            "terms": [
+              "電車",
+              "地下鉄",
+              "列車"
+            ]
+          },
+          {
+            "source": "会社/間に合う",
+            "terms": [
+              "会社",
+              "始業",
+              "間に合"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -10695,7 +12188,29 @@
         "syllables": {
           "min": 269,
           "max": 280
-        }
+        },
+        "concepts": [
+          {
+            "source": "料理/自炊",
+            "terms": []
+          },
+          {
+            "source": "焦げる/失敗",
+            "terms": []
+          },
+          {
+            "source": "スマホ/出前・デリバリー",
+            "terms": [
+              "スマホ",
+              "携帯",
+              "決済"
+            ]
+          },
+          {
+            "source": "ピザ/食べる",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -10889,7 +12404,25 @@
         "syllables": {
           "min": 250,
           "max": 280
-        }
+        },
+        "concepts": [
+          {
+            "source": "外国人観光客",
+            "terms": []
+          },
+          {
+            "source": "迷う",
+            "terms": []
+          },
+          {
+            "source": "声をかける/案内",
+            "terms": []
+          },
+          {
+            "source": "記念写真/感謝",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -11096,7 +12629,32 @@
         "syllables": {
           "min": 250,
           "max": 297
-        }
+        },
+        "concepts": [
+          {
+            "source": "晴れて/天気/快晴",
+            "terms": []
+          },
+          {
+            "source": "雨",
+            "terms": []
+          },
+          {
+            "source": "コンビニ",
+            "terms": [
+              "コンビニ",
+              "近くの店"
+            ]
+          },
+          {
+            "source": "傘",
+            "terms": []
+          },
+          {
+            "source": "買う/購入",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -11298,7 +12856,30 @@
         "syllables": {
           "min": 250,
           "max": 282
-        }
+        },
+        "concepts": [
+          {
+            "source": "居眠り/眠って",
+            "terms": []
+          },
+          {
+            "source": "乗り過ごす/駅",
+            "terms": []
+          },
+          {
+            "source": "降りて",
+            "terms": []
+          },
+          {
+            "source": "乗り換えて/戻って/移動",
+            "terms": [
+              "通勤時間",
+              "移動",
+              "通勤",
+              "通学"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -11505,7 +13086,36 @@
         "syllables": {
           "min": 280,
           "max": 291
-        }
+        },
+        "concepts": [
+          {
+            "source": "公園/ベンチ",
+            "terms": []
+          },
+          {
+            "source": "財布",
+            "terms": [
+              "財布",
+              "サイフ",
+              "会計"
+            ]
+          },
+          {
+            "source": "忘れる",
+            "terms": [
+              "忘れる",
+              "見当たら"
+            ]
+          },
+          {
+            "source": "届ける/返す/戻って",
+            "terms": []
+          },
+          {
+            "source": "お礼",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -11720,7 +13330,33 @@
         "syllables": {
           "min": 247,
           "max": 306
-        }
+        },
+        "concepts": [
+          {
+            "source": "スマホ/スマートフォン",
+            "terms": [
+              "スマホ",
+              "携帯",
+              "決済"
+            ]
+          },
+          {
+            "source": "落とす/落ち",
+            "terms": []
+          },
+          {
+            "source": "画面/割れる/ひび",
+            "terms": []
+          },
+          {
+            "source": "修理",
+            "terms": []
+          },
+          {
+            "source": "直って/綺麗",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -11931,7 +13567,29 @@
         "syllables": {
           "min": 228,
           "max": 254
-        }
+        },
+        "concepts": [
+          {
+            "source": "ケーキ",
+            "terms": []
+          },
+          {
+            "source": "買う/購入/受け取",
+            "terms": []
+          },
+          {
+            "source": "転びそう",
+            "terms": []
+          },
+          {
+            "source": "無事",
+            "terms": []
+          },
+          {
+            "source": "誕生日/お祝い/パーティー",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -12146,7 +13804,29 @@
         "syllables": {
           "min": 238,
           "max": 267
-        }
+        },
+        "concepts": [
+          {
+            "source": "ゴミ",
+            "terms": []
+          },
+          {
+            "source": "日/曜日",
+            "terms": []
+          },
+          {
+            "source": "間違い/勘違い/間違えた",
+            "terms": []
+          },
+          {
+            "source": "管理人",
+            "terms": []
+          },
+          {
+            "source": "出し直す/分ける/出し",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -12361,7 +14041,43 @@
         "syllables": {
           "min": 157,
           "max": 163
-        }
+        },
+        "concepts": [
+          {
+            "source": "賛成/反対",
+            "terms": [
+              "賛成",
+              "反対",
+              "導入"
+            ]
+          },
+          {
+            "source": "通勤時間",
+            "terms": [
+              "通勤時間",
+              "移動",
+              "通勤",
+              "通学"
+            ]
+          },
+          {
+            "source": "効率",
+            "terms": [
+              "効率",
+              "集中",
+              "生産性"
+            ]
+          },
+          {
+            "source": "コミュニケーション",
+            "terms": [
+              "コミュニケーション",
+              "同僚",
+              "チーム",
+              "顔を合わせ"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -12517,7 +14233,21 @@
         "syllables": {
           "min": 154,
           "max": 162
-        }
+        },
+        "concepts": [
+          {
+            "source": "選択(紙/電子)",
+            "terms": []
+          },
+          {
+            "source": "持ち運び/便利",
+            "terms": []
+          },
+          {
+            "source": "質感/目",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -12657,7 +14387,25 @@
         "syllables": {
           "min": 156,
           "max": 166
-        }
+        },
+        "concepts": [
+          {
+            "source": "少子高齢化",
+            "terms": []
+          },
+          {
+            "source": "労働力不足",
+            "terms": []
+          },
+          {
+            "source": "若者の雇用",
+            "terms": []
+          },
+          {
+            "source": "社会保障",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -12818,7 +14566,29 @@
         "syllables": {
           "min": 140,
           "max": 170
-        }
+        },
+        "concepts": [
+          {
+            "source": "繋がり",
+            "terms": [
+              "繋がり",
+              "やり取り",
+              "画面越し"
+            ]
+          },
+          {
+            "source": "希薄化/疲れ",
+            "terms": []
+          },
+          {
+            "source": "比較",
+            "terms": []
+          },
+          {
+            "source": "リアルなコミュニケーション",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -12969,7 +14739,25 @@
         "syllables": {
           "min": 151,
           "max": 171
-        }
+        },
+        "concepts": [
+          {
+            "source": "早期学習",
+            "terms": []
+          },
+          {
+            "source": "国際化/グローバル",
+            "terms": []
+          },
+          {
+            "source": "母国語",
+            "terms": []
+          },
+          {
+            "source": "負担",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -13124,7 +14912,29 @@
         "syllables": {
           "min": 155,
           "max": 163
-        }
+        },
+        "concepts": [
+          {
+            "source": "賛成/反対",
+            "terms": [
+              "賛成",
+              "反対",
+              "導入"
+            ]
+          },
+          {
+            "source": "効率化",
+            "terms": []
+          },
+          {
+            "source": "アイデア",
+            "terms": []
+          },
+          {
+            "source": "依存/ファクトチェック",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -13278,7 +15088,25 @@
         "syllables": {
           "min": 145,
           "max": 162
-        }
+        },
+        "concepts": [
+          {
+            "source": "利便性",
+            "terms": []
+          },
+          {
+            "source": "スピーディー",
+            "terms": []
+          },
+          {
+            "source": "停電/システム障害",
+            "terms": []
+          },
+          {
+            "source": "高齢者",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -13426,7 +15254,33 @@
         "syllables": {
           "min": 147,
           "max": 158
-        }
+        },
+        "concepts": [
+          {
+            "source": "賛成/反対",
+            "terms": [
+              "賛成",
+              "反対",
+              "導入"
+            ]
+          },
+          {
+            "source": "ワークライフバランス",
+            "terms": []
+          },
+          {
+            "source": "生産性",
+            "terms": [
+              "効率",
+              "集中",
+              "生産性"
+            ]
+          },
+          {
+            "source": "減給/労働時間",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -13599,7 +15453,25 @@
         "syllables": {
           "min": 153,
           "max": 171
-        }
+        },
+        "concepts": [
+          {
+            "source": "紙の本",
+            "terms": []
+          },
+          {
+            "source": "電子書籍",
+            "terms": []
+          },
+          {
+            "source": "便利/持ち運び/持ち運べ",
+            "terms": []
+          },
+          {
+            "source": "目/質感",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -13773,7 +15645,48 @@
         "syllables": {
           "min": 167,
           "max": 171
-        }
+        },
+        "concepts": [
+          {
+            "source": "一人暮らし",
+            "terms": [
+              "一人暮らし",
+              "親元",
+              "実家"
+            ]
+          },
+          {
+            "source": "実家",
+            "terms": [
+              "一人暮らし",
+              "親元",
+              "実家"
+            ]
+          },
+          {
+            "source": "自由",
+            "terms": [
+              "自由",
+              "自分の時間"
+            ]
+          },
+          {
+            "source": "家事",
+            "terms": [
+              "家事",
+              "掃除",
+              "片付け",
+              "食事の準備"
+            ]
+          },
+          {
+            "source": "生活費/節約",
+            "terms": [
+              "生活費",
+              "節約"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -13948,7 +15861,33 @@
         "syllables": {
           "min": 146,
           "max": 169
-        }
+        },
+        "concepts": [
+          {
+            "source": "公共交通/電車",
+            "terms": [
+              "電車",
+              "地下鉄",
+              "列車"
+            ]
+          },
+          {
+            "source": "車",
+            "terms": []
+          },
+          {
+            "source": "渋滞",
+            "terms": []
+          },
+          {
+            "source": "維持費",
+            "terms": []
+          },
+          {
+            "source": "環境/二酸化炭素/ガソリン",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -14111,7 +16050,29 @@
         "syllables": {
           "min": 149,
           "max": 157
-        }
+        },
+        "concepts": [
+          {
+            "source": "キャッシュレス",
+            "terms": []
+          },
+          {
+            "source": "現金",
+            "terms": []
+          },
+          {
+            "source": "便利/ポイント",
+            "terms": []
+          },
+          {
+            "source": "使いすぎ",
+            "terms": []
+          },
+          {
+            "source": "管理",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -14280,7 +16241,38 @@
         "syllables": {
           "min": 143,
           "max": 148
-        }
+        },
+        "concepts": [
+          {
+            "source": "オンライン",
+            "terms": []
+          },
+          {
+            "source": "対面",
+            "terms": []
+          },
+          {
+            "source": "移動/場所",
+            "terms": [
+              "通勤時間",
+              "移動",
+              "通勤",
+              "通学"
+            ]
+          },
+          {
+            "source": "集中",
+            "terms": [
+              "効率",
+              "集中",
+              "生産性"
+            ]
+          },
+          {
+            "source": "交流",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -14443,7 +16435,33 @@
         "syllables": {
           "min": 139,
           "max": 160
-        }
+        },
+        "concepts": [
+          {
+            "source": "ペット",
+            "terms": []
+          },
+          {
+            "source": "癒やし/家族",
+            "terms": [
+              "家族",
+              "家の人",
+              "親子"
+            ]
+          },
+          {
+            "source": "世話",
+            "terms": []
+          },
+          {
+            "source": "責任",
+            "terms": []
+          },
+          {
+            "source": "医療費",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -14633,7 +16651,43 @@
         "syllables": {
           "min": 150,
           "max": 161
-        }
+        },
+        "concepts": [
+          {
+            "source": "テレワーク",
+            "terms": []
+          },
+          {
+            "source": "通勤",
+            "terms": [
+              "通勤時間",
+              "移動",
+              "通勤",
+              "通学"
+            ]
+          },
+          {
+            "source": "生産性",
+            "terms": [
+              "効率",
+              "集中",
+              "生産性"
+            ]
+          },
+          {
+            "source": "コミュニケーション",
+            "terms": [
+              "コミュニケーション",
+              "同僚",
+              "チーム",
+              "顔を合わせ"
+            ]
+          },
+          {
+            "source": "働き方/時間",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -14816,7 +16870,33 @@
         "syllables": {
           "min": 144,
           "max": 168
-        }
+        },
+        "concepts": [
+          {
+            "source": "定年延長",
+            "terms": []
+          },
+          {
+            "source": "人手不足/労働力",
+            "terms": []
+          },
+          {
+            "source": "若者/若年/雇用",
+            "terms": []
+          },
+          {
+            "source": "人件費",
+            "terms": []
+          },
+          {
+            "source": "賛成/反対/必要",
+            "terms": [
+              "賛成",
+              "反対",
+              "導入"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -15019,7 +17099,29 @@
         "syllables": {
           "min": 141,
           "max": 149
-        }
+        },
+        "concepts": [
+          {
+            "source": "環境/地球",
+            "terms": []
+          },
+          {
+            "source": "使い捨て",
+            "terms": []
+          },
+          {
+            "source": "規制",
+            "terms": []
+          },
+          {
+            "source": "不便/利便",
+            "terms": []
+          },
+          {
+            "source": "意識/文化/必要",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -15218,7 +17320,29 @@
         "syllables": {
           "min": 140,
           "max": 167
-        }
+        },
+        "concepts": [
+          {
+            "source": "AI",
+            "terms": []
+          },
+          {
+            "source": "単純/自動化",
+            "terms": []
+          },
+          {
+            "source": "新しい仕事/雇用",
+            "terms": []
+          },
+          {
+            "source": "創造",
+            "terms": []
+          },
+          {
+            "source": "学び/もてなす",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -15404,7 +17528,33 @@
         "syllables": {
           "min": 167,
           "max": 171
-        }
+        },
+        "concepts": [
+          {
+            "source": "週休3日制",
+            "terms": []
+          },
+          {
+            "source": "賛成/期待",
+            "terms": [
+              "賛成",
+              "反対",
+              "導入"
+            ]
+          },
+          {
+            "source": "休養/リフレッシュ",
+            "terms": []
+          },
+          {
+            "source": "給料/給与",
+            "terms": []
+          },
+          {
+            "source": "懸念/心配",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -15571,7 +17721,29 @@
         "syllables": {
           "min": 143,
           "max": 166
-        }
+        },
+        "concepts": [
+          {
+            "source": "観光客/インバウンド",
+            "terms": []
+          },
+          {
+            "source": "経済",
+            "terms": []
+          },
+          {
+            "source": "ゴミ/騒音",
+            "terms": []
+          },
+          {
+            "source": "分散",
+            "terms": []
+          },
+          {
+            "source": "対策",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -15763,7 +17935,35 @@
         "syllables": {
           "min": 159,
           "max": 163
-        }
+        },
+        "concepts": [
+          {
+            "source": "都市",
+            "terms": []
+          },
+          {
+            "source": "田舎",
+            "terms": []
+          },
+          {
+            "source": "便利/交通",
+            "terms": []
+          },
+          {
+            "source": "自然/静か",
+            "terms": [
+              "静か",
+              "黙って"
+            ]
+          },
+          {
+            "source": "生活費",
+            "terms": [
+              "生活費",
+              "節約"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -15954,7 +18154,34 @@
         "syllables": {
           "min": 165,
           "max": 169
-        }
+        },
+        "concepts": [
+          {
+            "source": "ネット通販",
+            "terms": []
+          },
+          {
+            "source": "店舗",
+            "terms": []
+          },
+          {
+            "source": "便利/届く",
+            "terms": []
+          },
+          {
+            "source": "実物/試着",
+            "terms": [
+              "サイズ",
+              "色違い",
+              "試着",
+              "予算"
+            ]
+          },
+          {
+            "source": "送料/時間",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -16142,7 +18369,37 @@
         "syllables": {
           "min": 138,
           "max": 163
-        }
+        },
+        "concepts": [
+          {
+            "source": "朝",
+            "terms": []
+          },
+          {
+            "source": "夜",
+            "terms": []
+          },
+          {
+            "source": "集中",
+            "terms": [
+              "効率",
+              "集中",
+              "生産性"
+            ]
+          },
+          {
+            "source": "生活リズム/眠り",
+            "terms": []
+          },
+          {
+            "source": "効率",
+            "terms": [
+              "効率",
+              "集中",
+              "生産性"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -16316,7 +18573,35 @@
         "syllables": {
           "min": 157,
           "max": 171
-        }
+        },
+        "concepts": [
+          {
+            "source": "外食",
+            "terms": []
+          },
+          {
+            "source": "自炊",
+            "terms": []
+          },
+          {
+            "source": "便利/時間",
+            "terms": []
+          },
+          {
+            "source": "節約/お金",
+            "terms": [
+              "生活費",
+              "節約"
+            ]
+          },
+          {
+            "source": "健康/栄養",
+            "terms": [
+              "健康",
+              "飲み物を減ら"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -16501,7 +18786,33 @@
         "syllables": {
           "min": 148,
           "max": 167
-        }
+        },
+        "concepts": [
+          {
+            "source": "本",
+            "terms": []
+          },
+          {
+            "source": "動画",
+            "terms": []
+          },
+          {
+            "source": "理解/分かりやすい",
+            "terms": []
+          },
+          {
+            "source": "集中/繰り返し",
+            "terms": [
+              "効率",
+              "集中",
+              "生産性"
+            ]
+          },
+          {
+            "source": "理由",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -16669,7 +18980,29 @@
         "syllables": {
           "min": 138,
           "max": 162
-        }
+        },
+        "concepts": [
+          {
+            "source": "大企業",
+            "terms": []
+          },
+          {
+            "source": "スタートアップ",
+            "terms": []
+          },
+          {
+            "source": "安定/福利厚生",
+            "terms": []
+          },
+          {
+            "source": "成長/裁量",
+            "terms": []
+          },
+          {
+            "source": "リスク/倒産",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -16830,7 +19163,43 @@
         "syllables": {
           "min": 152,
           "max": 164
-        }
+        },
+        "concepts": [
+          {
+            "source": "一人旅",
+            "terms": []
+          },
+          {
+            "source": "団体旅行",
+            "terms": []
+          },
+          {
+            "source": "自由/日程",
+            "terms": [
+              "自由",
+              "自分の時間"
+            ]
+          },
+          {
+            "source": "安全/案内",
+            "terms": []
+          },
+          {
+            "source": "費用/割引",
+            "terms": [
+              "会費",
+              "月額",
+              "月会費",
+              "入会金",
+              "利用料金",
+              "料金",
+              "費用",
+              "金額",
+              "代金",
+              "受講料"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -17018,7 +19387,32 @@
         "syllables": {
           "min": 153,
           "max": 170
-        }
+        },
+        "concepts": [
+          {
+            "source": "会社員",
+            "terms": []
+          },
+          {
+            "source": "フリーランス",
+            "terms": []
+          },
+          {
+            "source": "安定/給料",
+            "terms": []
+          },
+          {
+            "source": "自由/時間",
+            "terms": [
+              "自由",
+              "自分の時間"
+            ]
+          },
+          {
+            "source": "リスク/収入",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -17221,7 +19615,29 @@
         "syllables": {
           "min": 148,
           "max": 165
-        }
+        },
+        "concepts": [
+          {
+            "source": "賃貸",
+            "terms": []
+          },
+          {
+            "source": "持ち家",
+            "terms": []
+          },
+          {
+            "source": "初期費用/家賃",
+            "terms": []
+          },
+          {
+            "source": "資産/ローン",
+            "terms": []
+          },
+          {
+            "source": "引っ越し/自由度",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -17418,7 +19834,47 @@
         "syllables": {
           "min": 150,
           "max": 165
-        }
+        },
+        "concepts": [
+          {
+            "source": "制服",
+            "terms": []
+          },
+          {
+            "source": "賛成/反対",
+            "terms": [
+              "賛成",
+              "反対",
+              "導入"
+            ]
+          },
+          {
+            "source": "平等/差別",
+            "terms": []
+          },
+          {
+            "source": "個性/自由",
+            "terms": [
+              "自由",
+              "自分の時間"
+            ]
+          },
+          {
+            "source": "経済/費用",
+            "terms": [
+              "会費",
+              "月額",
+              "月会費",
+              "入会金",
+              "利用料金",
+              "料金",
+              "費用",
+              "金額",
+              "代金",
+              "受講料"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -17528,7 +19984,21 @@
         "syllables": {
           "min": 15,
           "max": 19
-        }
+        },
+        "concepts": [
+          {
+            "source": "いいね",
+            "terms": []
+          },
+          {
+            "source": "行こう",
+            "terms": []
+          },
+          {
+            "source": "食堂",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -17636,7 +20106,35 @@
         "syllables": {
           "min": 25,
           "max": 29
-        }
+        },
+        "concepts": [
+          {
+            "source": "ごめん",
+            "terms": [
+              "残念",
+              "ごめん",
+              "ごめんなさい",
+              "申し訳"
+            ]
+          },
+          {
+            "source": "用事",
+            "terms": [
+              "先約",
+              "用事",
+              "シフト"
+            ]
+          },
+          {
+            "source": "また今度",
+            "terms": [
+              "次回",
+              "別の日",
+              "別の週末",
+              "また今度"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -17740,7 +20238,27 @@
         "syllables": {
           "min": 22,
           "max": 26
-        }
+        },
+        "concepts": [
+          {
+            "source": "店内",
+            "terms": [
+              "店内",
+              "イートイン"
+            ]
+          },
+          {
+            "source": "こちら",
+            "terms": []
+          },
+          {
+            "source": "お願い",
+            "terms": [
+              "お願い",
+              "いただきます"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -17844,7 +20362,21 @@
         "syllables": {
           "min": 20,
           "max": 24
-        }
+        },
+        "concepts": [
+          {
+            "source": "新宿",
+            "terms": []
+          },
+          {
+            "source": "まで",
+            "terms": []
+          },
+          {
+            "source": "乗り換え",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -17948,7 +20480,21 @@
         "syllables": {
           "min": 20,
           "max": 24
-        }
+        },
+        "concepts": [
+          {
+            "source": "もう",
+            "terms": []
+          },
+          {
+            "source": "終わった",
+            "terms": []
+          },
+          {
+            "source": "まだ",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -18056,7 +20602,25 @@
         "syllables": {
           "min": 39,
           "max": 43
-        }
+        },
+        "concepts": [
+          {
+            "source": "すみません",
+            "terms": []
+          },
+          {
+            "source": "用事",
+            "terms": [
+              "先約",
+              "用事",
+              "シフト"
+            ]
+          },
+          {
+            "source": "次",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -18164,7 +20728,26 @@
         "syllables": {
           "min": 32,
           "max": 36
-        }
+        },
+        "concepts": [
+          {
+            "source": "ご迷惑",
+            "terms": []
+          },
+          {
+            "source": "申し訳",
+            "terms": [
+              "残念",
+              "ごめん",
+              "ごめんなさい",
+              "申し訳"
+            ]
+          },
+          {
+            "source": "気をつけ",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -18268,7 +20851,24 @@
         "syllables": {
           "min": 31,
           "max": 37
-        }
+        },
+        "concepts": [
+          {
+            "source": "別の",
+            "terms": []
+          },
+          {
+            "source": "おすすめ",
+            "terms": [
+              "おすすめ",
+              "喜ばれ"
+            ]
+          },
+          {
+            "source": "ありますか",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -18372,7 +20972,27 @@
         "syllables": {
           "min": 35,
           "max": 39
-        }
+        },
+        "concepts": [
+          {
+            "source": "禁煙",
+            "terms": []
+          },
+          {
+            "source": "お願い",
+            "terms": [
+              "お願い",
+              "いただきます"
+            ]
+          },
+          {
+            "source": "静か",
+            "terms": [
+              "静か",
+              "黙って"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -18480,7 +21100,21 @@
         "syllables": {
           "min": 34,
           "max": 38
-        }
+        },
+        "concepts": [
+          {
+            "source": "大丈夫",
+            "terms": []
+          },
+          {
+            "source": "代わる",
+            "terms": []
+          },
+          {
+            "source": "金曜日",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -18597,7 +21231,29 @@
         "syllables": {
           "min": 35,
           "max": 39
-        }
+        },
+        "concepts": [
+          {
+            "source": "すみません",
+            "terms": []
+          },
+          {
+            "source": "遅刻",
+            "terms": []
+          },
+          {
+            "source": "電車",
+            "terms": [
+              "電車",
+              "地下鉄",
+              "列車"
+            ]
+          },
+          {
+            "source": "以後",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -18701,7 +21357,21 @@
         "syllables": {
           "min": 33,
           "max": 39
-        }
+        },
+        "concepts": [
+          {
+            "source": "三時",
+            "terms": []
+          },
+          {
+            "source": "可能",
+            "terms": []
+          },
+          {
+            "source": "問題ございません",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -18809,7 +21479,21 @@
         "syllables": {
           "min": 26,
           "max": 48
-        }
+        },
+        "concepts": [
+          {
+            "source": "ありがとう",
+            "terms": []
+          },
+          {
+            "source": "励み",
+            "terms": []
+          },
+          {
+            "source": "まだ",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -18917,7 +21601,21 @@
         "syllables": {
           "min": 27,
           "max": 33
-        }
+        },
+        "concepts": [
+          {
+            "source": "熱",
+            "terms": []
+          },
+          {
+            "source": "咳",
+            "terms": []
+          },
+          {
+            "source": "三日",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -19034,7 +21732,25 @@
         "syllables": {
           "min": 39,
           "max": 50
-        }
+        },
+        "concepts": [
+          {
+            "source": "成長",
+            "terms": []
+          },
+          {
+            "source": "学べる",
+            "terms": []
+          },
+          {
+            "source": "魅力",
+            "terms": []
+          },
+          {
+            "source": "志望",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -19138,7 +21854,39 @@
         "syllables": {
           "min": 28,
           "max": 32
-        }
+        },
+        "concepts": [
+          {
+            "source": "パン",
+            "terms": [
+              "パン",
+              "ご飯",
+              "ごはん",
+              "味噌汁",
+              "みそ汁",
+              "朝食",
+              "朝ごはん",
+              "おにぎり",
+              "果物",
+              "ヨーグルト",
+              "牛乳"
+            ]
+          },
+          {
+            "source": "コーヒー",
+            "terms": [
+              "コーヒー",
+              "紅茶",
+              "牛乳",
+              "飲み物",
+              "ジュース"
+            ]
+          },
+          {
+            "source": "から",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -19242,7 +21990,29 @@
         "syllables": {
           "min": 41,
           "max": 47
-        }
+        },
+        "concepts": [
+          {
+            "source": "電車",
+            "terms": [
+              "電車",
+              "地下鉄",
+              "列車"
+            ]
+          },
+          {
+            "source": "バス",
+            "terms": [
+              "バス",
+              "自転車",
+              "徒歩"
+            ]
+          },
+          {
+            "source": "分",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -19346,7 +22116,34 @@
         "syllables": {
           "min": 27,
           "max": 36
-        }
+        },
+        "concepts": [
+          {
+            "source": "掃除",
+            "terms": [
+              "家事",
+              "掃除",
+              "片付け",
+              "食事の準備"
+            ]
+          },
+          {
+            "source": "買い物",
+            "terms": [
+              "買い物",
+              "スーパー",
+              "食材"
+            ]
+          },
+          {
+            "source": "家族",
+            "terms": [
+              "家族",
+              "家の人",
+              "親子"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -19450,7 +22247,25 @@
         "syllables": {
           "min": 28,
           "max": 35
-        }
+        },
+        "concepts": [
+          {
+            "source": "スーパー",
+            "terms": [
+              "買い物",
+              "スーパー",
+              "食材"
+            ]
+          },
+          {
+            "source": "安い",
+            "terms": []
+          },
+          {
+            "source": "から",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -19554,7 +22369,21 @@
         "syllables": {
           "min": 31,
           "max": 36
-        }
+        },
+        "concepts": [
+          {
+            "source": "寒い",
+            "terms": []
+          },
+          {
+            "source": "コート",
+            "terms": []
+          },
+          {
+            "source": "晴れ",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -19658,7 +22487,38 @@
         "syllables": {
           "min": 38,
           "max": 57
-        }
+        },
+        "concepts": [
+          {
+            "source": "アプリ",
+            "terms": [
+              "アプリ",
+              "文法",
+              "文型",
+              "単語",
+              "復習",
+              "字幕",
+              "聞き取り",
+              "ノート",
+              "教科書",
+              "テキスト",
+              "勉強",
+              "学習"
+            ]
+          },
+          {
+            "source": "毎日",
+            "terms": []
+          },
+          {
+            "source": "会話",
+            "terms": [
+              "会話",
+              "対話",
+              "話し相手"
+            ]
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -19762,7 +22622,21 @@
         "syllables": {
           "min": 38,
           "max": 50
-        }
+        },
+        "concepts": [
+          {
+            "source": "友達",
+            "terms": []
+          },
+          {
+            "source": "きっかけ",
+            "terms": []
+          },
+          {
+            "source": "から",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -19866,7 +22740,23 @@
         "syllables": {
           "min": 38,
           "max": 43
-        }
+        },
+        "concepts": [
+          {
+            "source": "散歩",
+            "terms": []
+          },
+          {
+            "source": "音楽",
+            "terms": [
+              "音楽"
+            ]
+          },
+          {
+            "source": "ため",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -19970,7 +22860,21 @@
         "syllables": {
           "min": 35,
           "max": 53
-        }
+        },
+        "concepts": [
+          {
+            "source": "秋",
+            "terms": []
+          },
+          {
+            "source": "涼しい",
+            "terms": []
+          },
+          {
+            "source": "から",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -20074,7 +22978,31 @@
         "syllables": {
           "min": 58,
           "max": 62
-        }
+        },
+        "concepts": [
+          {
+            "source": "連絡",
+            "terms": [
+              "連絡",
+              "メッセージ",
+              "メール",
+              "チャット",
+              "電話"
+            ]
+          },
+          {
+            "source": "地図",
+            "terms": [
+              "地図",
+              "経路",
+              "ナビ"
+            ]
+          },
+          {
+            "source": "少なく",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -20178,7 +23106,24 @@
         "syllables": {
           "min": 49,
           "max": 53
-        }
+        },
+        "concepts": [
+          {
+            "source": "静か",
+            "terms": [
+              "静か",
+              "黙って"
+            ]
+          },
+          {
+            "source": "公園",
+            "terms": []
+          },
+          {
+            "source": "交通",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -20286,7 +23231,28 @@
         "syllables": {
           "min": 54,
           "max": 77
-        }
+        },
+        "concepts": [
+          {
+            "source": "予約",
+            "terms": [
+              "予約",
+              "押さえ"
+            ]
+          },
+          {
+            "source": "荷物",
+            "terms": [
+              "荷物",
+              "かばん",
+              "スーツケース"
+            ]
+          },
+          {
+            "source": "まず",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -20389,7 +23355,21 @@
         "syllables": {
           "min": 44,
           "max": 53
-        }
+        },
+        "concepts": [
+          {
+            "source": "ルール",
+            "terms": []
+          },
+          {
+            "source": "趣味",
+            "terms": []
+          },
+          {
+            "source": "ため",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -20493,7 +23473,26 @@
         "syllables": {
           "min": 44,
           "max": 48
-        }
+        },
+        "concepts": [
+          {
+            "source": "好み",
+            "terms": []
+          },
+          {
+            "source": "予算",
+            "terms": [
+              "サイズ",
+              "色違い",
+              "試着",
+              "予算"
+            ]
+          },
+          {
+            "source": "基準",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {
@@ -20601,7 +23600,21 @@
         "syllables": {
           "min": 47,
           "max": 55
-        }
+        },
+        "concepts": [
+          {
+            "source": "優先",
+            "terms": []
+          },
+          {
+            "source": "予定",
+            "terms": []
+          },
+          {
+            "source": "睡眠",
+            "terms": []
+          }
+        ]
       },
       "answers": {
         "standard": {

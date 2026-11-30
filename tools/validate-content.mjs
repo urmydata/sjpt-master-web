@@ -98,6 +98,7 @@ export function validateDocument(doc, options = {}) {
     if (seen.has(id)) errors.push({ code: "duplicate-id", id, message: `duplicate id ${id}` });
     seen.add(id);
     errors.push(...structureErrors(question));
+    errors.push(...conceptErrors(question));
     errors.push(...japaneseScriptErrors(question));
     errors.push(...imageErrors(question, imageExists));
     warnings.push(...contentWarnings(question));
@@ -276,6 +277,60 @@ function structureErrors(question) {
       }
     }
   }
+  return errors;
+}
+
+function conceptErrors(question) {
+  const errors = [];
+  const id = question.id ?? "(no id)";
+  const groups = question.grading?.keyword_groups;
+  const concepts = question.grading?.concepts;
+  if (!Array.isArray(groups) || groups.length === 0) return errors;
+  if (!Array.isArray(concepts)) {
+    errors.push({ code: "missing-concepts", id, message: "grading.concepts must list synonym sets" });
+    return errors;
+  }
+  if (concepts.length !== groups.length) {
+    errors.push({
+      code: "missing-concepts",
+      id,
+      message: `grading.concepts length ${concepts.length} != keyword groups ${groups.length}`,
+    });
+  }
+  groups.forEach((group, index) => {
+    const concept = concepts[index];
+    if (!concept || concept.source !== group.source) {
+      errors.push({
+        code: "missing-concepts",
+        id,
+        message: `concepts[${index}] must follow keyword group ${group.source}`,
+      });
+      return;
+    }
+    if (!Array.isArray(concept.terms)) {
+      errors.push({ code: "missing-concepts", id, message: `concepts[${index}].terms must be an array` });
+      return;
+    }
+    const seen = new Set();
+    for (const term of concept.terms) {
+      if (typeof term !== "string" || term.replace(/\s+/g, "").length < 2) {
+        errors.push({ code: "missing-concepts", id, message: `concepts[${index}] has an empty term` });
+        continue;
+      }
+      if (seen.has(term)) {
+        errors.push({ code: "missing-concepts", id, message: `concepts[${index}] repeats ${term}` });
+      }
+      seen.add(term);
+      if (HANGUL.test(term)) {
+        errors.push({ code: "hangul", id, message: `Hangul in concepts[${index}]: ${term}` });
+      }
+      for (const token of term.match(/[A-Za-z]+/g) ?? []) {
+        if (!ALLOWED_LATIN.includes(token)) {
+          errors.push({ code: "latin", id, message: `Latin in concepts[${index}]: ${token}` });
+        }
+      }
+    }
+  });
   return errors;
 }
 

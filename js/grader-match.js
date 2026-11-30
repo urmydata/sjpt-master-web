@@ -14,7 +14,9 @@ import {
   isForeignScript,
   readingHit,
   repairKanaTranscript,
+  roleplayAdjustment,
 } from "./grader-signals.js?v=__BUILD_SHA__";
+import { fieldProfile, isOnTopicProfile, matchingConceptSources } from "./topic-fields.js?v=__BUILD_SHA__";
 
 const VERB_ENDING = new Set([..."くぐすつぬぶむるう"]);
 const SMALL_KANA = new Set([..."ゃゅょぁぃぅぇぉャュョァィゥェォ"]);
@@ -1024,12 +1026,19 @@ function travelOrPlaceGroupHit(transcript, group, tokens, tokenize) {
   return slotHits("@place", transcript, { examples: values });
 }
 
+/** Concept synonyms score half of a rubric hit. They stay in `missed`. */
+const CONCEPT_POINT_RATIO = 0.5;
+
 export function matchKeywords(question, transcript, tokens = null, tokenize = null) {
   const groups = question?.grading?.keyword_groups || [];
   const alternatives = question?.grading?.patterns?.alternatives || [];
   const patternWeight = alternatives.length ? 5 : 0;
   const keywordWeight = 20 + (alternatives.length ? 0 : 5);
   const share = groups.length ? keywordWeight / groups.length : 0;
+  const conceptTokens = tokens?.length
+    ? tokens
+    : (typeof tokenize === "function" ? tokenize(transcript) : null);
+  const conceptSources = matchingConceptSources(question, transcript, conceptTokens);
   const matched = [];
   const missed = [];
   let points = 0;
@@ -1040,6 +1049,9 @@ export function matchKeywords(question, transcript, tokens = null, tokenize = nu
     if (hit) {
       matched.push(group.source);
       points += share;
+    } else if (conceptSources.has(group.source)) {
+      missed.push(group.source);
+      points += share * CONCEPT_POINT_RATIO;
     } else {
       missed.push(group.source);
     }
@@ -1622,14 +1634,47 @@ function topicKindExpected(expected, foundKind) {
   return false;
 }
 
-function hasForeignTopicAnchor(question, transcript) {
+function hasForeignTopicAnchor(question, transcript, profile = null) {
   const expected = collectQuestionTopicKinds(question);
   const found = collectTranscriptTopicKinds(transcript);
   if (!found.size) return false;
+  let unexpected = false;
   for (const kind of found) {
-    if (!topicKindExpected(expected, kind)) return true;
+    if (!topicKindExpected(expected, kind)) unexpected = true;
   }
-  return false;
+  if (!unexpected) return false;
+  // One passing word inside an on-topic answer is not a foreign topic.
+  // The other field has to dominate, with nothing of this question's field.
+  const on = (profile?.onCount || 0) + (profile?.conceptGroupsHit || 0);
+  const off = profile?.offCount || 0;
+  if (on >= 1 && off <= on) return false;
+  return true;
+}
+
+function sentenceCount(transcript) {
+  const parts = String(transcript || "").split(/[。！？!?？?]/u).map((part) => part.trim()).filter(Boolean);
+  return parts.length;
+}
+
+/** Right shape for the task: sentences, questions, or a complete reply. Not a keyword list. */
+function taskShaped(question, transcript) {
+  const text = String(transcript || "").trim();
+  if (!text) return false;
+  const mora = estimateMora(text);
+  if (mora < 8) return false;
+  const ended = hasSentenceEnding(text) || /[？?]/.test(text) || questionCount(text) > 0;
+  if (!ended) return false;
+  const task = question?.task;
+  const subtype = question?.subtype;
+  if (task === "situation" && subtype === "three-questions") {
+    const need = Array.isArray(question?.prompts) ? question.prompts.length : 3;
+    return questionCount(text) >= Math.max(2, need - 1);
+  }
+  if (task === "story") return sentenceCount(text) >= 2 && mora >= 16;
+  if (task === "opinion") return sentenceCount(text) >= 2 || opinionCovered(text);
+  if (task === "picture-fact" || task === "explain" || task === "intro") return true;
+  if (task === "dialogue" || (task === "situation" && subtype === "speech-act")) return true;
+  return mora >= 12;
 }
 
 export function assessValidity(
@@ -1646,6 +1691,12 @@ export function assessValidity(
   if (!trimmed) return "missing";
   if (isForeignScript(trimmed)) return "invalid";
   const anchored = hasTopicAnchor(question, transcript, tokens, tokenize);
+  const profileTokens = tokens?.length
+    ? tokens
+    : (typeof tokenize === "function" ? tokenize(trimmed) : null);
+  const profile = fieldProfile(question, trimmed, profileTokens);
+  const onTopic = isOnTopicProfile(profile);
+  const shaped = taskShaped(question, trimmed);
   // Question counting runs before the list check. An unpunctuated
   // three-question answer is questions, and still has to be on topic.
   if (
@@ -1659,7 +1710,10 @@ export function assessValidity(
   if (signal?.delivery?.listLike) return "invalid";
   if (estimateMora(trimmed) < MIN_VALID_MORA && !anchored) return "invalid";
   if (!anchored) {
-    if (hasForeignTopicAnchor(question, transcript)) return "invalid";
+    if (hasForeignTopicAnchor(question, transcript, profile)) return "invalid";
+    // Missing rubric words alone are not a failed task when the answer is
+    // fluent, the right shape, and in this question's field.
+    if (shaped && onTopic) return "uncertain";
     const task = question?.task;
     const softUncertain = task === "intro"
       || task === "opinion"
@@ -1669,25 +1723,22 @@ export function assessValidity(
   const matched = matchedSources instanceof Set ? matchedSources : new Set(matchedSources || []);
   const task = question?.task;
   const groups = question?.grading?.keyword_groups || [];
+  let strict = "ok";
   if (task === "intro" || task === "opinion" || (task === "situation" && question?.subtype === "speech-act")) {
-    return "ok";
+    strict = "ok";
+  } else if (task === "picture-fact") {
+    strict = groups.some((group) => matched.has(group.source)) ? "ok" : "invalid";
+  } else if (task === "dialogue") {
+    strict = elements.covered.includes("화행") ? "ok" : "invalid";
+  } else if (task === "explain") {
+    strict = elements.covered.includes("설명") ? "ok" : "invalid";
+  } else if (task === "situation" && question?.subtype === "three-questions") {
+    strict = questionCount(transcript) > 0 ? "ok" : "invalid";
+  } else if (task === "story") {
+    strict = storyPanelsCovered(question, matched) >= 2 ? "ok" : "invalid";
   }
-  if (task === "picture-fact") {
-    return groups.some((group) => matched.has(group.source)) ? "ok" : "invalid";
-  }
-  if (task === "dialogue") {
-    return elements.covered.includes("화행") ? "ok" : "invalid";
-  }
-  if (task === "explain") {
-    return elements.covered.includes("설명") ? "ok" : "invalid";
-  }
-  if (task === "situation" && question?.subtype === "three-questions") {
-    return questionCount(transcript) > 0 ? "ok" : "invalid";
-  }
-  if (task === "story") {
-    return storyPanelsCovered(question, matched) >= 2 ? "ok" : "invalid";
-  }
-  return "ok";
+  if (strict === "invalid" && shaped && onTopic) return "uncertain";
+  return strict;
 }
 
 export function scoreElements(question, transcript, matchedSources) {
@@ -1787,7 +1838,7 @@ export function scoreAttemptV2(attempt, tokenize, analyzeJapanese) {
     keywords = { ...keywords, points: 0 };
   }
   const elements = scoreElements(question, text, keywords.matched);
-  const validity = assessValidity(
+  let validity = assessValidity(
     question,
     text,
     keywords,
@@ -1797,6 +1848,7 @@ export function scoreAttemptV2(attempt, tokenize, analyzeJapanese) {
     tokenize,
     { delivery },
   );
+  const roleplay = roleplayAdjustment(question, text);
   const deduped = dedupeUtterance(text);
   const dedupedTokens = deduped === text
     ? keywordTokens
@@ -1845,7 +1897,13 @@ export function scoreAttemptV2(attempt, tokenize, analyzeJapanese) {
     });
   if (delivery.listLike) fluency = Math.min(fluency, 6);
   const pace = speechRate(mora, attempt?.elapsedMs);
-  const levelCap = developmentCap(question, mora, delivery);
+  if (roleplay && validity !== "invalid" && validity !== "missing") validity = "uncertain";
+  let levelCap = developmentCap(question, mora, delivery);
+  let levelCapReason = levelCap ? "development" : null;
+  if (roleplay && validity !== "invalid" && validity !== "missing" && (levelCap == null || levelCap > roleplay.levelCap)) {
+    levelCap = roleplay.levelCap;
+    levelCapReason = roleplay.reason;
+  }
   return {
     mora,
     pace,
@@ -1858,6 +1916,6 @@ export function scoreAttemptV2(attempt, tokenize, analyzeJapanese) {
     fluency,
     findings,
     level_cap: levelCap,
-    level_cap_reason: levelCap ? "development" : null,
+    level_cap_reason: levelCapReason,
   };
 }
