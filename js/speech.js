@@ -269,20 +269,34 @@ function medianSmoothLevels(levels, windowMs = 200) {
   return out;
 }
 
-function adaptiveThresholdForSample(levels, index, baseThreshold) {
-  const sample = levels[index];
-  const windowMs = 2500;
-  const window = [];
-  for (let i = index; i >= 0; i -= 1) {
-    if (sample.at - levels[i].at > windowMs) break;
-    window.push(levels[i].rms);
+/** @returns {number[]} per-sample adaptive silence thresholds */
+export function adaptiveThresholdsForLevels(levels, baseThreshold) {
+  const envelopeMs = 8000;
+  const rows = levels ?? [];
+  const cap = Math.min(baseThreshold, SILENCE_THRESHOLD_CAP);
+  const thresholds = new Array(rows.length);
+  const quietPool = [];
+  const speechPool = [];
+  for (let i = 0; i < rows.length; i += 1) {
+    const sample = rows[i];
+    const probe = i > 0 ? thresholds[i - 1] : baseThreshold;
+    while (quietPool.length && sample.at - quietPool[0].at > envelopeMs) quietPool.shift();
+    while (speechPool.length && sample.at - speechPool[0].at > envelopeMs) speechPool.shift();
+    if (sample.rms < probe) quietPool.push({ rms: sample.rms, at: sample.at });
+    if (sample.rms >= baseThreshold * 1.15) speechPool.push({ rms: sample.rms, at: sample.at });
+    let next = baseThreshold;
+    if (quietPool.length) {
+      const sorted = quietPool.map((row) => row.rms).sort((a, b) => a - b);
+      next = Math.max(baseThreshold, percentileOf(sorted, 0.1) * NOISE_FLOOR_GAIN);
+    }
+    const speechMedian = medianOf(speechPool.map((row) => row.rms));
+    const ceiling = Math.max(
+      baseThreshold,
+      speechMedian > 0 ? Math.min(cap, speechMedian * 0.5) : cap,
+    );
+    thresholds[i] = Math.min(next, ceiling);
   }
-  if (!window.length) return baseThreshold;
-  const sorted = [...window].sort((a, b) => a - b);
-  const floor = percentileOf(sorted, 0.2);
-  const speech = percentileOf(sorted, 0.75);
-  const relative = speech > baseThreshold * 2 ? Math.max(baseThreshold, speech * 0.45) : baseThreshold;
-  return Math.max(baseThreshold, floor * NOISE_FLOOR_GAIN, relative);
+  return thresholds;
 }
 
 /**
@@ -297,30 +311,45 @@ export function silenceFromLevels(levels, opts = {}) {
   const useHysteresis = opts.hysteresis !== false;
   const leaveFactor = opts.leaveFactor ?? 1.3;
   const leaveHoldMs = opts.leaveHoldMs ?? 150;
+  const enterHoldMs = opts.enterHoldMs ?? 120;
   const pauseMs = [];
-  const rows = opts.smooth !== false ? medianSmoothLevels(levels) : levels ?? [];
+  const source = levels ?? [];
+  const useSmooth = opts.smooth !== false && opts.adaptive === false;
+  const rows = useSmooth ? medianSmoothLevels(source) : source;
+  const localThresholds = opts.adaptive ? adaptiveThresholdsForLevels(source, threshold) : null;
   let runStart = null;
   let inSilence = false;
   let loudSince = null;
+  let quietSince = null;
   for (let i = 0; i < rows.length; i += 1) {
     const sample = rows[i];
-    const localThreshold = opts.adaptive
-      ? adaptiveThresholdForSample(levels ?? [], i, threshold)
-      : threshold;
+    const localThreshold = localThresholds ? localThresholds[i] ?? threshold : threshold;
     const quiet = sample.rms < localThreshold;
     if (useHysteresis) {
       if (!inSilence) {
         if (quiet) {
-          inSilence = true;
-          if (runStart == null) runStart = sample.at;
-        }
+          if (quietSince == null) quietSince = sample.at;
+          const nextGap = rows[i + 1] ? rows[i + 1].at - sample.at : enterHoldMs;
+          if (sample.at - quietSince >= enterHoldMs || nextGap >= enterHoldMs) {
+            inSilence = true;
+            runStart = quietSince;
+          }
+        } else quietSince = null;
+        continue;
+      }
+      if (sample.rms >= localThreshold && sample.rms < localThreshold * leaveFactor) {
+        inSilence = false;
+        runStart = null;
+        loudSince = null;
+        quietSince = null;
         continue;
       }
       if (sample.rms >= localThreshold * leaveFactor) {
         if (loudSince == null) loudSince = sample.at;
+        const confirmedAt = sample.at;
         const nextGap = rows[i + 1] ? rows[i + 1].at - sample.at : leaveHoldMs;
-        if (sample.at - loudSince >= leaveHoldMs || nextGap >= leaveHoldMs) {
-          if (runStart != null) {
+        if (confirmedAt - loudSince >= leaveHoldMs || nextGap >= leaveHoldMs) {
+          if (runStart != null && loudSince != null) {
             const duration = loudSince - runStart;
             if (duration >= minMs) pauseMs.push(duration);
           }

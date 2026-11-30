@@ -379,6 +379,68 @@ function jitterLevel(base, at, spread = 0.3) {
   return { rms: base * factor, at };
 }
 
+function mulberry32(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function bobPauseFixture(seed = 42) {
+  const rand = mulberry32(seed);
+  const levels = [];
+  const step = 1000 / 60;
+  for (let at = 0; at <= 15000; at += step) {
+    let base = at <= 600 || (at >= 6000 && at <= 9500) ? 0.03 : 0.15;
+    levels.push({ rms: base * (0.7 + rand() * 0.6), at });
+  }
+  return levels;
+}
+
+function seededPauseFixture(seed, noise, speech, pauseMs = 3500, endMs = 15000) {
+  const rand = mulberry32(seed);
+  const step = 1000 / 60;
+  const pauseStart = 6000;
+  const pauseEnd = pauseStart + pauseMs;
+  const levels = [];
+  for (let at = 0; at <= endMs; at += step) {
+    const inPause = at >= pauseStart && at <= pauseEnd;
+    const inCal = at <= 600;
+    const base = inPause || inCal ? noise : speech;
+    const spread = inPause || inCal ? [0.5, 1] : [0.8, 1.05];
+    levels.push({ rms: base * (spread[0] + rand() * (spread[1] - spread[0])), at });
+  }
+  return levels;
+}
+
+function continuousSpeechDynamics(seed, durationMs = 20000) {
+  const rand = mulberry32(seed);
+  const step = 1000 / 60;
+  const noise = 0.028;
+  const speech = 0.17;
+  const levels = [];
+  let nextDip = 900;
+  let dipUntil = 0;
+  for (let at = 0; at <= durationMs; at += step) {
+    let base = speech;
+    if (at <= 600) base = noise;
+    else if (at >= nextDip) {
+      if (!dipUntil) dipUntil = at + 150 + rand() * 150;
+      if (at <= dipUntil) base = noise * (1 + rand() * 0.35);
+      else {
+        nextDip = at + 280 + rand() * 420;
+        dipUntil = 0;
+      }
+    }
+    levels.push({ rms: base * (0.3 + rand() * 1.2), at });
+  }
+  return levels;
+}
+
 test("desktop finals at new indices keep repeated short phrases", () => {
   let state = createRecognitionTranscriptState();
   const desktop = { userAgent: "Mozilla/5.0 (Macintosh)" };
@@ -501,6 +563,40 @@ test("jittery calibration still detects a mid-answer pause", () => {
   const pauses = detectSilence({ levels, endAt: 20000 });
   assert.equal(pauses.longPauses, 1);
   assert.ok(pauses.pauseMs[0] >= LONG_PAUSE_MS - 500);
+});
+
+test("adaptive hysteresis measures Bob pause near true duration", () => {
+  const levels = bobPauseFixture(42);
+  const pauses = detectSilence({ levels, endAt: 15000 });
+  assert.equal(pauses.longPauses, 1);
+  assert.ok(Math.abs(pauses.pauseMs[0] - 3500) <= 300);
+});
+
+test("seeded random pauses stay within 300ms across noise and speech mixes", () => {
+  const noises = [0.005, 0.03, 0.05, 0.08];
+  const speeches = [0.08, 0.12, 0.15, 0.2, 0.25];
+  let seed = 9107;
+  for (const noise of noises) {
+    for (const speech of speeches) {
+      if (speech < noise * 2) continue;
+      const levels = seededPauseFixture(seed, noise, speech);
+      seed += 17;
+      const pauses = detectSilence({ levels, endAt: 15000 });
+      assert.equal(pauses.longPauses, 1, `noise=${noise} speech=${speech}`);
+      assert.ok(
+        Math.abs(pauses.pauseMs[0] - 3500) <= 300,
+        `noise=${noise} speech=${speech} got ${pauses.pauseMs[0]}`,
+      );
+    }
+  }
+});
+
+test("continuous speech dynamics do not invent long pauses", () => {
+  for (let seed = 4400; seed < 4420; seed += 1) {
+    const levels = continuousSpeechDynamics(seed);
+    const pauses = detectSilence({ levels, endAt: 20000 });
+    assert.equal(pauses.longPauses, 0, `seed ${seed} reported ${pauses.pauseMs}`);
+  }
 });
 
 test("background chatter lets a sustained level drop count as a pause", () => {
