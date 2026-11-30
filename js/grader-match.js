@@ -1643,11 +1643,9 @@ function hasForeignTopicAnchor(question, transcript, profile = null) {
     if (!topicKindExpected(expected, kind)) unexpected = true;
   }
   if (!unexpected) return false;
-  // One passing word inside an on-topic answer is not a foreign topic.
-  // The other field has to dominate, with nothing of this question's field.
-  const on = (profile?.onCount || 0) + (profile?.conceptGroupsHit || 0);
-  const off = profile?.offCount || 0;
-  if (on >= 1 && off <= on) return false;
+  // A passing word (趣味, a season) only fails the answer when the rest
+  // is not already on this question. One overlap is not on topic.
+  if (isOnTopicProfile(profile)) return false;
   return true;
 }
 
@@ -1848,6 +1846,7 @@ export function scoreAttemptV2(attempt, tokenize, analyzeJapanese) {
     tokenize,
     { delivery },
   );
+  const anchored = hasTopicAnchor(question, text, keywordTokens, tokenize);
   const roleplay = roleplayAdjustment(question, text);
   const deduped = dedupeUtterance(text);
   const dedupedTokens = deduped === text
@@ -1903,6 +1902,12 @@ export function scoreAttemptV2(attempt, tokenize, analyzeJapanese) {
   if (roleplay && validity !== "invalid" && validity !== "missing" && (levelCap == null || levelCap > roleplay.levelCap)) {
     levelCap = roleplay.levelCap;
     levelCapReason = roleplay.reason;
+  }
+  // Missing the rubric keywords can be uncertain, but never Lv6–7.
+  // The question band still caps one level lower, in applyLevelCaps.
+  if (!anchored && validity === "uncertain" && (levelCap == null || levelCap > 5)) {
+    levelCap = 5;
+    levelCapReason = "validity_uncertain";
   }
   return {
     mora,

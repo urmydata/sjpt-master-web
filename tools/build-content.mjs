@@ -13,7 +13,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { legacyPartFromId, partForLegacyId } from "../js/bank-map.js";
-import { conceptsForKeywordGroups } from "../js/topic-fields.js";
+import { conceptsForQuestion, pruneCommonPromptConcepts } from "../js/topic-fields.js";
 
 export const LEVELS = ["초급", "중급", "상급"];
 
@@ -355,6 +355,7 @@ export function parseConnectors(text) {
  */
 export function buildDocument(markdown) {
   const questions = parseQuestions(markdown).map(finalizeQuestion);
+  pruneCommonPromptConcepts(questions);
   return { version: 2, questions };
 }
 
@@ -438,7 +439,7 @@ export function finalizeQuestion(question) {
   if (next.grading?.keyword_groups) {
     next.grading = {
       ...next.grading,
-      concepts: conceptsForKeywordGroups(next.grading.keyword_groups),
+      concepts: conceptsForQuestion(next),
     };
   }
 

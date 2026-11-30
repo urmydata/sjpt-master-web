@@ -14,6 +14,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { LEVELS, PART_TIMING, syllableCap } from "./build-content.mjs";
 import { legacyPartFromId, partForLegacyId } from "../js/bank-map.js";
 import { estimateMora } from "../js/grader-match.js";
+import { conceptTermError } from "../js/topic-fields.js";
 
 export const ALLOWED_LATIN = ["IT", "SNS", "AI", "QR", "SJPT"];
 
@@ -290,13 +291,14 @@ function conceptErrors(question) {
     errors.push({ code: "missing-concepts", id, message: "grading.concepts must list synonym sets" });
     return errors;
   }
-  if (concepts.length !== groups.length) {
+  if (concepts.length < groups.length) {
     errors.push({
       code: "missing-concepts",
       id,
-      message: `grading.concepts length ${concepts.length} != keyword groups ${groups.length}`,
+      message: `grading.concepts length ${concepts.length} < keyword groups ${groups.length}`,
     });
   }
+  const prompt = String(question.question?.ja_tts || question.question?.ja || "").replace(/\s+/g, "");
   groups.forEach((group, index) => {
     const concept = concepts[index];
     if (!concept || concept.source !== group.source) {
@@ -317,6 +319,14 @@ function conceptErrors(question) {
         errors.push({ code: "missing-concepts", id, message: `concepts[${index}] has an empty term` });
         continue;
       }
+      const termProblem = conceptTermError(term);
+      if (termProblem === "generic" || termProblem === "phrase" || termProblem === "fragment") {
+        errors.push({
+          code: "missing-concepts",
+          id,
+          message: `concepts[${index}] term ${term} is ${termProblem}`,
+        });
+      }
       if (seen.has(term)) {
         errors.push({ code: "missing-concepts", id, message: `concepts[${index}] repeats ${term}` });
       }
@@ -331,6 +341,33 @@ function conceptErrors(question) {
       }
     }
   });
+  for (let index = groups.length; index < concepts.length; index += 1) {
+    const concept = concepts[index];
+    const term = concept?.terms?.[0];
+    if (!concept || concept.terms?.length !== 1 || concept.source !== `prompt:${term}`) {
+      errors.push({
+        code: "missing-concepts",
+        id,
+        message: `concepts[${index}] must be a prompt noun`,
+      });
+      continue;
+    }
+    if (!prompt.includes(String(term).replace(/\s+/g, ""))) {
+      errors.push({
+        code: "missing-concepts",
+        id,
+        message: `prompt concept ${term} is not in the question`,
+      });
+    }
+    const termProblem = conceptTermError(term);
+    if (termProblem) {
+      errors.push({
+        code: "missing-concepts",
+        id,
+        message: `prompt concept ${term} is ${termProblem}`,
+      });
+    }
+  }
   return errors;
 }
 

@@ -133,6 +133,50 @@ test("off-topic answers, dumps, and Hangul stay failed", async () => {
   }
 });
 
+test("same-task wrong-question model answers stay at or under main", async () => {
+  const tokenizer = await warmNodeTokenizer();
+  assert.ok(tokenizer);
+  setTokenizer(tokenizer);
+  try {
+    const groups = new Map();
+    for (const question of questions) {
+      const key = question.subtype ? `${question.task}/${question.subtype}` : question.task;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(question);
+    }
+    let probed = 0;
+    let ok = 0;
+    let uncertainHigh = 0;
+    for (const list of groups.values()) {
+      for (const target of list) {
+        for (const donor of list) {
+          if (donor.id === target.id) continue;
+          for (const tier of ["standard", "advanced"]) {
+            const text = donor.answers?.[tier]?.ja;
+            if (!text) continue;
+            const grade = gradeAnswer({
+              question: target,
+              transcript: text,
+              elapsedMs: Math.max(1000, (text.length / 4.5) * 1000),
+              answerLimitSec: target.timing.answer_sec,
+              silence: { longPauses: 0, pauseMs: [] },
+              fillers: [],
+            });
+            probed += 1;
+            if (grade.validity === "ok") ok += 1;
+            if (grade.validity === "uncertain" && grade.expected_level.level >= 5) uncertainHigh += 1;
+          }
+        }
+      }
+    }
+    const okRate = probed ? ok / probed : 0;
+    assert.ok(okRate <= 0.311, `same-task ok ${(okRate * 100).toFixed(2)}% (${ok}/${probed})`);
+    assert.ok(uncertainHigh <= 762, `same-task uncertain Lv5+ ${uncertainHigh}`);
+  } finally {
+    setTokenizer(null);
+  }
+});
+
 test("accepting a refusal, or plain speech to a clerk, stays uncertain at Lv4 or below", async () => {
   const tokenizer = await warmNodeTokenizer();
   setTokenizer(tokenizer);
