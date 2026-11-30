@@ -226,6 +226,19 @@ function countFillerMultiset(tokens) {
  */
 export function fillersFromSlot(finalText, maxInterimCounts) {
   const maxMap = maxInterimCounts instanceof Map ? maxInterimCounts : new Map();
+  const extras = interimExtrasOnly(finalText, maxMap);
+  if (finalText == null) return extras;
+  return findFillers(String(finalText)).concat(extras);
+}
+
+/**
+ * Fillers heard in interim hypotheses for a slot but not in that slot's own final text.
+ * @param {string | null} finalText
+ * @param {Map<string, number>} maxInterimCounts
+ * @returns {string[]}
+ */
+export function interimExtrasOnly(finalText, maxInterimCounts) {
+  const maxMap = maxInterimCounts instanceof Map ? maxInterimCounts : new Map();
   if (finalText == null) {
     const out = [];
     for (const [type, count] of maxMap) {
@@ -233,9 +246,8 @@ export function fillersFromSlot(finalText, maxInterimCounts) {
     }
     return out;
   }
-  const finalTokens = findFillers(String(finalText));
-  const finalCounts = countFillerMultiset(finalTokens);
-  const out = [...finalTokens];
+  const finalCounts = countFillerMultiset(findFillers(String(finalText)));
+  const out = [];
   for (const [type, maxCount] of maxMap) {
     const inFinal = finalCounts.get(type) ?? 0;
     const extra = Math.max(0, maxCount - inFinal);
@@ -245,10 +257,10 @@ export function fillersFromSlot(finalText, maxInterimCounts) {
 }
 
 /**
- * Stateless filler tally: each (recognition session, result index) slot keeps
- * committed final text and per-type interim maxima; {@link fillersFromSlot} derives counts.
+ * Filler tally: finals from merged committed transcript text; interim-only extras per slot.
  * @returns {{
  *   beginSession: () => void,
+ *   setCommittedTranscript: (text: string) => void,
  *   recordInterim: (text: string, resultIndex: number) => void,
  *   recordSlotFinal: (slotText: string, resultIndex: number) => void,
  *   joinedInterimText: () => string,
@@ -257,6 +269,7 @@ export function fillersFromSlot(finalText, maxInterimCounts) {
  */
 export function createFillerTally() {
   let sessionSeq = 0;
+  let committedTranscript = "";
   /** @type {{ session: number, index: number, finalText: string | null, interimText: string, maxInterim: Map<string, number> }[]} */
   const slots = [];
 
@@ -280,6 +293,9 @@ export function createFillerTally() {
     beginSession() {
       sessionSeq += 1;
     },
+    setCommittedTranscript(text) {
+      committedTranscript = String(text ?? "");
+    },
     recordInterim(text, resultIndex) {
       const slot = getOrCreate(sessionSeq, Number(resultIndex));
       slot.interimText = String(text ?? "");
@@ -298,27 +314,11 @@ export function createFillerTally() {
         .join("");
     },
     list() {
-      const ordered = [...slots].sort((a, b) => a.session - b.session || a.index - b.index);
-      const out = [];
-      for (let i = 0; i < ordered.length; i += 1) {
-        const slot = ordered[i];
-        const text = nfkc(slot.finalText ?? "");
-        if (text) {
-          let superseded = false;
-          for (let j = 0; j < i; j += 1) {
-            const other = ordered[j];
-            if (other.session !== slot.session) continue;
-            const prior = nfkc(other.finalText ?? "");
-            if (prior && prior.includes(text)) {
-              superseded = true;
-              break;
-            }
-          }
-          if (superseded) continue;
-        }
-        out.push(...fillersFromSlot(slot.finalText, slot.maxInterim));
-      }
-      return out;
+      const fromCommitted = findFillers(committedTranscript);
+      const extras = [...slots]
+        .sort((a, b) => a.session - b.session || a.index - b.index)
+        .flatMap((slot) => interimExtrasOnly(slot.finalText, slot.maxInterim));
+      return fromCommitted.concat(extras);
     },
   };
 }
@@ -651,7 +651,7 @@ export function startCapture(opts = {}) {
   let recognition = null;
   let rapid = 0;
   let lastStart = 0;
-  /** @type {Map<number, string>} */
+  /** @type {Map<number, { text: string, generation: number }>} */
   const inflightInterimByIndex = new Map();
   let recognitionGeneration = 0;
   let sessionCommitted = "";
@@ -763,8 +763,7 @@ export function startCapture(opts = {}) {
             deliverTranscript({ text: delta, interim: false, resultIndex: i, slotText: piece });
           }
         } else {
-          interimPieces += piece;
-          inflightInterimByIndex.set(i, piece);
+          inflightInterimByIndex.set(i, { text: piece, generation: recognitionGeneration });
           deliverTranscript({ text: piece, interim: true, resultIndex: i });
         }
       }
@@ -824,7 +823,9 @@ export function startCapture(opts = {}) {
   function flushPendingInterim() {
     const indices = [...inflightInterimByIndex.keys()].sort((a, b) => a - b);
     for (const index of indices) {
-      const pending = String(inflightInterimByIndex.get(index) ?? "").trim();
+      const entry = inflightInterimByIndex.get(index);
+      if (!entry || entry.generation !== recognitionGeneration) continue;
+      const pending = String(entry.text ?? "").trim();
       if (!pending) continue;
       deliverTranscript({
         text: pending,
@@ -834,7 +835,10 @@ export function startCapture(opts = {}) {
         flush: true,
       });
     }
-    inflightInterimByIndex.clear();
+    for (const index of indices) {
+      const entry = inflightInterimByIndex.get(index);
+      if (entry?.generation === recognitionGeneration) inflightInterimByIndex.delete(index);
+    }
   }
 
   function waitForRecognitionEnd(active) {

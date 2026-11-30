@@ -505,7 +505,7 @@ test("android path keeps one filler when a revision final arrives mid utterance"
         slotText: "今日はあとえーと、図書館です",
       });
       onTranscript({
-        text: "えーと、図書館です",
+        text: "",
         interim: false,
         resultIndex: 1,
         slotText: "えーと、図書館です",
@@ -581,6 +581,89 @@ test("stopping mid-interim counts an interim-only filler once", async () => {
   await settle();
   const attempt = session.finish();
   assert.deepEqual(attempt.fillers, ["えーと"]);
+  session.dispose();
+});
+
+test("stale interim at recognition restart counts once and is not appended at stop", async () => {
+  const timers = [];
+  let onTranscript = null;
+  const { session, clock } = harness(2, {
+    warmup() {},
+    startCapture(captureOptions) {
+      onTranscript = captureOptions.onTranscript;
+      class FakeRecognition {
+        constructor() {
+          this.n = FakeRecognition.instances.length;
+          FakeRecognition.instances.push(this);
+        }
+        start() {
+          queueMicrotask(() => {
+            if (this.n === 0) {
+              captureOptions.onTranscript?.({ text: "えーと", interim: true, resultIndex: 0 });
+              this.onend?.();
+            }
+          });
+        }
+        stop() {
+          this.onend?.();
+        }
+        abort() {
+          this.onend?.();
+        }
+        static instances = [];
+      }
+      FakeRecognition.instances = [];
+      return startCapture({
+        ...captureOptions,
+        SpeechRecognition: FakeRecognition,
+        MediaRecorder: class {
+          start() {}
+          stop() {
+            this.onstop?.();
+          }
+        },
+        AudioContext: class {
+          resume() {}
+          createMediaStreamSource() {
+            return { connect() {} };
+          }
+          createAnalyser() {
+            return { fftSize: 2048, getByteTimeDomainData() {} };
+          }
+          close() {}
+        },
+        scheduleLevel: () => 0,
+        cancelLevel: () => {},
+        setTimeout(fn) {
+          timers.push(fn);
+          return timers.length;
+        },
+        clearTimeout() {},
+      });
+    },
+    captureResult: {
+      blob: new Blob(["audio"], { type: "audio/webm" }),
+      elapsedMs: 3000,
+      levels: [],
+    },
+  });
+  session.start();
+  await settle();
+  clock.advance(LIMITS[2].prep_sec * 1000);
+  await settle();
+  timers.shift()();
+  await settle();
+  onTranscript?.({
+    text: "図書館です",
+    interim: false,
+    resultIndex: 0,
+    slotText: "図書館です",
+  });
+  clock.advance(LIMITS[2].answer_sec * 1000);
+  await settle();
+  const attempt = session.finish();
+  assert.deepEqual(attempt.fillers, ["えーと"]);
+  assert.equal(attempt.transcript, "図書館です");
   session.dispose();
 });
 

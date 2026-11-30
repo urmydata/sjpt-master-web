@@ -62,6 +62,7 @@ test("filler scan keeps elongated あの and ignores the determiner", () => {
   tally.recordInterim("えーと", 0);
   tally.recordInterim("えーと、あのー", 0);
   tally.recordSlotFinal("えーと、図書館です。", 0);
+  tally.setCommittedTranscript("えーと、図書館です。");
   assert.deepEqual(tally.list(), ["えーと", "あのー"]);
 });
 
@@ -279,9 +280,11 @@ test("capture runs ja-JP recognition with interim text and records the stream", 
   assert.equal(instances[0].lang, "ja-JP");
   assert.equal(instances[0].interimResults, true);
   assert.equal(instances[0].continuous, true);
-  instances[0].onresult({
-    resultIndex: 0,
-    results: [{ 0: { transcript: "えーと" }, isFinal: false, length: 1 }],
+  assert.doesNotThrow(() => {
+    instances[0].onresult({
+      resultIndex: 0,
+      results: [{ 0: { transcript: "えーと" }, isFinal: false, length: 1 }],
+    });
   });
   instances[0].onresult({
     resultIndex: 0,
@@ -374,6 +377,82 @@ test("stop() awaits onend and keeps interim text when Chrome has not finalized",
   assert.equal(finals[0].slotText, "七秒で止めた続き");
   assert.equal(finals[0].flush, true);
   assert.ok(RECOGNITION_END_TIMEOUT_MS >= 1000);
+});
+
+test("stop flush does not append interim from a prior recognition session", async () => {
+  const transcripts = [];
+  const instances = [];
+  const timers = [];
+  class FakeRecognition {
+    constructor() {
+      instances.push(this);
+      this.id = instances.length;
+    }
+    start() {
+      queueMicrotask(() => {
+        if (this.id === 1) {
+          this.onresult?.({
+            resultIndex: 0,
+            results: [{ 0: { transcript: "えーと" }, isFinal: false, length: 1 }],
+          });
+          this.onend?.();
+        }
+      });
+    }
+    stop() {
+      this.onend?.();
+    }
+    abort() {
+      this.onend?.();
+    }
+  }
+  const handle = startCapture({
+    stream: { id: "mic" },
+    SpeechRecognition: FakeRecognition,
+    MediaRecorder: class {
+      start() {}
+      stop() {
+        this.onstop?.();
+      }
+    },
+    AudioContext: class {
+      resume() {}
+      createMediaStreamSource() {
+        return { connect() {} };
+      }
+      createAnalyser() {
+        return { fftSize: 2048, getByteTimeDomainData() {} };
+      }
+      close() {}
+    },
+    scheduleLevel() {
+      return 0;
+    },
+    cancelLevel() {},
+    setTimeout(fn) {
+      timers.push(fn);
+      return timers.length;
+    },
+    clearTimeout() {},
+    onTranscript(info) {
+      transcripts.push(info);
+    },
+  });
+  await Promise.resolve();
+  assert.ok(transcripts.some((entry) => entry.interim && entry.text === "えーと"));
+  instances[0].onend();
+  timers.shift()();
+  await Promise.resolve();
+  instances[1].onresult?.({
+    resultIndex: 0,
+    results: [{ 0: { transcript: "図書館です" }, isFinal: true, length: 1 }],
+  });
+  await handle.stop();
+  const flushed = transcripts.filter((entry) => entry.flush);
+  assert.deepEqual(
+    flushed.map((entry) => entry.text),
+    [],
+  );
 });
 
 function jitterLevel(base, at, spread = 0.3) {
@@ -593,6 +672,7 @@ test("filler tally replaces slot text on same-index revision", () => {
   const tally = createFillerTally();
   tally.recordSlotFinal("えーと", 0);
   tally.recordSlotFinal("えーとあのーすみません", 0);
+  tally.setCommittedTranscript("えーとあのーすみません");
   assert.deepEqual(tally.list(), ["えーと", "あのー"]);
 });
 
@@ -600,39 +680,62 @@ test("filler tally keeps interim-only fillers when a final drops them", () => {
   const tally = createFillerTally();
   tally.recordInterim("えーと", 0);
   tally.recordSlotFinal("図書館です。", 0);
+  tally.setCommittedTranscript("図書館です。");
   assert.deepEqual(tally.list(), ["えーと"]);
+  tally.setCommittedTranscript("えーと、図書館です。");
   tally.recordSlotFinal("えーと、図書館です。", 0);
   assert.deepEqual(tally.list(), ["えーと"]);
 });
 
 test("filler tally keeps a later index while an earlier index finalizes", () => {
   const tally = createFillerTally();
-  tally.recordInterim("私は", 0);
   tally.recordInterim("えーと", 1);
   tally.recordSlotFinal("私は学生です", 0);
   tally.recordSlotFinal("えーと、図書館です", 1);
+  tally.setCommittedTranscript("私は学生ですえーと、図書館です");
   assert.deepEqual(tally.list(), ["えーと"]);
+});
+
+test("android cumulative stream counts one filler from merged transcript", () => {
+  const tally = createFillerTally();
+  tally.recordSlotFinal("えーと、", 0);
+  tally.recordSlotFinal("えーと、駅まで", 1);
+  tally.recordSlotFinal("えーと、駅まで行きました", 2);
+  tally.setCommittedTranscript("えーと、駅まで行きました");
+  assert.deepEqual(tally.list(), ["えーと"]);
+});
+
+test("filler tally counts a short repeated final on its own index", () => {
+  const tally = createFillerTally();
+  tally.recordSlotFinal("えーと、私は学生です", 0);
+  tally.recordSlotFinal("えーと", 1);
+  tally.setCommittedTranscript("えーと、私は学生ですえーと");
+  assert.deepEqual(tally.list(), ["えーと", "えーと"]);
 });
 
 test("filler tally counts a repeated filler across separate finals", () => {
   const tally = createFillerTally();
   tally.recordSlotFinal("えーと、図書館です。", 0);
   tally.recordSlotFinal("えーと、駅です。", 1);
+  tally.setCommittedTranscript("えーと、図書館です。えーと、駅です。");
   assert.deepEqual(tally.list(), ["えーと", "えーと"]);
 });
 
 test("filler tally counts repeated fillers across recognition sessions", () => {
   const tally = createFillerTally();
   tally.recordSlotFinal("えーと、A", 0);
+  tally.setCommittedTranscript("えーと、A");
   tally.beginSession();
   tally.recordSlotFinal("えーと、B", 0);
+  tally.setCommittedTranscript("えーと、Aえーと、B");
   assert.deepEqual(tally.list(), ["えーと", "えーと"]);
 });
 
-test("filler tally skips a slot whose final is contained in an earlier slot", () => {
+test("stale interim after restart counts once without committed text", () => {
   const tally = createFillerTally();
-  tally.recordSlotFinal("今日はあとえーと、図書館です", 0);
-  tally.recordSlotFinal("えーと、図書館です", 1);
+  tally.recordInterim("えーと", 0);
+  tally.beginSession();
+  tally.setCommittedTranscript("");
   assert.deepEqual(tally.list(), ["えーと"]);
 });
 

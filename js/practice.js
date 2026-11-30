@@ -203,13 +203,21 @@ export function createPracticeSession(question, options = {}) {
       return;
     }
     if (!Number.isFinite(resultIndex)) return;
-    tally.recordSlotFinal(info.slotText ?? info.text, resultIndex);
+    const slotText = info.slotText ?? info.text;
+    tally.recordSlotFinal(slotText, resultIndex);
     if (transcriptLocked) {
       publish({ interim: "" }, { force: true });
       return;
     }
-    if (info?.full) publish({ transcript: info.text || "", interim: "" }, { force: true });
-    else publish({ transcript: `${state.transcript || ""}${info?.text || ""}`, interim: "" }, { force: true });
+    if (info?.full) {
+      tally.setCommittedTranscript(info.text || "");
+      publish({ transcript: info.text || "", interim: "" }, { force: true });
+      return;
+    }
+    if (!info?.text) return;
+    const next = `${state.transcript || ""}${info.text}`;
+    tally.setCommittedTranscript(next);
+    publish({ transcript: next, interim: "" }, { force: true });
   }
 
   function noteRecognitionError(error) {
