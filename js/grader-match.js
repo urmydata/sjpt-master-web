@@ -1298,7 +1298,7 @@ function questionCount(transcript) {
       count += 1;
       continue;
     }
-    if (/(?:ですか|ますか|でしょうか|ませんか|のか|かな|かい)$/u.test(body)) {
+    if (/(?:です|ます|でしょう|ません)\s*か$/u.test(body) || /(?:ですか|ますか|でしょうか|ませんか|のか|かな|かい|か)$/u.test(body)) {
       count += 1;
       continue;
     }
@@ -1645,8 +1645,9 @@ export function assessValidity(
   const trimmed = String(transcript || "").trim();
   if (!trimmed) return "missing";
   if (isForeignScript(trimmed)) return "invalid";
-  if (signal?.delivery?.listLike) return "invalid";
   const anchored = hasTopicAnchor(question, transcript, tokens, tokenize);
+  // Question counting runs before the list check. An unpunctuated
+  // three-question answer is questions, and still has to be on topic.
   if (
     question?.task === "situation"
     && question?.subtype === "three-questions"
@@ -1655,6 +1656,7 @@ export function assessValidity(
   ) {
     return "ok";
   }
+  if (signal?.delivery?.listLike) return "invalid";
   if (estimateMora(trimmed) < MIN_VALID_MORA && !anchored) return "invalid";
   if (!anchored) {
     if (hasForeignTopicAnchor(question, transcript)) return "invalid";
@@ -1764,14 +1766,21 @@ export function scoreAttemptV2(attempt, tokenize, analyzeJapanese) {
   const callerTokens = Array.isArray(attempt?.tokens) && attempt.tokens.length ? attempt.tokens : null;
   const initialTokens = callerTokens
     || (typeof tokenize === "function" ? tokenize(trimmed) : null);
+  const originalDelivery = analyzeDelivery(trimmed, initialTokens);
   const repaired = repairKanaTranscript(trimmed, initialTokens, tokenize);
-  const text = repaired?.text || trimmed;
-  const tokens = repaired?.tokens || initialTokens;
-  const delivery = analyzeDelivery(text, tokens);
+  // Folded tokens replace the original only when the sentence is clearly speech.
+  // A list that merely fragments into pieces keeps the original analysis.
+  const useFolded = Boolean(repaired?.better);
+  const text = trimmed;
+  const tokens = useFolded ? repaired.tokens : initialTokens;
+  let delivery = useFolded ? analyzeDelivery(text, tokens) : originalDelivery;
+  if (originalDelivery.listLike && !repaired?.predicateEachSentence) {
+    delivery = { ...delivery, listLike: true, factor: 0 };
+  }
   // Keyword lemmas stay on the caller's tokens. Auto-tokenizing here made
   // conjugated standard answers outscore paraphrased advanced answers.
   // A kana repair is the exception: scoring uses the retokenized reading.
-  const keywordTokens = repaired ? tokens : callerTokens;
+  const keywordTokens = useFolded ? tokens : callerTokens;
   let keywords = matchKeywords(question, text, keywordTokens, tokenize);
   if (delivery.listLike) {
     keywords = { ...keywords, points: 0 };
@@ -1835,7 +1844,7 @@ export function scoreAttemptV2(attempt, tokenize, analyzeJapanese) {
     });
   if (delivery.listLike) fluency = Math.min(fluency, 6);
   const pace = speechRate(mora, attempt?.elapsedMs);
-  const levelCap = developmentCap(question, mora);
+  const levelCap = developmentCap(question, mora, delivery);
   return {
     mora,
     pace,

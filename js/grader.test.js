@@ -474,8 +474,13 @@ test("clause shape, topic, and speech act block gaming patterns", async () => {
 
     const spacedKata = grade("Q2-01", "ココ ハ トショカン デス。ガクセイ ガ ベンキョウ シテ イマス。");
     const tightKata = grade("Q2-01", "ココハトショカンデス。ガクセイタチガベンキョウシテイマス。");
+    const gluedKata = grade("Q2-01", "ココ ハ トショカン デス。ガクセイガ ベンキョウシテ イマス。");
+    const spacedMark = grade("Q2-01", "ココ ハ トショカン デス 。 ガクセイ ガ ベンキョウ シテ イマス 。");
     assert.equal(spacedKata.validity, "ok");
+    assert.equal(gluedKata.validity, "ok");
+    assert.equal(spacedMark.validity, "ok");
     assert.ok(Math.abs(spacedKata.expected_level.level - tightKata.expected_level.level) <= 1);
+    assert.ok(Math.abs(gluedKata.expected_level.level - tightKata.expected_level.level) <= 1);
 
     const particleTail = grade("Q2-01", "トショカン カフェ レストラン ガ");
     assert.equal(particleTail.validity, "invalid");
@@ -483,6 +488,27 @@ test("clause shape, topic, and speech act block gaming patterns", async () => {
     const particleWo = grade("Q2-01", "ライブラリ カフェ レストラン を");
     assert.equal(particleWo.validity, "invalid");
     assert.equal(particleWo.breakdown.task, 0);
+    const perWordParticle = grade("Q2-01", "トショカンガ カフェヲ レストランニ ライブラリハ");
+    assert.equal(perWordParticle.validity, "invalid");
+    assert.equal(perWordParticle.breakdown.task, 0);
+    const longNouns = grade("Q2-01", "リンゴ バナナ ミカン ブドウ イチゴ メロン スイカ モモ");
+    assert.equal(longNouns.validity, "invalid");
+    assert.equal(longNouns.breakdown.task, 0);
+    const mixedKana = grade("Q2-01", "ここは トショカン です。学生 が ベンキョウ して います。");
+    const mixedKanji = grade("Q2-01", "ここは図書館です。学生が勉強しています。");
+    assert.equal(mixedKana.validity, "ok");
+    assert.equal(mixedKana.validity, mixedKanji.validity);
+    const compound = grade("Q2-01", "ミンナ ニ カンシャサレテ イマス。ココ ハ トショカン デス。");
+    assert.equal(compound.validity, "ok");
+
+    const casualStt = grade("Q4-01", "この 旅行って いくら ご飯も ついてる 予約って いつまで できるの");
+    assert.equal(casualStt.validity, "ok");
+    assert.ok(casualStt.breakdown.task > 0);
+
+    const shortStory = grade("Q5-01", "男の人がカフェでケーキを食べました。財布がないことに気づきました。スマホで決済して安心しました。");
+    assert.equal(shortStory.validity, "ok");
+    assert.equal(shortStory.expected_level.level, 4);
+    assert.equal(shortStory.expected_level.cap_reason, "development");
 
     const helpRefusal = grade("Q3-02", "すみません、予定があって用事があるので手伝えないです。");
     assert.equal(helpRefusal.breakdown.task, 0);

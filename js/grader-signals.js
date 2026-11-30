@@ -157,64 +157,220 @@ function unknownCharShare(tokens) {
   return all ? unknown / all : 0;
 }
 
-function isFragmentSplit(tokens) {
-  const content = contentTokens(tokens);
-  if (!content.length) return true;
-  if (content.some((token) => token.pos === "助動詞")) return false;
-  if (content.some((token) => [...String(token.surface_form || "")].length >= 3)) return false;
-  const chars = content.reduce((sum, token) => sum + [...String(token.surface_form || "")].length, 0);
-  return chars >= 4 && content.some((token) => (
-    (token.pos === "動詞" || token.pos === "助詞") && [...String(token.surface_form || "")].length === 1
-  ));
+function safeTokenize(text, tokenize) {
+  if (!text) return [];
+  try { return tokenize(text) || []; } catch { return []; }
 }
 
-function retokenizeChunk(chunk, tokenize) {
-  const punct = (String(chunk || "").match(/[。！？!?、，,\.]+/g) || []).join("");
-  const body = String(chunk || "").replace(/[。！？!?、，,\.]+/g, "");
-  if (!body) {
-    try { return tokenize(chunk) || []; } catch { return []; }
-  }
-  let original = [];
-  try { original = tokenize(body) || []; } catch { original = []; }
-  const hira = kataToHira(body);
-  let chosen = original;
-  if (hira !== body) {
-    let next = [];
-    try { next = tokenize(hira) || []; } catch { next = []; }
-    const known = contentTokens(original);
-    const singleUnknown = known.length === 1 && known[0].word_type === "UNKNOWN";
-    let useNext = unknownCharShare(next) + 1e-6 < unknownCharShare(original);
-    if (singleUnknown && [...body].length >= 4 && isFragmentSplit(next)) useNext = false;
-    const folded = contentTokens(next);
-    if (folded.length === 1 && (folded[0].pos === "助詞" || folded[0].pos === "助動詞")) useNext = true;
-    if (useNext) chosen = next;
-  }
-  if (!punct) return chosen;
-  let marks = [];
-  try { marks = tokenize(punct) || []; } catch { marks = []; }
-  return [...chosen, ...marks];
+/** Hiragana sentence with the spaces removed and commas left where they were. */
+function hiraganaSentence(body) {
+  return kataToHira(body).replace(/[\s\u3000]+/gu, "");
 }
 
 /**
- * Spaced katakana is read as one unknown noun per word. Fold each word to
- * hiragana when that is what the dictionary knows, and keep the word breaks
- * so a real list is still a list. Returns null when there is nothing to repair.
+ * Fold one spaced word. Grammatical kana (です・ます・を) becomes hiragana.
+ * A whole word the dictionary already knows, or one unknown katakana word,
+ * stays in katakana so a loanword is not glued into the following grammar.
+ * The caller still tokenizes the joined sentence once.
+ */
+function moraCount(surface) {
+  return [...String(surface || "")].filter((ch) => !/[ゃゅょぁぃぅぇぉっ]/u.test(ch)).length;
+}
+
+function foldChunk(chunk, tokenize) {
+  if (!/[ァ-ヶー]/u.test(chunk)) return kataToHira(chunk);
+  const hira = kataToHira(chunk);
+  const hTokens = contentTokens(safeTokenize(hira, tokenize));
+  const onlyFunction = hTokens.length > 0 && hTokens.every((token) => (
+    token.word_type !== "UNKNOWN"
+    && (token.pos === "助詞" || token.pos === "助動詞" || token.pos === "動詞" || token.pos === "形容詞" || token.pos === "接続詞")
+  ));
+  // Short grammatical chunks (です、ます、して). します ends in ます, so it
+  // folds too. ホテル → ほてる is a verb reading of a noun, and stays katakana.
+  const auxiliaryEnding = /(?:です|ます|でした|ました|でしょう|ません)$/u.test(hira);
+  const particlesOnly = hTokens.every((token) => token.pos === "助詞" || token.pos === "助動詞");
+  if (onlyFunction && (moraCount(hira) <= 2 || auxiliaryEnding || particlesOnly)) return hira;
+  // One dictionary word (わたし、こと). A one-mora noun (ブ、シ) stays katakana
+  // so it does not glue onto the next word.
+  if (hTokens.length === 1 && hTokens[0].word_type !== "UNKNOWN") {
+    // ホテル → ほてる is a verb the dictionary invented. A katakana noun
+    // stays katakana so a keyword list does not grow a predicate.
+    if ((hTokens[0].pos === "動詞" || hTokens[0].pos === "形容詞") && /^[ァ-ヶー]+$/u.test(chunk)) return chunk;
+    // Short katakana nouns (シュウ、サン、カイ) stay katakana. Folding them
+    // makes しゅうにさんかい, which the tokenizer reads as one unknown word.
+    if (hTokens[0].pos === "名詞" && moraCount(hira) <= 2 && /^[ァ-ヶー]+$/u.test(chunk)) return chunk;
+    return hira;
+  }
+  if (/^[ァ-ヶー]+$/u.test(chunk)) return chunk;
+  return hira;
+}
+
+function mixedSentence(body, tokenize) {
+  let out = "";
+  for (const piece of String(body || "").split(/([、，,])/u)) {
+    if (!piece) continue;
+    if (/^[、，,]$/u.test(piece)) {
+      out += piece;
+      continue;
+    }
+    for (const chunk of piece.split(/[\s\u3000・]+/u).filter(Boolean)) out += foldChunk(chunk, tokenize);
+  }
+  return out;
+}
+
+function swallowed(tokens, body) {
+  const max = String(body || "").split(/[\s\u3000]+/u).filter(Boolean)
+    .reduce((longest, chunk) => Math.max(longest, [...chunk].length), 0);
+  return (tokens || []).some((token) => {
+    if (token?.word_type !== "UNKNOWN") return false;
+    const surface = String(token.surface_form || "");
+    if ([...surface].length <= max + 1) return false;
+    // Adjacent katakana nouns join into one unknown word. That is not the
+    // predicate being eaten. A swallow mixes in hiragana from another word.
+    return !/^[ァ-ヶー]+$/u.test(surface);
+  });
+}
+
+function sentenceTokens(body, tokenize) {
+  const hira = hiraganaSentence(body);
+  const hiraTokens = safeTokenize(hira, tokenize);
+  const mixed = mixedSentence(body, tokenize);
+  if (!mixed || mixed === hira) return hiraTokens;
+  const mixedTokens = safeTokenize(mixed, tokenize);
+  const hiraSwallowed = swallowed(hiraTokens, body);
+  const mixedSwallowed = swallowed(mixedTokens, body);
+  if (hiraSwallowed !== mixedSwallowed) return hiraSwallowed ? mixedTokens : hiraTokens;
+  const rank = (list) => list.reduce((best, token) => {
+    if (token?.pos === "助動詞" && (token.basic_form === "です" || token.basic_form === "ます")) return Math.max(best, 3);
+    if (isRealPredicate(token)) return Math.max(best, 2);
+    return best;
+  }, 0);
+  const hiraRank = rank(hiraTokens);
+  const mixedRank = rank(mixedTokens);
+  // A reading that still has です/ます beats one that swallowed the ending,
+  // even when the swallowed reading has a lower unknown share.
+  if ((hiraRank >= 3) !== (mixedRank >= 3)) return hiraRank >= 3 ? hiraTokens : mixedTokens;
+  const hiraUnknown = unknownCharShare(hiraTokens);
+  const mixedUnknown = unknownCharShare(mixedTokens);
+  if (Math.abs(hiraUnknown - mixedUnknown) > 0.08) {
+    return hiraUnknown < mixedUnknown ? hiraTokens : mixedTokens;
+  }
+  if (hiraRank !== mixedRank) return hiraRank > mixedRank ? hiraTokens : mixedTokens;
+  return hiraUnknown <= mixedUnknown ? hiraTokens : mixedTokens;
+}
+
+const SMALL_KANA_RE = /[ゃゅょぁぃぅぇぉっ]/u;
+
+/** A verb, adjective, or copula that is a real ending, not a one-kana fragment. */
+function isRealPredicate(token) {
+  if (!token) return false;
+  const surface = String(token.surface_form || "");
+  if (token.pos === "助動詞") {
+    const basic = token.basic_form;
+    if (basic === "です" || basic === "ます") return true;
+    if (basic === "だ" && surface === "だ") return true;
+    if (basic === "た" && (surface === "た" || surface === "だ")) return true;
+    if (basic === "ない" && surface.startsWith("な")) return true;
+    return false;
+  }
+  const lexical = (token.pos === "動詞" && token.pos_detail_1 === "自立")
+    || (token.pos === "形容詞" && token.pos_detail_1 === "自立");
+  const mora = [...surface].filter((ch) => !SMALL_KANA_RE.test(ch)).length;
+  return Boolean(lexical && mora >= 2);
+}
+
+/** Every sentence has a predicate, or is only a greeting. A noun list does not. */
+function sentencesAreSpeech(tokens) {
+  const groups = [];
+  let current = [];
+  const flush = () => {
+    if (contentTokens(current).length) groups.push(current);
+    current = [];
+  };
+  for (const token of tokens || []) {
+    const surface = String(token?.surface_form || "");
+    if (token?.pos === "記号" && /[。！？!?]/u.test(surface)) {
+      flush();
+      continue;
+    }
+    current.push(token);
+  }
+  flush();
+  if (!groups.length) return false;
+  const predicated = groups.some((group) => group.some(isRealPredicate));
+  return groups.every((group) => {
+    if (group.some(isRealPredicate)) return true;
+    const content = contentTokens(group);
+    if (content.length > 0 && content.every((token) => (
+      token.pos === "感動詞" || token.pos === "接続詞" || token.pos === "フィラー"
+    ))) return true;
+    // A short set phrase next to real sentences (お大事に) is not a noun list.
+    const chars = content.reduce((sum, token) => sum + [...String(token.surface_form || "")].length, 0);
+    return predicated && chars > 0 && chars <= 8;
+  });
+}
+
+/**
+ * Spaced katakana is one unknown noun per word. Split on sentence punctuation
+ * first and leave each mark where it was. Within a sentence, fold kana and
+ * drop the spaces, then tokenize that sentence once. The folded tokens are
+ * used only when they are clearly speech: mostly known, and a predicate in
+ * each sentence. Otherwise the caller keeps the original analysis, so a list
+ * stays a list. Returns null when there is nothing to fold.
  */
 export function repairKanaTranscript(transcript, tokens, tokenize) {
   if (typeof tokenize !== "function") return null;
   const raw = String(transcript || "");
-  const chunks = spaceChunks(raw);
-  if (chunks.length < 2) return null;
+  if (spaceChunks(raw).length < 2) return null;
   const kata = katakanaShare(raw) >= 0.75;
-  const unknown = tokens?.length ? unknownCharShare(tokens) >= 0.45 : kata;
-  if (!kata && !unknown) return null;
+  // A digit or a symbol can be unknown inside an ordinary sentence. Fold only
+  // when the unknown part is actually kana.
+  const unknown = Boolean(tokens?.length)
+    && unknownCharShare(tokens) >= 0.45
+    && katakanaShare(raw) >= 0.3;
+  // Mixed hiragana and katakana that the spaced reading calls a list.
+  // Folding is still adopted only when the sentence reading is clearly better.
+  const listed = Boolean(tokens?.length)
+    && katakanaShare(raw) >= 0.3
+    && analyzeDelivery(raw, tokens).listLike;
+  if (!kata && !unknown && !listed) return null;
   const next = [];
-  for (let index = 0; index < chunks.length; index += 1) {
-    if (index) next.push({ surface_form: " ", pos: "記号", pos_detail_1: "空白", word_type: "KNOWN" });
-    next.push(...retokenizeChunk(chunks[index], tokenize));
+  for (const part of raw.split(/(?<=[。！？!?])/u)) {
+    if (!part) continue;
+    const mark = part.match(/[。！？!?]$/u)?.[0] || "";
+    const body = mark ? part.slice(0, -1) : part;
+    next.push(...sentenceTokens(body, tokenize));
+    if (mark) next.push(...safeTokenize(mark, tokenize));
   }
   if (!contentTokens(next).length) return null;
-  return { text: raw.trim(), tokens: next };
+  const predicateEachSentence = sentencesAreSpeech(next);
+  const foldedUnknown = unknownCharShare(next);
+  const originalUnknown = tokens?.length ? unknownCharShare(tokens) : 1;
+  const auxiliary = (list) => (list || []).some((token) => (
+    token?.pos === "助動詞"
+    && (token.basic_form === "です" || token.basic_form === "ます" || token.basic_form === "た" || token.basic_form === "ない")
+  ));
+  // Spaced マス/デス is a noun to the tokenizer. Finding ます/です is the
+  // improvement, even when the unknown-character share barely moves.
+  const revealed = auxiliary(next) && !auxiliary(tokens);
+  const foldedDelivery = analyzeDelivery(raw.trim(), next);
+  const originalList = Boolean(tokens?.length && analyzeDelivery(raw.trim(), tokens).listLike);
+  const hasParticle = next.some(isBindingParticleToken);
+  // A fully known sentence, with a real particle, is better than a spaced list of the same words.
+  const unlisted = originalList && hasParticle && !foldedDelivery.listLike && foldedUnknown <= 0.42;
+  const improved = foldedUnknown + 0.12 < originalUnknown
+    || (revealed && foldedUnknown <= originalUnknown + 0.15)
+    || unlisted;
+  const better = predicateEachSentence
+    && foldedUnknown <= 0.68
+    && improved
+    && !foldedDelivery.listLike;
+  return {
+    text: raw.trim(),
+    tokens: next,
+    better,
+    predicateEachSentence,
+  };
 }
 
 function chunkKey(chunk) {
@@ -333,36 +489,6 @@ function isListVerbClause(clause) {
  * a run of bare keywords, or one real clause followed by keyword-only clauses.
  * One copula sentence ("図書館です", "ここは図書館です") is a sentence.
  */
-function functionChunkRatio(tokens) {
-  const groups = [];
-  let current = [];
-  const flush = () => {
-    if (current.length) groups.push(current);
-    current = [];
-  };
-  for (const token of tokens || []) {
-    const surface = String(token?.surface_form || "");
-    const blank = token?.pos === "記号" && (token.pos_detail_1 === "空白" || !surface.trim());
-    if (blank || (token?.pos === "記号" && /[。！？!?]/.test(surface))) {
-      flush();
-      continue;
-    }
-    if (token?.pos === "記号") continue;
-    current.push(token);
-  }
-  flush();
-  if (!groups.length) return 0;
-  let functional = 0;
-  for (const group of groups) {
-    const allFunction = group.every((token) => (
-      token.pos === "助詞" || token.pos === "助動詞" || token.pos === "接頭詞" || token.pos === "接続詞"
-    ));
-    const onePredicate = group.length === 1 && (group[0].pos === "動詞" || group[0].pos === "形容詞");
-    if (allFunction || onePredicate) functional += 1;
-  }
-  return functional / groups.length;
-}
-
 export function analyzeDelivery(transcript, tokens) {
   const chunks = spaceChunks(transcript);
   const repeated = (() => {
@@ -417,9 +543,14 @@ export function analyzeDelivery(transcript, tokens) {
     const sentenceSizedKata = katakanaShare(transcript) >= 0.75
       && chunkLengths.some((length) => length >= 8)
       && shortChunks <= 1;
+    // A lone verb or adjective is a fragment. A clause needs a noun with its predicate.
+    const wellFormed = meaningful.filter((clause) => (
+      (clause.kind === "substantive" || clause.kind === "copulaFull")
+      && (clause.predicates || []).length > 0
+      && (clause.nouns || []).length > 0
+    )).length;
     const repeatedThin = thinKeys.length >= 2 && new Set(thinKeys).size < thinKeys.length;
     const thinDump = copulaThin >= 2 && subKeys.size <= 1 && (repeatedThin || copulaThin >= 3 || bare >= 1);
-    const bareDump = !sentenceSizedKata && (bare >= 3 || (bare >= 2 && subKeys.size <= 1 && (copulaThin >= 1 || substantive >= 1)));
     const grouped = [[]];
     for (const token of tokens) {
       const blank = token?.pos === "記号" && (token.pos_detail_1 === "空白" || !String(token.surface_form || "").trim());
@@ -443,8 +574,21 @@ export function analyzeDelivery(transcript, tokens) {
       if (isCaseParticleToken(token)) particleCount += 1;
       if (token.pos === "名詞" || token.pos === "動詞" || token.pos === "形容詞") contentCount += 1;
     }
+    // Bare keywords are a list only when no clause pairs a noun with a predicate.
+    // A particle in the sentence keeps a short real answer from looking like one.
+    const bareDump = wellFormed < 2
+      && !sentenceSizedKata
+      && (
+        bare >= 3
+        || (caseChunks === 0 && bare >= 2 && subKeys.size <= 1 && (copulaThin >= 1 || substantive >= 1))
+      );
     const glossary = chunkLengths.length >= 3 && chunkLengths.every((length) => length > 0 && length <= 10);
-    const spaceSeparatedList = glossary
+    const anyParticle = (tokens || []).some((token) => token?.pos === "助詞");
+    // A spaced sentence with a particle is not a glossary. A spaced line with
+    // no particle (毎朝 7 時に起きます) still is.
+    const spaceSeparatedList = wellFormed < 2
+      && (predicateCount === 0 || !anyParticle)
+      && glossary
       && !prose
       && chunks.length >= 3
       && boundClauses === 0
@@ -469,12 +613,7 @@ export function analyzeDelivery(transcript, tokens) {
       && nonMinimal.length <= 1
       && !connective
       && !reasoned;
-    let listLike = Boolean(spaceSeparatedList || thinDump || bareDump || variedList || stanceList);
-    // Spaced katakana prose is full of particles and auxiliaries. A keyword
-    // list, even with a particle tail, is not.
-    if (listLike && katakanaShare(transcript) >= 0.75 && functionChunkRatio(tokens) >= 0.35) {
-      listLike = false;
-    }
+    const listLike = Boolean(spaceSeparatedList || thinDump || bareDump || variedList || stanceList);
     const particleRatio = particleCount / Math.max(1, particleCount + contentCount);
     return {
       listLike,
@@ -490,6 +629,7 @@ export function analyzeDelivery(transcript, tokens) {
       copulaFull,
       bare,
       clauses: clauseCount,
+      wellFormed,
       unpunctuated: prose,
     };
   }
@@ -526,6 +666,7 @@ export function analyzeDelivery(transcript, tokens) {
     copulaFull: 0,
     bare: 0,
     clauses: chunks.length,
+    wellFormed: boundClauses,
     unpunctuated: !/[。！？!?]/.test(String(transcript || "")) && boundClauses > 0,
   };
 }
@@ -546,14 +687,15 @@ export function dedupeUtterance(text) {
   return joined || raw.trim();
 }
 
-export function developmentCap(question, uniqueMora) {
+export function developmentCap(question, uniqueMora, delivery = null) {
   const min = Number(question?.grading?.syllables?.min) || 0;
   if (min < 24) return null;
   const ratio = (Number(uniqueMora) || 0) / min;
   if (ratio >= 0.9) return null;
   // Down to 35% of the minimum, keep the answer within a level of a full score.
-  // Thinner answers are the ones that read as a fragment.
+  // Below that, a couple of real predicate clauses stay at Lv4. Fragments sit lower.
   if (ratio >= 0.35) return 7;
+  if ((Number(delivery?.wellFormed) || 0) >= 2) return 4;
   return 3;
 }
 
