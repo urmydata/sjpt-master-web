@@ -94,13 +94,19 @@ test("smoke blueprint end-to-end through store", async () => {
         speakJapanese: () => Promise.resolve(),
         queryMicPermission: async () => "granted",
         openMicrophone: async () => ({ getTracks: () => [{ stop() {} }] }),
-        startCapture: () => ({
-          stop: async () => ({
-            blob: new Blob(["clip"], { type: "audio/webm" }),
-            elapsedMs: 800,
-            levels: [],
-          }),
-        }),
+        startCapture: (opts) => {
+          queueMicrotask(() => {
+            opts?.onStreamReady?.({ getTracks: () => [{ stop() {} }] });
+            opts?.onAudioReady?.({ source: "test", ms: 0 });
+          });
+          return {
+            stop: async () => ({
+              blob: new Blob(["clip"], { type: "audio/webm" }),
+              elapsedMs: 800,
+              levels: [],
+            }),
+          };
+        },
       }),
     saveRecording: async () => true,
   });

@@ -231,8 +231,10 @@ export function renderExamRun(input) {
       show.ja ? h("p", { class: "ja", lang: "ja" }, [question.question?.ja || ""]) : null,
       h("p", { class: "muted", "data-exam-caption": "" }, [clockCaption(phase, clock)]),
       h("p", { class: "exam-clock", "data-exam-clock": "" }, [phase === "listening" ? "–" : clock.clock]),
+      h("p", { class: "alert recognition-alert", role: "alert", hidden: true, "data-exam-recognition-alert": "" }, [""]),
       h("p", { class: "transcript", lang: "ja", "data-exam-transcript": "" }, [
-        sessionState?.transcript || sessionState?.interim || "받아쓰는 중…",
+        h("span", { class: "transcript-committed", "data-exam-transcript-committed": "" }, ["받아쓰는 중…"]),
+        h("span", { class: "interim", hidden: true, "data-exam-transcript-interim": "" }, [""]),
       ]),
     ]) : null,
     h("div", { class: "exam-actions" }, [

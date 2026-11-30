@@ -296,13 +296,19 @@ test("smoke run completes seven graded items with audio ids", async () => {
         },
         queryMicPermission: async () => "granted",
         openMicrophone: async () => ({ getTracks: () => [{ stop() {} }] }),
-        startCapture: () => ({
-          stop: async () => ({
-            blob: new Blob(["x"], { type: "audio/webm" }),
-            elapsedMs: 500,
-            levels: [],
-          }),
-        }),
+        startCapture: (opts) => {
+          queueMicrotask(() => {
+            opts?.onStreamReady?.({ getTracks: () => [{ stop() {} }] });
+            opts?.onAudioReady?.({ source: "test", ms: 0 });
+          });
+          return {
+            stop: async () => ({
+              blob: new Blob(["x"], { type: "audio/webm" }),
+              elapsedMs: 500,
+              levels: [],
+            }),
+          };
+        },
       }),
     saveRecording: async (id, blob) => {
       saved.push(id);
@@ -458,9 +464,15 @@ test("resume grades interrupted placeholder without speaking that id again", asy
         },
         queryMicPermission: async () => "granted",
         openMicrophone: async () => ({ getTracks: () => [{ stop() {} }] }),
-        startCapture: () => ({
-          stop: async () => ({ blob: new Blob(["a"]), elapsedMs: 1000, levels: [] }),
-        }),
+        startCapture: (opts) => {
+          queueMicrotask(() => {
+            opts?.onStreamReady?.({ getTracks: () => [{ stop() {} }] });
+            opts?.onAudioReady?.({ source: "test", ms: 0 });
+          });
+          return {
+            stop: async () => ({ blob: new Blob(["a"]), elapsedMs: 1000, levels: [] }),
+          };
+        },
       }),
   });
 

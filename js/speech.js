@@ -6,6 +6,18 @@
  * See docs/CONTRACTS.md.
  */
 
+import {
+  createRecognitionDiagnostics,
+  isAndroidClient,
+  recordRecognitionError,
+  recordRecognitionEvent,
+  recordRecognitionTiming,
+  resolveCapturePlan,
+  snapshotRecognitionDiagnostics,
+} from "./recognition-diagnostics.js";
+
+export { isAndroidClient, resolveCapturePlan } from "./recognition-diagnostics.js";
+
 /** RMS below this, from an AnalyserNode time-domain frame, counts as silence. */
 export const SILENCE_RMS = 0.02;
 
@@ -22,6 +34,9 @@ export function ambientRecordingHint() {
 
 /** How long stop() waits for recognition onend after calling stop. */
 export const RECOGNITION_END_TIMEOUT_MS = 1500;
+
+/** Wait for SpeechRecognition onaudiostart before opening a second mic consumer. */
+export const AUDIO_START_FALLBACK_MS = 1500;
 
 /** Pauses at least this long are reported to the grader. */
 export const LONG_PAUSE_MS = 2500;
@@ -61,6 +76,14 @@ export function micDeniedHelp() {
 export function micUnavailableHelp() {
   return "이 기기에서 마이크를 열지 못했습니다. 마이크가 연결되어 있는지 확인한 뒤, 데스크톱 Chrome에서 다시 시도해 주세요.";
 }
+
+/** Shown when SpeechRecognition / webkitSpeechRecognition is missing (not mic permission). */
+export function speechRecognitionUnsupportedHelp() {
+  return "이 브라우저는 음성 인식을 지원하지 않아요 — Chrome을 사용하거나 글로 입력해 주세요";
+}
+
+/** Desktop only: fatal alert after this many consecutive session restarts that followed a recognition error. */
+export const ERROR_RESTART_STREAK_CAP = 6;
 
 export class MicDeniedError extends Error {
   /**
@@ -180,16 +203,63 @@ export function recognitionNetworkHelp() {
  * @param {string} code SpeechRecognition error code
  * @returns {string}
  */
-export function recognitionErrorHelp(code) {
+/**
+ * @param {string} code
+ * @param {{ recording?: boolean }} [opts] When false, omit “recording continues” copy.
+ */
+export function recognitionErrorHelp(code, opts = {}) {
+  const recording = opts.recording === true;
   if (code === "network" || code === "network-error") return recognitionNetworkHelp();
   if (code === "not-allowed" || code === "service-not-allowed") return micDeniedHelp();
   if (code === "audio-capture") {
-    return "음성 인식을 시작하지 못했습니다. 녹음은 계속되며, 텍스트로 답을 적을 수 있습니다.";
+    return recording
+      ? "음성 인식을 시작하지 못했습니다. 녹음은 계속되며, 텍스트로 답을 적을 수 있습니다."
+      : "음성 인식을 시작하지 못했습니다. 아래 칸에 답을 적을 수 있습니다.";
   }
   if (code === "unsupported" || code === "language-not-supported" || code === "start") {
-    return "이 브라우저는 일본어 음성 인식을 제공하지 않습니다. 녹음은 계속되며, 텍스트로 답을 적을 수 있습니다.";
+    return recording
+      ? "이 브라우저는 일본어 음성 인식을 제공하지 않습니다. 녹음은 계속되며, 텍스트로 답을 적을 수 있습니다."
+      : "이 브라우저는 일본어 음성 인식을 제공하지 않습니다. 아래 칸에 답을 적을 수 있습니다.";
   }
-  return "음성 인식을 계속하지 못했습니다. 녹음은 유지되며, 아래 칸에 답을 적을 수 있습니다.";
+  if (code === "restart") {
+    return recording
+      ? "음성 인식이 반복해서 끊겼습니다. 녹음은 유지되며, 텍스트로 답을 적을 수 있습니다."
+      : "음성 인식이 반복해서 끊겼습니다. 아래 칸에 답을 적을 수 있습니다.";
+  }
+  return recording
+    ? "음성 인식을 계속하지 못했습니다. 녹음은 유지되며, 아래 칸에 답을 적을 수 있습니다."
+    : "음성 인식을 계속하지 못했습니다. 아래 칸에 답을 적을 수 있습니다.";
+}
+
+/**
+ * @param {string} committed
+ * @param {string} flushedInterim
+ * @param {string} piece
+ * @param {number} [minOverlap]
+ * @returns {string} Text to feed into appendRecognitionFinal (empty = skip duplicate).
+ */
+export function adjustPieceForSessionOverlap(committed, flushedInterim, piece) {
+  const raw = String(piece ?? "");
+  let p = raw;
+  const f = String(flushedInterim ?? "").trim();
+  if (!p.trim() || !f) return raw;
+  if (nfkc(p) === nfkc(f)) return "";
+  if (nfkc(p).startsWith(nfkc(f))) {
+    const c = String(committed ?? "");
+    if (c.endsWith(f) || nfkc(c).endsWith(nfkc(f))) return p.slice(f.length) || "";
+    return raw;
+  }
+  const c = String(committed ?? "");
+  for (let n = Math.min(f.length, p.length); n >= 1; n -= 1) {
+    if (f.slice(-n) !== p.slice(0, n)) continue;
+    if (n === 1) {
+      const tail = f.slice(-1);
+      if (c.endsWith(tail) || nfkc(c).endsWith(nfkc(tail))) return p.slice(1);
+    } else {
+      return p.slice(n);
+    }
+  }
+  return raw;
 }
 
 /**
@@ -661,13 +731,14 @@ export function applyCaptureTranscript(stored, info) {
 }
 
 /**
- * Start ja-JP recognition (interim results) and MediaRecorder on the same stream.
- * If recognition ends while the caller still wants audio, start it again.
- * `stop()` resolves `{ blob, elapsedMs, levels }`. `blob` is null when recording
- * could not start. Level `at` is milliseconds since capture started.
+ * Start ja-JP recognition first, then open getUserMedia / MediaRecorder after onaudiostart.
+ * `stop()` resolves `{ blob, elapsedMs, levels, recognitionDiagnostics }`.
  *
  * @param {object} [opts]
- * @param {MediaStream} opts.stream
+ * @param {MediaStream} [opts.stream] Pre-opened stream (tests); consumers attach after onaudiostart.
+ * @param {() => Promise<MediaStream>} [opts.openStream] Opens the mic after recognition has audio.
+ * @param {(info: { source: string, ms: number }) => void} [opts.onAudioReady]
+ * @param {(stream: MediaStream) => void} [opts.onStreamReady]
  * @param {(info: { text: string, interim: boolean }) => void} [opts.onTranscript]
  * @param {(sample: { rms: number, at: number }) => void} [opts.onLevel]
  * @param {(error: { type: string, message: string }) => void} [opts.onError]
@@ -675,13 +746,24 @@ export function applyCaptureTranscript(stored, info) {
  * @returns {{ stop: () => Promise<{ blob: Blob | null, elapsedMs: number, levels: { rms: number, at: number }[] }> }}
  */
 export function startCapture(opts = {}) {
-  if (!opts.stream) {
-    throw new TypeError("startCapture에는 마이크 스트림이 필요합니다.");
+  const userAgent = opts.userAgent ?? globalThis.navigator?.userAgent ?? "";
+  const capturePlan = resolveCapturePlan({
+    userAgent,
+    androidRecordWithSpeech: opts.androidRecordWithSpeech,
+  });
+  const recordAudio = capturePlan.recordAudio;
+  if (recordAudio && !opts.stream && !opts.openStream) {
+    throw new TypeError("startCapture에는 openStream 또는 stream이 필요합니다.");
   }
-  const stream = opts.stream;
   const onTranscript = opts.onTranscript ?? (() => {});
   const onLevel = opts.onLevel ?? (() => {});
   const onError = opts.onError ?? (() => {});
+  const onAudioReady = opts.onAudioReady ?? (() => {});
+  const onStreamReady = opts.onStreamReady ?? (() => {});
+  const onDiagnostics = opts.onDiagnostics ?? (() => {});
+  const recordingActive = () => recordAudio && !srAloneMode;
+  const errorHelp = (code) => recognitionErrorHelp(code, { recording: recordingActive() });
+  const openStream = opts.openStream ?? null;
   const shouldRestart = opts.shouldRestart ?? (() => true);
   const clock = opts.now ?? defaultNow;
   const schedule = opts.scheduleLevel ?? defaultScheduleLevel;
@@ -698,16 +780,46 @@ export function startCapture(opts = {}) {
   let fatal = false;
   let levelHandle = 0;
   let restartTimer = 0;
+  let audioStartFallbackTimer = 0;
   let audioCtx = null;
   let recognition = null;
-  let rapid = 0;
+  /** Session we are waiting to stop; still accepts onresult until onend/timeout. */
+  let stoppingRecognition = null;
+  let sessionEpoch = 0;
+  let suppressRestartEpoch = -1;
   let lastStart = 0;
+  let recognitionSessionStart = 0;
   /** @type {Map<number, { text: string, generation: number }>} */
   const inflightInterimByIndex = new Map();
   let recognitionGeneration = 0;
   let sessionCommitted = "";
   let transcriptState = createRecognitionTranscriptState();
-  const userAgent = opts.userAgent ?? globalThis.navigator?.userAgent ?? "";
+  const androidClient = capturePlan.android;
+  const recognitionDiag = createRecognitionDiagnostics({
+    userAgent,
+    buildSha: opts.buildSha,
+  });
+  recognitionDiag.captureMode = capturePlan.captureMode;
+  recognitionDiag.continuous = capturePlan.continuous;
+  const ABORTED_ALERT_AFTER = 3;
+  let stream = opts.stream ?? null;
+  let streamOwned = false;
+  let consumersAttached = false;
+  let audioReadyFired = false;
+  let srOnlyRetryDone = false;
+  let srAloneMode = !recordAudio;
+  let rapidEmptyEnd = 0;
+  let errorRestartStreak = 0;
+  let lastInterimFlushText = "";
+  let finalsThisSession = 0;
+
+  function sessionAcceptsEvents(session) {
+    return recognition === session || stoppingRecognition === session;
+  }
+  let recorder = null;
+  const chunks = [];
+  let recorderStartedAt = startedAt;
+  let openingStream = null;
 
   function publishedTranscript() {
     return sessionCommitted + transcriptState.committed;
@@ -719,10 +831,53 @@ export function startCapture(opts = {}) {
     transcriptState = createRecognitionTranscriptState();
   }
 
-  if (AudioCtx) {
+  function stopLocalTracks(media) {
+    try {
+      for (const track of media?.getTracks?.() ?? []) track.stop();
+    } catch {
+      /* track may already be closed */
+    }
+  }
+
+  function emitDiagnostics() {
+    try {
+      onDiagnostics(snapshotRecognitionDiagnostics(recognitionDiag));
+    } catch {
+      /* listener must not stop capture */
+    }
+  }
+
+  function detachConsumersKeepRecording() {
+    cancelSchedule(levelHandle);
+    levelHandle = 0;
+    audioCtx?.close?.();
+    audioCtx = null;
+    if (streamOwned && stream) {
+      stopLocalTracks(stream);
+      stream = null;
+      streamOwned = false;
+    }
+    try {
+      if (recorder && recorder.state !== "inactive") recorder.stop();
+    } catch {
+      /* recorder may already be inactive */
+    }
+    consumersAttached = false;
+  }
+
+  function teardownConsumers() {
+    detachConsumersKeepRecording();
+    recorder = null;
+  }
+
+  function startWebAudio(mediaStream) {
+    if (!AudioCtx || androidClient) {
+      recognitionDiag.webAudioSkipped = true;
+      return;
+    }
     try {
       audioCtx = new AudioCtx();
-      const source = audioCtx.createMediaStreamSource(stream);
+      const source = audioCtx.createMediaStreamSource(mediaStream);
       const analyser = audioCtx.createAnalyser();
       analyser.fftSize = 2048;
       source.connect(analyser);
@@ -730,7 +885,7 @@ export function startCapture(opts = {}) {
       const sample = () => {
         if (stopped) return;
         analyser.getByteTimeDomainData(data);
-        const point = { rms: rmsFromTimeDomain(data), at: Math.max(0, clock() - startedAt) };
+        const point = { rms: rmsFromTimeDomain(data), at: Math.max(0, clock() - recorderStartedAt) };
         levels.push(point);
         try {
           onLevel(point);
@@ -742,28 +897,108 @@ export function startCapture(opts = {}) {
       audioCtx.resume?.();
       levelHandle = schedule(sample);
     } catch {
-      onError({ type: "analyser", message: "소리 크기를 재지 못했습니다. 받아쓰기와 녹음은 계속합니다." });
+      onError({
+        type: "analyser",
+        message: recordingActive()
+          ? "소리 크기를 재지 못했습니다. 받아쓰기와 녹음은 계속합니다."
+          : "소리 크기를 재지 못했습니다. 받아쓰기는 계속합니다.",
+      });
     }
   }
 
-  let recorder = null;
-  const chunks = [];
-  if (Recorder) {
+  function startRecorder(mediaStream) {
+    if (!Recorder) {
+      onError({ type: "recorder", message: "이 브라우저는 녹음(MediaRecorder)을 지원하지 않습니다." });
+      return;
+    }
     try {
-      recorder = createMediaRecorder(Recorder, stream);
+      recorder = createMediaRecorder(Recorder, mediaStream);
       recorder.ondataavailable = (event) => {
         if (event?.data?.size) chunks.push(event.data);
       };
       recorder.start();
+      recorderStartedAt = clock();
+      recordRecognitionTiming(recognitionDiag, "recorderOpenedAtMs", recorderStartedAt - startedAt);
     } catch {
       recorder = null;
       onError({ type: "recorder", message: "녹음을 시작하지 못했습니다. 받아쓰기는 계속합니다." });
     }
-  } else {
-    onError({ type: "recorder", message: "이 브라우저는 녹음(MediaRecorder)을 지원하지 않습니다." });
+  }
+
+  function attachConsumers() {
+    if (stopped || consumersAttached) return;
+    if (srAloneMode) return;
+    consumersAttached = true;
+    const attach = (mediaStream) => {
+      if (stopped || !mediaStream || srAloneMode || !recordAudio) {
+        if (mediaStream) stopLocalTracks(mediaStream);
+        return;
+      }
+      stream = mediaStream;
+      streamOwned = Boolean(openStream);
+      const track = mediaStream.getTracks?.()[0];
+      recognitionDiag.micTrackLabel = track?.label ?? "";
+      try {
+        onStreamReady(mediaStream);
+      } catch {
+        /* listener must not stop capture */
+      }
+      startRecorder(mediaStream);
+      startWebAudio(mediaStream);
+    };
+    if (stream) {
+      attach(stream);
+      return;
+    }
+    if (!openStream) return;
+    if (openingStream) return;
+    openingStream = Promise.resolve()
+      .then(() => openStream())
+      .then((mediaStream) => {
+        openingStream = null;
+        if (stopped) {
+          stopLocalTracks(mediaStream);
+          return;
+        }
+        attach(mediaStream);
+      })
+      .catch((error) => {
+        openingStream = null;
+        const denied = error?.name === "NotAllowedError" || error?.name === "SecurityError";
+        if (denied) {
+          onError({ type: "not-allowed", message: errorHelp("not-allowed") });
+          openAnswerGate("fatal");
+          return;
+        }
+        onError({ type: "recorder", message: "녹음을 시작하지 못했습니다. 받아쓰기는 계속합니다." });
+      });
+  }
+
+  function signalAudioReady(source) {
+    if (audioReadyFired || stopped) return;
+    audioReadyFired = true;
+    cancelLater(audioStartFallbackTimer);
+    recognitionDiag.audioReadySource = source;
+    if (source === "fallback") {
+      recognitionDiag.timings.audioReadyFallbackMs = AUDIO_START_FALLBACK_MS;
+    }
+    const ms = Math.max(0, clock() - recognitionSessionStart);
+    recordRecognitionTiming(recognitionDiag, "startToAudioStartMs", ms);
+    if (recordAudio && !srAloneMode) {
+      attachConsumers();
+    } else {
+      recognitionDiag.webAudioSkipped = true;
+    }
+    try {
+      onAudioReady({ source, ms });
+    } catch {
+      /* listener must not stop capture */
+    }
   }
 
   function deliverTranscript(info) {
+    recordRecognitionEvent(recognitionDiag, info);
+    emitDiagnostics();
     try {
       onTranscript(info);
     } catch {
@@ -771,23 +1006,41 @@ export function startCapture(opts = {}) {
     }
   }
 
+  function openAnswerGate(source) {
+    if (!audioReadyFired) signalAudioReady(source);
+  }
+
+  function recordError(code, atMs = null) {
+    recordRecognitionError(recognitionDiag, code, atMs);
+    emitDiagnostics();
+  }
+
   function startRecognition() {
     if (stopped || fatal || !Rec) return;
+    cancelLater(restartTimer);
     let session;
+    const epoch = (sessionEpoch += 1);
     try {
       session = new Rec();
     } catch {
       fatal = true;
-      onError({ type: "unsupported", message: recognitionErrorHelp("unsupported") });
+      recordError("unsupported");
+      onError({ type: "unsupported", message: errorHelp("unsupported") });
+      openAnswerGate("no-sr");
       return;
     }
     recognition = session;
+    recognitionDiag.sessionCount += 1;
+    emitDiagnostics();
+    finalsThisSession = 0;
     if (recognitionGeneration > 0) deliverTranscript({ recognitionSession: true });
     rotateRecognitionTranscript();
     recognitionGeneration += 1;
     session.lang = "ja-JP";
     session.interimResults = true;
-    session.continuous = true;
+    session.continuous = capturePlan.continuous;
+    let sessionHadResult = false;
+    let sessionHadError = false;
     function syncInterimsFromResults(results) {
       const len = results.length;
       for (const index of [...inflightInterimByIndex.keys()]) {
@@ -812,13 +1065,38 @@ export function startCapture(opts = {}) {
       }
     }
 
+    let sessionAudioSignalled = false;
+    const noteSessionTime = (key) => {
+      recordRecognitionTiming(recognitionDiag, key, Math.max(0, clock() - recognitionSessionStart));
+    };
+    session.onaudiostart = () => {
+      if (!sessionAcceptsEvents(session) || sessionAudioSignalled) return;
+      sessionAudioSignalled = true;
+      noteSessionTime("startToAudioStartMs");
+      signalAudioReady("onaudiostart");
+    };
+    session.onsoundstart = () => noteSessionTime("startToSoundStartMs");
+    session.onspeechstart = () => noteSessionTime("startToSpeechStartMs");
+
     session.onresult = (event) => {
+      if (!sessionAcceptsEvents(session)) return;
       const results = event?.results;
       if (!results) return;
+      sessionHadResult = true;
+      if (recognitionDiag.timings.startToFirstResultMs == null) {
+        noteSessionTime("startToFirstResultMs");
+      }
       const startIndex = event.resultIndex ?? 0;
       for (let i = startIndex; i < results.length; i += 1) {
-        const piece = results[i]?.[0]?.transcript ?? "";
+        let piece = results[i]?.[0]?.transcript ?? "";
         if (!results[i]?.isFinal) continue;
+        if (!sessionAcceptsEvents(session)) return;
+        if (finalsThisSession === 0 && lastInterimFlushText) {
+          piece = adjustPieceForSessionOverlap(publishedTranscript(), lastInterimFlushText, piece);
+          lastInterimFlushText = "";
+        }
+        if (!piece) continue;
+        finalsThisSession += 1;
         const { delta, state, full } = appendRecognitionFinal(transcriptState, piece, i, {
           userAgent,
           eventResultIndex: startIndex,
@@ -840,53 +1118,136 @@ export function startCapture(opts = {}) {
       syncInterimsFromResults(results);
     };
     session.onerror = (event) => {
+      if (!sessionAcceptsEvents(session)) return;
       const code = event?.error || "unknown";
+      const errAt = Math.max(0, clock() - recognitionSessionStart);
+      recordError(code, errAt);
+      if (code !== "no-speech" && code !== "aborted") sessionHadError = true;
+      if (code === "aborted") {
+        if (recognitionDiag.abortedCount >= ABORTED_ALERT_AFTER) {
+          onError({
+            type: code,
+            message: `음성 인식이 여러 번 중단됐습니다. (${recognitionDiag.abortedCount}회)`,
+          });
+        }
+        return;
+      }
+      if (code === "no-speech") return;
+      if (code === "audio-capture") {
+        if (!srOnlyRetryDone) {
+          srOnlyRetryDone = true;
+          recognitionDiag.srOnlyRetry = true;
+          flushPendingInterim();
+          suppressRestartEpoch = epoch;
+          detachConsumersKeepRecording();
+          srAloneMode = true;
+          recognitionDiag.captureMode = "sr-only";
+          fatal = false;
+          cancelLater(audioStartFallbackTimer);
+          cancelLater(restartTimer);
+          recognition = null;
+          try {
+            if (typeof session.stop === "function") session.stop();
+            else session.abort?.();
+          } catch {
+            /* session may already be torn down */
+          }
+          later(() => startRecognition(), 120);
+          emitDiagnostics();
+          return;
+        }
+        fatal = true;
+        onError({ type: code, message: errorHelp(code) });
+        openAnswerGate("fatal");
+        return;
+      }
       if (
         code === "network" ||
         code === "network-error" ||
         code === "not-allowed" ||
         code === "service-not-allowed" ||
-        code === "audio-capture" ||
         code === "language-not-supported"
       ) {
         fatal = true;
+        onError({ type: code, message: errorHelp(code) });
+        openAnswerGate("fatal");
+        return;
       }
-      if (code === "no-speech" || code === "aborted") return;
-      onError({ type: code, message: recognitionErrorHelp(code) });
+      onError({ type: code, message: errorHelp(code) });
     };
     session.onend = () => {
-      if (stopped || fatal || recognition !== session) return;
+      if (stopped) return;
+      if (recognition !== session) return;
+      if (suppressRestartEpoch === epoch) {
+        suppressRestartEpoch = -1;
+        recognition = null;
+        return;
+      }
+      if (fatal) {
+        recognition = null;
+        return;
+      }
       let restart = true;
       try {
         restart = shouldRestart() !== false;
       } catch {
         restart = false;
       }
-      if (!restart) return;
-      const since = clock() - lastStart;
-      if (since < 500) rapid += 1;
-      else rapid = 0;
-      if (rapid > 6) {
-        fatal = true;
-        onError({
-          type: "restart",
-          message: "음성 인식이 반복해서 끊겼습니다. 녹음은 유지되며, 텍스트로 답을 적을 수 있습니다.",
-        });
+      if (!restart) {
+        recognition = null;
         return;
       }
-      restartTimer = later(() => startRecognition(), 200);
+      if (!androidClient && sessionHadError) {
+        errorRestartStreak += 1;
+        if (errorRestartStreak > ERROR_RESTART_STREAK_CAP) {
+          fatal = true;
+          onError({ type: "restart", message: errorHelp("restart") });
+          recognition = null;
+          return;
+        }
+      } else if (!sessionHadError) {
+        errorRestartStreak = 0;
+      }
+      flushPendingInterim();
+      const since = clock() - lastStart;
+      let delay = 200;
+      if (!sessionHadResult) {
+        if (since < 500) {
+          rapidEmptyEnd += 1;
+          delay = Math.min(2000, 200 + rapidEmptyEnd * 150);
+        } else {
+          rapidEmptyEnd = 0;
+        }
+      } else {
+        rapidEmptyEnd = 0;
+      }
+      recognitionDiag.restartCount += 1;
+      emitDiagnostics();
+      recognition = null;
+      restartTimer = later(() => startRecognition(), delay);
     };
     try {
       lastStart = clock();
+      recognitionSessionStart = clock();
+      cancelLater(audioStartFallbackTimer);
+      audioStartFallbackTimer = later(() => {
+        if (recognition === session && !sessionAudioSignalled) {
+          signalAudioReady("fallback");
+        }
+      }, AUDIO_START_FALLBACK_MS);
       session.start();
     } catch {
       fatal = true;
-      onError({ type: "start", message: recognitionErrorHelp("start") });
+      recordError("start", 0);
+      onError({ type: "start", message: errorHelp("start") });
+      openAnswerGate("no-sr");
     }
   }
 
   if (!Rec) {
-    onError({ type: "unsupported", message: recognitionErrorHelp("unsupported") });
+    recordError("unsupported");
+    onError({ type: "unsupported", message: errorHelp("unsupported") });
+    openAnswerGate("no-sr");
   } else {
     startRecognition();
   }
@@ -899,6 +1260,7 @@ export function startCapture(opts = {}) {
       const pending = String(entry.text ?? "").trim();
       inflightInterimByIndex.delete(index);
       if (!pending) continue;
+      lastInterimFlushText = pending;
       const { delta, state, full } = appendRecognitionFinal(transcriptState, pending, index, {
         userAgent,
         eventResultIndex: index,
@@ -960,8 +1322,12 @@ export function startCapture(opts = {}) {
   function endRecognitionNow() {
     if (recognitionEndPromise) return recognitionEndPromise;
     const active = recognition;
-    recognition = null;
+    if (active) {
+      stoppingRecognition = active;
+      recognition = null;
+    }
     recognitionEndPromise = waitForRecognitionEnd(active).then(() => {
+      stoppingRecognition = null;
       flushPendingInterim();
     });
     return recognitionEndPromise;
@@ -973,7 +1339,12 @@ export function startCapture(opts = {}) {
     const type = recorder?.mimeType || "audio/webm";
     const blob = recorder ? new Blob(chunks, { type }) : null;
     audioCtx?.close?.();
-    return { blob, elapsedMs, levels: levels.slice() };
+    return {
+      blob,
+      elapsedMs,
+      levels: levels.slice(),
+      recognitionDiagnostics: snapshotRecognitionDiagnostics(recognitionDiag),
+    };
   }
 
   return {
@@ -981,6 +1352,8 @@ export function startCapture(opts = {}) {
       stopped = true;
       cancelSchedule(levelHandle);
       cancelLater(restartTimer);
+      cancelLater(audioStartFallbackTimer);
+      if (streamOwned && stream) stopLocalTracks(stream);
       void endRecognitionNow();
       if (!recorder || recorder.state === "inactive") return finishCapture();
       return new Promise((resolve) => {

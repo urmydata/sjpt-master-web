@@ -280,14 +280,15 @@ export function mountExprDrill({ root, expressions, query, deps = {} }) {
   async function ensureCapture() {
     if (inputMode === "text" || disposed || capture) return;
     try {
-      const opened = await openMicrophone();
-      if (disposed) {
-        for (const track of opened.getTracks()) track.stop();
-        return;
-      }
-      stream = opened;
       capture = startCapture({
-        stream: opened,
+        openStream: openMicrophone,
+        onStreamReady: (opened) => {
+          if (disposed) {
+            for (const track of opened.getTracks()) track.stop();
+            return;
+          }
+          stream = opened;
+        },
         onTranscript: (info) => {
           if (disposed || uiPhase === "paused" || runPhase !== "answer") return;
           if (info?.recognitionSession) {

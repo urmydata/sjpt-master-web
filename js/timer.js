@@ -9,10 +9,14 @@ export const BEEP_HZ = 880;
 
 /**
  * @param {{ prep_sec: number, answer_sec: number }} timing
+ * @param {{ waitForAudio?: boolean }} [opts]
  */
-export function initialTimer(timing) {
+export function initialTimer(timing, opts = {}) {
   if (timing.prep_sec > 0) {
     return { phase: "preparing", remainingMs: timing.prep_sec * 1000, elapsedMs: 0 };
+  }
+  if (opts.waitForAudio) {
+    return { phase: "warming", remainingMs: timing.answer_sec * 1000, elapsedMs: 0 };
   }
   return { phase: "recording", remainingMs: timing.answer_sec * 1000, elapsedMs: 0 };
 }
@@ -23,7 +27,10 @@ export function initialTimer(timing) {
  * @param {{ prep_sec: number, answer_sec: number }} timing
  * @returns {{ state: ReturnType<typeof initialTimer>, events: { type: "beep" }[] }}
  */
-export function advanceTimer(state, deltaMs, timing) {
+export function advanceTimer(state, deltaMs, timing, opts = {}) {
+  if (state.phase === "warming") {
+    return { state, events: [] };
+  }
   let phase = state.phase;
   let remainingMs = state.remainingMs;
   let elapsedMs = state.elapsedMs;
@@ -36,12 +43,19 @@ export function advanceTimer(state, deltaMs, timing) {
     elapsedMs += step;
     left -= step;
     if (remainingMs <= 0) {
-      events.push({ type: "beep" });
       if (phase === "preparing") {
-        phase = "recording";
-        remainingMs = timing.answer_sec * 1000;
-        elapsedMs = 0;
+        if (opts.waitForAudio) {
+          phase = "warming";
+          remainingMs = timing.answer_sec * 1000;
+          elapsedMs = 0;
+        } else {
+          events.push({ type: "beep" });
+          phase = "recording";
+          remainingMs = timing.answer_sec * 1000;
+          elapsedMs = 0;
+        }
       } else {
+        events.push({ type: "beep" });
         phase = "done";
         remainingMs = 0;
       }
@@ -94,7 +108,9 @@ export function playBeep(freq = BEEP_HZ, durationMs = 180) {
  */
 export function createCountdown(opts) {
   const timing = opts.timing;
-  let snapshot = initialTimer(timing);
+  const waitForAudio = opts.waitForAudio === true;
+  const timerOpts = { waitForAudio };
+  let snapshot = initialTimer(timing, timerOpts);
   let handle = 0;
   let last = 0;
   let running = false;
@@ -107,7 +123,7 @@ export function createCountdown(opts) {
     if (!running) return;
     const delta = Math.max(0, time - last);
     last = time;
-    const next = advanceTimer(snapshot, delta, timing);
+    const next = advanceTimer(snapshot, delta, timing, timerOpts);
     snapshot = next.state;
     for (const event of next.events) {
       if (event.type === "beep") beep();
@@ -119,6 +135,23 @@ export function createCountdown(opts) {
 
   function skipPrep() {
     if (!running || snapshot.phase !== "preparing") return false;
+    if (waitForAudio) {
+      snapshot = { phase: "warming", remainingMs: timing.answer_sec * 1000, elapsedMs: 0 };
+      last = now();
+      opts.onChange(snapshot, []);
+      handle = schedule(frame);
+      return true;
+    }
+    beep();
+    snapshot = { phase: "recording", remainingMs: timing.answer_sec * 1000, elapsedMs: 0 };
+    last = now();
+    opts.onChange(snapshot, [{ type: "beep" }]);
+    handle = schedule(frame);
+    return true;
+  }
+
+  function resumeRecording() {
+    if (!running || snapshot.phase !== "warming") return false;
     beep();
     snapshot = { phase: "recording", remainingMs: timing.answer_sec * 1000, elapsedMs: 0 };
     last = now();
@@ -133,7 +166,7 @@ export function createCountdown(opts) {
       if (running || snapshot.phase === "done") return;
       running = true;
       last = now();
-      if (snapshot.phase === "recording") beep();
+      if (snapshot.phase === "recording" && !waitForAudio) beep();
       opts.onChange(snapshot, []);
       handle = schedule(frame);
     },
@@ -142,5 +175,6 @@ export function createCountdown(opts) {
       cancel(handle);
     },
     skipPrep,
+    resumeRecording,
   };
 }

@@ -17,13 +17,21 @@ import {
   micDeniedHelp,
   micUnavailableHelp,
   openMicrophone,
+  speechRecognitionUnsupportedHelp,
   playBlob,
   queryMicPermission,
   speakJapanese,
   startCapture,
   stopSpeaking,
 } from "./speech.js?v=__BUILD_SHA__";
-import { loadState } from "./store.js?v=__BUILD_SHA__";
+import { BUILD_SHA } from "./build.js?v=__BUILD_SHA__";
+import {
+  createRecognitionDiagnostics,
+  isAndroidClient,
+  recordRecognitionEvent,
+  snapshotRecognitionDiagnostics,
+} from "./recognition-diagnostics.js?v=__BUILD_SHA__";
+import { defaultState, loadState } from "./store.js?v=__BUILD_SHA__";
 import { createCountdown, playBeep } from "./timer.js?v=__BUILD_SHA__";
 
 const liveSessions = new Set();
@@ -42,6 +50,11 @@ let mounting = false;
  * @param {boolean} [options.mount] Set false to skip the practice-card panel.
  */
 export function createPracticeSession(question, options = {}) {
+  const injectStartCapture = typeof options.startCapture === "function" ? options.startCapture : null;
+  if (options.startCapture != null && injectStartCapture == null) {
+    throw new TypeError(`options.startCapture must be a function, got ${typeof options.startCapture}`);
+  }
+  const startCaptureImpl = injectStartCapture ?? startCapture;
   const timing = {
     prep_sec: Number(question?.timing?.prep_sec) || 0,
     answer_sec: Number(question?.timing?.answer_sec) || 0,
@@ -51,14 +64,20 @@ export function createPracticeSession(question, options = {}) {
     stopSpeaking: options.stopSpeaking ?? stopSpeaking,
     openMicrophone: options.openMicrophone ?? openMicrophone,
     queryMicPermission: options.queryMicPermission ?? queryMicPermission,
-    startCapture: options.startCapture ?? startCapture,
+    startCapture: startCaptureImpl,
     playBlob: options.playBlob ?? playBlob,
     createCountdown: options.createCountdown ?? createCountdown,
     beep: options.beep ?? playBeep,
     now: options.now ?? defaultNow,
     schedule: options.schedule ?? defaultSchedule,
     cancel: options.cancel ?? defaultCancel,
-    readProfile: options.readProfile ?? (() => loadState().profile),
+    readProfile: options.readProfile ?? (() => {
+      try {
+        return loadState().profile;
+      } catch {
+        return defaultState().profile;
+      }
+    }),
     warmup: options.warmup,
   };
 
@@ -75,6 +94,8 @@ export function createPracticeSession(question, options = {}) {
     remainingMs: null,
     elapsedMs: 0,
     recognitionError: "",
+    recognitionErrorCode: "",
+    recognitionDiagnostics: null,
     attempt: null,
   };
   const listeners = new Set();
@@ -99,6 +120,7 @@ export function createPracticeSession(question, options = {}) {
   let closed = false;
   let tickChain = Promise.resolve();
   let skipPrepBusy = false;
+  let recognitionDiagnostics = null;
 
   function skipPrepPhaseEnabled() {
     if (options.allowSkipPrep === false) return false;
@@ -133,6 +155,8 @@ export function createPracticeSession(question, options = {}) {
       Object.prototype.hasOwnProperty.call(patch, "transcript") ||
       Object.prototype.hasOwnProperty.call(patch, "interim") ||
       Object.prototype.hasOwnProperty.call(patch, "recognitionError") ||
+      Object.prototype.hasOwnProperty.call(patch, "recognitionErrorCode") ||
+      Object.prototype.hasOwnProperty.call(patch, "recognitionDiagnostics") ||
       Object.prototype.hasOwnProperty.call(patch, "mic");
     const stamp = deps.now();
     if (!force && stamp - lastEmit < 200) return;
@@ -165,6 +189,7 @@ export function createPracticeSession(question, options = {}) {
     endPromise = null;
     stream = null;
     tickChain = Promise.resolve();
+    recognitionDiagnostics = null;
   }
 
   function startWarmup() {
@@ -208,12 +233,14 @@ export function createPracticeSession(question, options = {}) {
   }
 
   function noteTranscript(info) {
-    if (closed || state.phase !== "recording") return;
+    if (closed || (state.phase !== "recording" && state.phase !== "warming")) return;
     const origin = answerStartedAt ?? deps.now();
     speechMarks.push(Math.max(0, deps.now() - origin));
+    if (recognitionDiagnostics) recordRecognitionEvent(recognitionDiagnostics, info);
     if (info?.recognitionSession) {
       tally.beginSession();
       if (!transcriptLocked) publish({ interim: "" }, { force: true });
+      publishDiag();
       return;
     }
     const resultIndex = info?.resultIndex;
@@ -221,6 +248,7 @@ export function createPracticeSession(question, options = {}) {
       if (!Number.isFinite(resultIndex)) return;
       tally.recordInterim(info.text, resultIndex);
       if (!transcriptLocked) publish({ interim: tally.joinedInterimText() }, { force: true });
+      publishDiag();
       return;
     }
     if (!Number.isFinite(resultIndex)) return;
@@ -239,12 +267,36 @@ export function createPracticeSession(question, options = {}) {
     const next = `${state.transcript || ""}${info.text}`;
     tally.setCommittedTranscript(next);
     publish({ transcript: next, interim: "" }, { force: true });
+    publishDiag();
+  }
+
+  function publishDiag() {
+    if (!recognitionDiagnostics) return;
+    publish({ recognitionDiagnostics: snapshotRecognitionDiagnostics(recognitionDiagnostics) });
   }
 
   function noteRecognitionError(error) {
     const type = error?.type || "";
-    if (type === "no-speech" || type === "aborted" || type === "analyser") return;
-    publish({ recognitionError: error?.message || "음성 인식을 계속하지 못했습니다. 텍스트로 답을 적을 수 있습니다." }, { force: true });
+    if (type === "analyser") return;
+    if (type === "no-speech") {
+      publishDiag();
+      return;
+    }
+    if (type === "aborted") {
+      if (recognitionDiagnostics && recognitionDiagnostics.abortedCount < 3) {
+        publishDiag();
+        return;
+      }
+    }
+    const message = error?.message || "음성 인식을 계속하지 못했습니다. 텍스트로 답을 적을 수 있습니다.";
+    const recognitionError = type ? `${message} (코드: ${type})` : message;
+    publish({
+      recognitionError,
+      recognitionErrorCode: type,
+      recognitionDiagnostics: recognitionDiagnostics
+        ? snapshotRecognitionDiagnostics(recognitionDiagnostics)
+        : state.recognitionDiagnostics,
+    }, { force: true });
   }
 
   function fallBackToText(error) {
@@ -253,6 +305,15 @@ export function createPracticeSession(question, options = {}) {
       publish({ mic: "denied", micHelp: micDeniedHelp(), inputMode: "text" }, { force: true });
     } else {
       publish({ mic: "unsupported", micHelp: micUnavailableHelp(), inputMode: "text" }, { force: true });
+    }
+    if (state.phase === "warming" && countdown?.resumeRecording?.()) {
+      const snap = countdown.getState();
+      if (answerStartedAt == null) answerStartedAt = deps.now();
+      publish({
+        phase: "recording",
+        remainingMs: snap.remainingMs,
+        elapsedMs: 0,
+      }, { force: true });
     }
   }
 
@@ -275,18 +336,53 @@ export function createPracticeSession(question, options = {}) {
     return stoppingCapture;
   }
 
+  function beginAnswerWindow() {
+    if (!countdown?.resumeRecording?.()) return;
+    const snap = countdown.getState();
+    if (answerStartedAt == null) answerStartedAt = deps.now();
+    publish({
+      phase: "recording",
+      remainingMs: snap.remainingMs,
+      elapsedMs: 0,
+    }, { force: true });
+  }
+
+  function ensureAnswerWindowIfWarming() {
+    if (state.phase === "warming") beginAnswerWindow();
+  }
+
   async function openAndCapture(token) {
     if (state.inputMode === "text") return;
     try {
-      const opened = await deps.openMicrophone();
-      if (token !== runToken || state.inputMode === "text") {
-        stopTracks(opened);
-        return;
-      }
-      stream = opened;
-      publish({ mic: "granted", micHelp: "" }, { force: true });
-      capture = deps.startCapture({
-        stream: opened,
+      const ua = typeof globalThis.navigator?.userAgent === "string"
+        ? globalThis.navigator.userAgent
+        : "";
+      const profile = deps.readProfile();
+      const androidRecordWithSpeech = profile.android_record_with_speech === true;
+      const androidSrOnly = isAndroidClient(ua) && !androidRecordWithSpeech;
+      recognitionDiagnostics = createRecognitionDiagnostics({ userAgent: ua, buildSha: BUILD_SHA });
+      publishDiag();
+      const captureOpts = {
+        androidRecordWithSpeech,
+        buildSha: BUILD_SHA,
+        userAgent: ua,
+        onDiagnostics: (diag) => {
+          if (token !== runToken || closed) return;
+          recognitionDiagnostics = { ...diag };
+          publishDiag();
+        },
+        onAudioReady: () => {
+          if (token !== runToken || closed) return;
+          beginAnswerWindow();
+        },
+        onStreamReady: (opened) => {
+          if (token !== runToken || state.inputMode === "text") {
+            stopTracks(opened);
+            return;
+          }
+          stream = opened;
+          publish({ mic: "granted", micHelp: "" }, { force: true });
+        },
         onTranscript: (info) => {
           if (token === runToken) noteTranscript(info);
         },
@@ -294,11 +390,37 @@ export function createPracticeSession(question, options = {}) {
           if (token === runToken) levelBackup.push(sample);
         },
         onError: (error) => {
-          if (token === runToken) noteRecognitionError(error);
+          if (token !== runToken) return;
+          const type = error?.type || "";
+          if (type === "not-allowed" || type === "service-not-allowed") {
+            fallBackToText(Object.assign(new Error("mic"), { name: "NotAllowedError" }));
+            return;
+          }
+          if (type === "unsupported" || type === "start" || type === "language-not-supported") {
+            ensureAnswerWindowIfWarming();
+            publish({
+              mic: "unsupported",
+              micHelp: speechRecognitionUnsupportedHelp(),
+              inputMode: "text",
+            }, { force: true });
+            return;
+          }
+          if (type === "recorder" && state.phase === "warming" && !androidSrOnly) {
+            fallBackToText(error);
+            return;
+          }
+          if (type === "network" || type === "network-error") {
+            ensureAnswerWindowIfWarming();
+          }
+          noteRecognitionError(error);
         },
-        shouldRestart: () => token === runToken && !closed && state.phase === "recording",
-      });
+        shouldRestart: () => token === runToken && !closed
+          && (state.phase === "recording" || state.phase === "warming"),
+      };
+      if (!androidSrOnly) captureOpts.openStream = deps.openMicrophone;
+      capture = startCaptureImpl(captureOpts);
     } catch (error) {
+      capturePromise = null;
       if (token !== runToken) return;
       fallBackToText(error);
     }
@@ -306,6 +428,7 @@ export function createPracticeSession(question, options = {}) {
 
   function ensureCapture(token) {
     if (state.inputMode === "text") return Promise.resolve();
+    if (capture) return Promise.resolve();
     if (!capturePromise) capturePromise = openAndCapture(token);
     return capturePromise;
   }
@@ -332,11 +455,15 @@ export function createPracticeSession(question, options = {}) {
     stopTracks(stream);
     stream = null;
     const usedLevels = result?.levels?.length ? result.levels : levelBackup;
-    const heardAudio = Boolean(result?.blob) || usedLevels.length > 0;
+    const blob = state.inputMode !== "text" ? (result?.blob ?? null) : null;
+    const heardAudio = state.inputMode !== "text" && (Boolean(blob) || usedLevels.length > 0);
     const silence = heardAudio
       ? detectSilence({ levels: usedLevels, speechMarks, endAt: elapsedMs })
       : { longPauses: 0, pauseMs: [] };
-    const blob = result?.blob ?? null;
+    if (result?.recognitionDiagnostics) {
+      recognitionDiagnostics = { ...result.recognitionDiagnostics };
+      publishDiag();
+    }
     const attempt = {
       question,
       transcript: String(`${state.transcript || ""}${state.interim || ""}`).trim(),
@@ -346,6 +473,9 @@ export function createPracticeSession(question, options = {}) {
       fillers: tally.list(),
       audio: blob ? { durationMs: Math.round(result?.elapsedMs ?? elapsedMs) } : null,
       part4Marks: null,
+      recognitionDiagnostics: recognitionDiagnostics
+        ? snapshotRecognitionDiagnostics(recognitionDiagnostics)
+        : null,
     };
     publish(
       {
@@ -384,14 +514,23 @@ export function createPracticeSession(question, options = {}) {
       publish({ phase: "preparing", remainingMs: snapshot.remainingMs, elapsedMs: 0 });
       return;
     }
+    if (snapshot.phase === "warming") {
+      publish({
+        phase: "warming",
+        remainingMs: snapshot.remainingMs,
+        elapsedMs: 0,
+      }, { force: true });
+      await ensureCapture(token);
+      return;
+    }
     if (snapshot.phase === "recording") {
-      if (answerStartedAt == null) answerStartedAt = deps.now();
       publish({
         phase: "recording",
         remainingMs: snapshot.remainingMs,
         elapsedMs: snapshot.elapsedMs,
       });
-      await ensureCapture(token);
+      if (!capture) await ensureCapture(token);
+      if (answerStartedAt == null) answerStartedAt = deps.now();
       return;
     }
     if (snapshot.phase === "done") {
@@ -431,6 +570,7 @@ export function createPracticeSession(question, options = {}) {
       flowFinish = finish;
       countdown = deps.createCountdown({
         timing: countdownTiming(),
+        waitForAudio: state.inputMode === "speech",
         beep: deps.beep,
         now: deps.now,
         schedule: deps.schedule,
@@ -471,6 +611,8 @@ export function createPracticeSession(question, options = {}) {
         recording: null,
         attempt: null,
         recognitionError: "",
+        recognitionErrorCode: "",
+        recognitionDiagnostics: null,
         remainingMs: null,
         elapsedMs: 0,
       },
@@ -499,6 +641,12 @@ export function createPracticeSession(question, options = {}) {
       }
       if (perm === "granted") {
         publish({ mic: "granted", micHelp: "" }, { force: true });
+        return;
+      }
+      const profile = deps.readProfile();
+      const ua = typeof globalThis.navigator?.userAgent === "string" ? globalThis.navigator.userAgent : "";
+      if (isAndroidClient(ua) && profile.android_record_with_speech !== true) {
+        if (!disposed) publish({ mic: "granted", micHelp: "" }, { force: true });
         return;
       }
       try {
@@ -694,6 +842,7 @@ function hideStubCopy(card) {
 function phaseLabel(state) {
   if (state.phase === "listening") return "질문을 읽는 중";
   if (state.phase === "preparing") return "준비";
+  if (state.phase === "warming") return "마이크 준비 중…";
   if (state.phase === "recording") return state.inputMode === "text" ? "답변 · 텍스트" : "답변";
   if (state.phase === "done") return "완료";
   return "시작을 누르면 질문을 읽고 답변 시간이 흐릅니다.";

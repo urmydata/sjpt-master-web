@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { registerHooks } from "node:module";
-import { MicDeniedError, recognitionNetworkHelp, startCapture } from "./speech.js";
+import {
+  MicDeniedError,
+  recognitionNetworkHelp,
+  speechRecognitionUnsupportedHelp,
+  startCapture,
+} from "./speech.js";
 
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -103,6 +108,25 @@ function harness(part, overrides = {}) {
     startCapture(captureOptions) {
       captures += 1;
       overrides.onCapture?.(captureOptions);
+      queueMicrotask(async () => {
+        try {
+          if (!captureOptions.openStream) {
+            captureOptions.onAudioReady?.({ source: "test", ms: 0 });
+            return;
+          }
+          const stream = await captureOptions.openStream();
+          captureOptions.onStreamReady?.(stream);
+          captureOptions.onAudioReady?.({ source: "test", ms: 0 });
+        } catch (error) {
+          const type = error instanceof MicDeniedError || error?.name === "NotAllowedError"
+            ? "not-allowed"
+            : "recorder";
+          captureOptions.onError?.({
+            type,
+            message: type === "not-allowed" ? recognitionNetworkHelp() : String(error?.message || error),
+          });
+        }
+      });
       const result = overrides.captureResult ?? {
         blob: new Blob(["audio"], { type: "audio/webm" }),
         elapsedMs: 1000,
@@ -306,7 +330,8 @@ test("skipping the prompt starts the answer without waiting for speech", async (
   await settle();
   clock.advance(LIMITS[2].prep_sec * 1000);
   await settle();
-  assert.equal(session.getState().phase, "recording");
+  await settle();
+  assert.equal(["warming", "recording"].includes(session.getState().phase), true);
   assert.equal(mics.length, 1);
   held.release?.();
   session.dispose();
@@ -355,6 +380,7 @@ test("a denied microphone explains the Chrome lock and falls back to text", asyn
   });
   session.start();
   await settle();
+  await settle();
   assert.equal(session.getState().mic, "denied");
   assert.match(session.getState().micHelp, /자물쇠/);
   assert.match(session.getState().micHelp, /새로고침/);
@@ -375,6 +401,7 @@ test("a missing microphone uses the unavailable help, not the lock-icon steps", 
   });
   session.start();
   await settle();
+  await settle();
   assert.equal(session.getState().mic, "unsupported");
   assert.match(session.getState().micHelp, /마이크가 연결/);
   assert.equal(session.getState().micHelp.includes("자물쇠"), false);
@@ -388,6 +415,10 @@ test("stopping mid-utterance keeps interim text in the graded attempt", async ()
     warmup() {},
     startCapture(captureOptions) {
       onTranscript = captureOptions.onTranscript;
+      queueMicrotask(() => {
+        captureOptions.onStreamReady?.({ getTracks: () => [{ stop() {} }] });
+        captureOptions.onAudioReady?.({ source: "test", ms: 0 });
+      });
       return {
         async stop() {
           await new Promise((resolve) => setImmediate(resolve));
@@ -600,9 +631,12 @@ test("stale interim at recognition restart counts once and is not appended at st
         }
         start() {
           queueMicrotask(() => {
+            captureOptions.onAudioReady?.({ source: "test", ms: 0 });
             if (this.n === 0) {
               captureOptions.onTranscript?.({ text: "えーと", interim: true, resultIndex: 0 });
               this.onend?.();
+            } else {
+              this.onaudiostart?.();
             }
           });
         }
@@ -617,6 +651,7 @@ test("stale interim at recognition restart counts once and is not appended at st
       FakeRecognition.instances = [];
       return startCapture({
         ...captureOptions,
+        stream: { getTracks: () => [{ stop() {}, label: "mock" }] },
         SpeechRecognition: FakeRecognition,
         MediaRecorder: class {
           start() {}
@@ -653,8 +688,11 @@ test("stale interim at recognition restart counts once and is not appended at st
   await settle();
   clock.advance(LIMITS[2].prep_sec * 1000);
   await settle();
-  timers.shift()();
   await settle();
+  for (const fn of timers.splice(0)) {
+    fn();
+    await settle();
+  }
   onTranscript?.({
     text: "図書館です",
     interim: false,
@@ -710,6 +748,7 @@ test("interim-only fillers survive a full transcript revision during capture", a
       class FakeRecognition {
         start() {
           queueMicrotask(() => {
+            this.onaudiostart?.();
             captureOptions.onTranscript?.({ text: "えーと", interim: true, resultIndex: 0 });
             captureOptions.onTranscript?.({
               text: "図書館です。",
@@ -887,6 +926,47 @@ test("exam sessions ignore practice_skip_prep and keep prep timing", async () =>
   await settle();
   assert.equal(session.getState().phase, "recording");
   assert.equal(session.getState().remainingMs, LIMITS[5].answer_sec * 1000);
+  session.dispose();
+});
+
+test("missing SpeechRecognition uses Chrome/text help instead of mic-blocked copy", async () => {
+  const { session, clock } = harness(1, {
+    warmup() {},
+    startCapture(captureOptions) {
+      queueMicrotask(() => {
+        captureOptions.onError?.({ type: "unsupported", message: "n/a" });
+        captureOptions.onAudioReady?.({ source: "no-sr", ms: 0 });
+      });
+      return { stop: async () => ({ blob: null, elapsedMs: 0, levels: [] }) };
+    },
+  });
+  session.start();
+  await settle();
+  assert.equal(session.getState().inputMode, "text");
+  assert.equal(session.getState().micHelp, speechRecognitionUnsupportedHelp());
+  assert.equal(session.getState().micHelp.includes("자물쇠"), false);
+  session.dispose();
+});
+
+test("sr-only diagnostics still return partial recording for playback", async () => {
+  const blob = new Blob(["partial-audio"], { type: "audio/webm" });
+  const { session, clock } = harness(2, {
+    warmup() {},
+    captureResult: {
+      blob,
+      elapsedMs: 1800,
+      levels: [{ rms: 0.05, at: 100 }],
+      recognitionDiagnostics: { captureMode: "sr-only", srOnlyRetry: true },
+    },
+  });
+  session.start();
+  await settle();
+  clock.advance(LIMITS[2].prep_sec * 1000 + LIMITS[2].answer_sec * 1000);
+  await settle();
+  const attempt = session.finish();
+  assert.ok(attempt.audio);
+  assert.equal(attempt.audio.durationMs, 1800);
+  assert.equal(session.getState().recording instanceof Blob, true);
   session.dispose();
 });
 

@@ -24,6 +24,7 @@ export function defaultState() {
       tts_rate: 1,
       text_input_mode: false,
       practice_skip_prep: false,
+      android_record_with_speech: false,
       ai_enabled: false,
       streak_days: 0,
       last_study_date: null,
@@ -127,7 +128,15 @@ export function patchHistory(state, predicate, patch, storage = defaultStorage()
  * audio_id) are JSON-safe. The blob itself is not stored here.
  * @param {object} input
  */
-export function historyRecord({ question, grade, transcript, timestamp = Date.now(), ai = null, audioId = null }) {
+export function historyRecord({
+  question,
+  grade,
+  transcript,
+  timestamp = Date.now(),
+  ai = null,
+  audioId = null,
+  recognitionDiagnostics = null,
+}) {
   const text = String(transcript ?? "");
   const score = Number(grade?.total);
   const record = {
@@ -155,6 +164,7 @@ export function historyRecord({ question, grade, transcript, timestamp = Date.no
     record.grammar_warning = grade.grammar_warning ?? null;
   }
   if (ai) record.ai = ai;
+  if (recognitionDiagnostics) record.recognition_diagnostics = recognitionDiagnostics;
   return record;
 }
 
@@ -418,6 +428,7 @@ function normalizeState(input) {
       tts_rate: clampRate(profile.tts_rate),
       text_input_mode: profile.text_input_mode === true,
       practice_skip_prep: profile.practice_skip_prep === true,
+      android_record_with_speech: profile.android_record_with_speech === true,
       ai_enabled: profile.ai_enabled === true,
       streak_days: Number.isFinite(profile.streak_days) ? profile.streak_days : 0,
       last_study_date: profile.last_study_date ?? null,
