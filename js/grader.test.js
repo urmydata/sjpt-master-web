@@ -495,6 +495,23 @@ test("clause shape, topic, and speech act block gaming patterns", async () => {
     assert.equal(dropped.validity, "invalid");
     assert.equal(dropped.breakdown.task, 0);
 
+    const varied = grade("Q1-02", "図書館があります。パンが好きです。映画を見ます。音楽があります。");
+    assert.equal(varied.validity, "invalid");
+    assert.equal(varied.breakdown.task, 0);
+
+    const acceptHelp = grade("Q3-02", "もちろんです。遠慮なく言ってください。資料はこちらで作ります。");
+    assert.equal(acceptHelp.validity, "ok");
+    assert.ok(acceptHelp.breakdown.task > 0);
+
+    const reassure = grade("Q3-04", "連絡ありがとう。仕方ないよ。気をつけてね。駅のそばで待ってる。");
+    assert.equal(reassure.validity, "ok");
+
+    const apology = grade("Q3-08", "本当にごめんなさい。気づかなくて失礼しました。これから気をつけます。");
+    assert.notEqual(apology.validity, "invalid");
+
+    const sttOpinion = grade("Q6-01", "えーと 私は在宅勤務に反対です 理由は2つあります まず会議が減るからです 次に家だと集中できないんです");
+    assert.notEqual(sttOpinion.validity, "invalid");
+
     const polite = grade("Q1-05", "一年前から日本語を勉強しています。");
     const plain = grade("Q1-05", "一年前から日本語を勉強してる。");
     assert.ok(

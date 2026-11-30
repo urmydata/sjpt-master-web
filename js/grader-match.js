@@ -1628,14 +1628,13 @@ export function assessValidity(
   }
   if (signal?.delivery?.listLike) return "invalid";
   const fn = signal?.fn;
-  if (fn?.mainlyOffTopic || fn?.unrelated) return "invalid";
-  if (fn?.genericOnly && !hasTopicAnchor(question, transcript, tokens, tokenize)) return "invalid";
+  if (fn?.strong || fn?.mainlyOffTopic) return "invalid";
   if (fn?.mismatch && fn?.strict) return "invalid";
   const anchored = hasTopicAnchor(question, transcript, tokens, tokenize);
   let base;
   if (estimateMora(trimmed) < MIN_VALID_MORA && !anchored) base = "invalid";
   else if (!anchored) {
-    if (hasForeignTopicAnchor(question, transcript)) base = "invalid";
+    if (hasForeignTopicAnchor(question, transcript) && !(fn?.onTopic && !fn?.strong)) base = "invalid";
     else {
       const task = question?.task;
       const softUncertain = task === "intro"
@@ -1661,21 +1660,26 @@ export function assessValidity(
       base = storyPanelsCovered(question, matched) >= 2 ? "ok" : "invalid";
     } else base = "ok";
   }
-  if ((fn?.offTopic) && !anchored) return "invalid";
+  if (fn?.offTopic && fn?.strong) return "invalid";
+  if (fn?.offTopic) return "uncertain";
   const performed = fn?.onTopic && !fn.partial && !fn.mismatch && fn.score >= 0.6
     && (fn.act === "refuse" || fn.act === "accept" || fn.act === "accept-help"
       || fn.act === "explain" || fn.act === "opinion"
-      || fn.act === "apologize" || fn.act === "thank" || fn.act === "request");
+      || fn.act === "apologize" || fn.act === "thank" || fn.act === "request"
+      || fn.act === "reassure" || fn.act === "direct" || fn.act === "inform");
   if (
     fn?.grounded
     && performed
     && !signal?.delivery?.listLike
-    && !fn.mainlyOffTopic
+    && !fn.offTopic
     && (base === "invalid" || base === "uncertain")
   ) {
     return "ok";
   }
   if (performed && !signal?.delivery?.listLike && base === "invalid") {
+    return "uncertain";
+  }
+  if (signal?.delivery?.unpunctuated && base === "invalid" && !fn?.strong && !fn?.mismatch) {
     return "uncertain";
   }
   return base;
@@ -1845,6 +1849,11 @@ export function scoreAttemptV2(attempt, tokenize, analyzeJapanese) {
   if (fn.capBelowQuestion && validity === "ok") {
     const qCap = questionLevelCap(question);
     if (qCap) levelCap = levelCap == null ? qCap - 1 : Math.min(levelCap, qCap - 1);
+  }
+  if (fn.offTopic && !fn.strong && validity === "uncertain") {
+    const qCap = questionLevelCap(question);
+    const mild = qCap ? Math.max(2, qCap - 2) : 4;
+    levelCap = levelCap == null ? mild : Math.min(levelCap, mild);
   }
   if (thinIntro && validity !== "invalid" && validity !== "missing") {
     const qCap = questionLevelCap(question);

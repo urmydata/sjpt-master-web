@@ -17,7 +17,10 @@ const TOPIC_STOP = new Set([
   "必要", "関係", "使用", "利用", "最近", "今", "場合", "好き", "理由", "本当", "少し",
 ]);
 
-const REFUSE_RE = /残念|ごめん|申し訳|失礼|できませ|できない|できなく|無理|難し|厳し|遠慮|先約|都合|予定が|用事|行けない|行かない|参加でき|また今度|またの機会|別の日|お断り|辞退|今回は|難しい|行けません|行きません/;
+const REFUSE_RE = /残念|できませ|できない|できなく|無理|難し|厳し|先約|都合|予定が|用事|行けない|行かない|参加でき|また今度|またの機会|別の日|お断り|辞退|今回は|難しい|行けません|行きません/;
+const GENERIC_PREDICATES = new Set(["ある", "いる", "好き", "好く", "見る", "だ", "です", "である"]);
+const QUESTION_DISCOURSE = new Set(["きっかけ", "方法", "順番", "やり方", "仕方", "原因", "目的", "意味", "違い"]);
+const ACT_NOUNS = new Set(["予約", "変更", "時間", "電話", "お願い", "確認", "人数", "名前", "今日", "本日", "明日", "昨日", "調整", "キャンセル"]);
 const ACCEPT_RE = /いいですね|いいね|いいよ|ぜひ|行きましょう|行きましょ|行こう|行こ[^う]|喜んで|もちろん|承知|了解|かしこまり|楽しみにして|参加します|お受け|構いません|大丈夫|うん|オッケー|OK|手伝います|手伝える|助けます/;
 const LIGHT_VERBS = new Set([
   "する", "やる", "ある", "いる", "なる", "いう", "言う", "思う", "考える", "教える",
@@ -184,7 +187,7 @@ function contentNounTokens(group) {
   ));
 }
 
-function splitTokenClauses(tokens) {
+function splitTokenClauses(tokens, { keepSpaces = false } = {}) {
   const groups = [];
   let current = [];
   const flush = () => {
@@ -201,6 +204,7 @@ function splitTokenClauses(tokens) {
       continue;
     }
     if (blank) {
+      if (keepSpaces) continue;
       const done = current.some((item) => isLexicalPredicate(item) || isCopulaToken(item));
       const bare = current.length > 0 && current.every((item) => item?.pos === "名詞" || item?.pos === "接頭詞");
       if (done || bare) flush();
@@ -210,6 +214,15 @@ function splitTokenClauses(tokens) {
   }
   flush();
   return groups;
+}
+
+/** Unpunctuated speech with particles is one utterance, not a word list. */
+function isUnpunctuatedProse(tokens) {
+  const punct = (tokens || []).filter((token) => /[。！？!?]/.test(token?.surface_form || "")).length;
+  if (punct > 0) return false;
+  const particles = (tokens || []).some(isBindingParticleToken);
+  const pred = (tokens || []).some((token) => isLexicalPredicate(token) || isCopulaToken(token));
+  return particles && pred;
 }
 
 function classifyClause(group) {
@@ -222,6 +235,9 @@ function classifyClause(group) {
   const asks = Boolean(group.question)
     || /[？?]$/.test(text)
     || /(?:ですか|ますか|でしょうか|のか|かな|って|なの|んだ|の)$/.test(text);
+  const predicates = group
+    .filter((token) => isLexicalPredicate(token) || isCopulaToken(token))
+    .map((token) => lemmaOf(token));
   let kind = "other";
   if (lexical || asks) kind = "substantive";
   else if (copula && nouns.length && binding) kind = "copulaFull";
@@ -230,9 +246,19 @@ function classifyClause(group) {
   return {
     kind,
     nounKey,
-    text: group.map((token) => token?.surface_form || "").join(""),
+    text,
     nouns: nouns.map((token) => token.surface_form || "").filter(Boolean),
+    predicates,
+    short: [...text].length <= 16 && nouns.length <= 2,
   };
+}
+
+function isMinimalGenericClause(clause) {
+  if (!clause?.short) return false;
+  if (clause.kind === "bare" || clause.kind === "copulaThin") return true;
+  const preds = clause.predicates || [];
+  if (!preds.length) return false;
+  return preds.every((lemma) => GENERIC_PREDICATES.has(lemma));
 }
 
 /**
@@ -267,7 +293,8 @@ export function analyzeDelivery(transcript, tokens) {
   let clauseCount = 0;
 
   if (tokens?.length) {
-    const clauses = splitTokenClauses(tokens).map(classifyClause).filter((clause) => clause.kind !== "other" || clause.text);
+    const prose = isUnpunctuatedProse(tokens);
+    const clauses = splitTokenClauses(tokens, { keepSpaces: prose }).map(classifyClause).filter((clause) => clause.kind !== "other" || clause.text);
     const meaningful = clauses.filter((clause) => clause.kind !== "other");
     clauseCount = meaningful.length;
     const thinKeys = [];
@@ -312,12 +339,21 @@ export function analyzeDelivery(transcript, tokens) {
       if (isCaseParticleToken(token)) particleCount += 1;
       if (token.pos === "名詞" || token.pos === "動詞" || token.pos === "形容詞") contentCount += 1;
     }
-    const spaceSeparatedList = chunks.length >= 3
+    const spaceSeparatedList = !prose
+      && chunks.length >= 3
       && boundClauses === 0
       && nounChunks >= 2
       && caseChunks === 0
       && (repeated || chunks.length >= 3);
-    const listLike = Boolean(spaceSeparatedList || thinDump || bareDump);
+    const connective = /そして|でも|しかし|まず|それから|だから/.test(String(transcript || ""));
+    const minimal = meaningful.filter(isMinimalGenericClause);
+    const variedList = !prose
+      && meaningful.length >= 4
+      && minimal.length >= 4
+      && minimal.length === meaningful.length
+      && !connective
+      && !hasReason(transcript, tokens);
+    const listLike = Boolean(spaceSeparatedList || thinDump || bareDump || variedList);
     const particleRatio = particleCount / Math.max(1, particleCount + contentCount);
     return {
       listLike,
@@ -333,6 +369,7 @@ export function analyzeDelivery(transcript, tokens) {
       copulaFull,
       bare,
       clauses: clauseCount,
+      unpunctuated: prose,
     };
   }
 
@@ -368,6 +405,7 @@ export function analyzeDelivery(transcript, tokens) {
     copulaFull: 0,
     bare: 0,
     clauses: chunks.length,
+    unpunctuated: !/[。！？!?]/.test(String(transcript || "")) && boundClauses > 0,
   };
 }
 
@@ -430,16 +468,13 @@ function topicTerms(question, tokenize) {
     const surface = token?.surface_form || "";
     const basic = token?.basic_form && token.basic_form !== "*" ? token.basic_form : surface;
     const stop = TOPIC_STOP.has(surface) || TOPIC_STOP.has(basic);
-    const noun = token?.pos === "名詞"
+    const nounish = token?.pos === "名詞"
       && token.pos_detail_1 !== "代名詞"
       && token.pos_detail_1 !== "数"
-      && token.pos_detail_1 !== "非自立"
-      && token.pos_detail_1 !== "接尾"
-      && !stop;
-    if (noun) {
+      && token.pos_detail_1 !== "非自立";
+    if (nounish) {
       buf += surface;
-      if ([...surface].length >= 2 && !TOPIC_STOP.has(surface)) terms.push(surface);
-      else if (/^[一-龯]$/.test(surface) && !TOPIC_STOP.has(surface)) terms.push(surface);
+      if ([...surface].length >= 2 && !stop) terms.push(surface);
     } else flush();
   }
   flush();
@@ -452,7 +487,16 @@ function hasTerm(transcript, term, tokenize) {
     if (typeof tokenize !== "function") return false;
     return (tokenize(transcript) || []).some((token) => token?.surface_form === term || token?.basic_form === term);
   }
-  if (String(transcript || "").includes(term)) return true;
+  const flat = compact(transcript);
+  if (String(transcript || "").includes(term) || flat.includes(term)) return true;
+  const needle = kataToHira(term);
+  if ([...needle].length < 3 && typeof tokenize === "function") {
+    return (tokenize(transcript) || []).some((token) => {
+      const surface = kataToHira(token?.surface_form || "");
+      const reading = token?.reading && token.reading !== "*" ? kataToHira(token.reading) : "";
+      return surface === needle || reading === needle;
+    });
+  }
   return readingHit(transcript, term, tokenize);
 }
 
@@ -473,11 +517,11 @@ export function hasReason(text, tokens) {
 }
 
 function actSignals(text) {
-  const body = String(text || "");
+  const body = String(text || "").replace(/遠慮なく|ご遠慮なく|遠慮しないで|遠慮なさらず|ご遠慮なさらず/g, "");
   return {
     refuse: REFUSE_RE.test(body),
     accept: ACCEPT_RE.test(compact(body)),
-    apologize: /すみません|すいません|ごめん|申し訳|失礼/.test(body),
+    apologize: /すみません|すいません|ごめん|申し訳|失礼|ご迷惑|お詫び/.test(body),
     thank: /ありがとう|感謝|お礼|恐縮|お褒め/.test(body),
     request: /お願い|ください|いただけ|頂け|手伝|教え/.test(body),
   };
@@ -557,64 +601,10 @@ function objectOfVerb(tokens, lemmas) {
   return "";
 }
 
-function lexiconNouns(text, tokenize) {
-  if (!text) return [];
-  if (typeof tokenize !== "function") {
-    return [...String(text).matchAll(/[一-龯ァ-ヴー]{2,}/g)]
-      .map((match) => match[0])
-      .filter((term) => !TOPIC_STOP.has(term));
-  }
-  const found = [];
-  let buf = "";
-  const flush = () => {
-    if ([...buf].length >= 2 && !TOPIC_STOP.has(buf)) found.push(buf);
-    buf = "";
-  };
-  for (const token of tokenize(text) || []) {
-    const surface = token?.surface_form || "";
-    const basic = lemmaOf(token);
-    const stop = TOPIC_STOP.has(surface) || TOPIC_STOP.has(basic);
-    const noun = token?.pos === "名詞"
-      && token.pos_detail_1 !== "代名詞"
-      && token.pos_detail_1 !== "数"
-      && token.pos_detail_1 !== "非自立"
-      && token.pos_detail_1 !== "接尾"
-      && !stop;
-    if (noun) {
-      buf += surface;
-      if ([...surface].length >= 2) found.push(surface);
-      else if (/^[一-龯]$/.test(surface) && !TOPIC_STOP.has(surface)) found.push(surface);
-    } else flush();
-  }
-  flush();
-  return [...new Set(found)];
-}
-
-function categoryNouns(question, tokenize) {
-  const standard = lexiconNouns(question?.answers?.standard?.ja || "", tokenize);
-  const advanced = lexiconNouns(question?.answers?.advanced?.ja || "", tokenize);
-  return [...new Set([...standard, ...advanced])];
-}
-
-function keywordTerms(question) {
-  const terms = [];
-  for (const group of question?.grading?.keyword_groups || []) {
-    const source = String(group?.source || "");
-    for (const part of source.split(/[/、]/)) {
-      const word = part.trim();
-      if ([...word].length >= 2 && !TOPIC_STOP.has(word)) terms.push(word);
-    }
-    for (const matcher of group?.matchers || []) {
-      if (matcher?.kind !== "text") continue;
-      const word = String(matcher.value || "").trim();
-      if ([...word].length >= 2 && !TOPIC_STOP.has(word)) terms.push(word);
-    }
-  }
-  return [...new Set(terms)];
-}
-
 function clauseRecords(transcript, tokens) {
-  if (tokens?.length) return splitTokenClauses(tokens).map(classifyClause);
+  if (tokens?.length) {
+    return splitTokenClauses(tokens, { keepSpaces: isUnpunctuatedProse(tokens) }).map(classifyClause);
+  }
   return String(transcript || "")
     .split(/(?<=[。！？!?])/u)
     .map((part) => part.trim())
@@ -658,6 +648,9 @@ function requiredAct(question) {
   };
   const blob = `${question?.category || ""} ${question?.title || ""}`;
   const situation = question?.task === "situation";
+  const prompt = promptText(question);
+  if (otherIsLate(prompt)) return { act: "reassure", strict: false };
+  if (/へ\s*行きたい|道を\s*教|行き方/.test(prompt)) return { act: "direct", strict: false };
   if (/거절/.test(blob)) return { act: "refuse", strict: situation };
   if (question?.expected_act && map[question.expected_act]) {
     const act = map[question.expected_act];
@@ -693,6 +686,7 @@ function emptyFunction(act, strict) {
     unrelated: false,
     grounded: false,
     genericOnly: false,
+    strong: false,
   };
 }
 
@@ -712,22 +706,138 @@ function relatesToPrompt(body, question, tokens, tokenize, terms) {
   })) return true;
   const invitation = /ませんか|ない？|ましょう|行こう|行かない|見に|食べに|飲みに|終わったら/.test(prompt);
   if (invitation && /その日|その件|今回|今度|また今度|またの機会|次の機会|その話|さっき|一緒|ご一緒|参加/.test(body)) return true;
-  const time = /今週末|今晩|今夜|今日|本日|明日|昨日|来週|今週|先週/;
-  if (time.test(prompt) && time.test(body) && (invitation || /遅れ|貸|助け|手伝|予約|約束/.test(prompt))) return true;
+  const timeStems = ["週末", "今晩", "今夜", "今日", "本日", "明日", "昨日", "来週", "今週", "先週"];
+  if ((invitation || /遅れ|貸|助け|手伝|予約|約束/.test(prompt))
+    && timeStems.some((stem) => prompt.includes(stem) && body.includes(stem))) return true;
   return false;
 }
 
-function themeLexicon(question, tokenize, terms) {
-  return [...new Set([...terms, ...keywordTerms(question), ...categoryNouns(question, tokenize)])]
-    .filter((term) => term && !TOPIC_STOP.has(term));
+function relevanceTerms(terms) {
+  return (terms || []).filter((term) => term && !TOPIC_STOP.has(term) && !QUESTION_DISCOURSE.has(term));
 }
 
-function topicBalance(transcript, tokens, tokenize, lexicon) {
+function otherIsLate(prompt) {
+  if (/[？?]/.test(prompt) || /ですか|ますか|でしょうか|どこ|どうして|なぜ/.test(prompt)) return false;
+  return /遅れ/.test(prompt);
+}
+
+function openContentSlot(prompt) {
+  if (/何を|どれ|どんな|どうやって|どのように|どんなふうに|どちら|どっち|どこ/.test(prompt)) return true;
+  return /どう/.test(prompt) && !/どうして|どう思|どうですか/.test(prompt);
+}
+
+function markedNouns(tokens) {
+  const found = [];
+  for (let i = 0; i < (tokens || []).length; i += 1) {
+    const token = tokens[i];
+    if (token?.pos !== "助詞") continue;
+    const particle = token.surface_form || "";
+    if (!/^(?:を|へ|まで|に)$/.test(particle)) continue;
+    const prev = tokens[i - 1];
+    if (prev?.pos !== "名詞") continue;
+    const noun = prev.surface_form || "";
+    if (!noun || TOPIC_STOP.has(noun) || ACT_NOUNS.has(noun)) continue;
+    if (/^(?:何|なに|こと|もの|の|どこ|どちら|どっち|どなた)$/.test(noun)) continue;
+    if (particle === "に" && [...noun].length < 2) continue;
+    const verb = tokens.slice(i + 1, i + 6).find((item) => item?.pos === "動詞" && item.pos_detail_1 === "自立");
+    found.push({
+      noun,
+      particle,
+      verb: verb ? lemmaOf(verb) : "",
+    });
+  }
+  return found;
+}
+
+function serviceHead(prompt) {
+  const match = String(prompt || "").match(/([一-龯ァ-ヴー]{2,})(?:予約|係)/);
+  if (!match) return [];
+  const head = match[1].replace(/予約$/, "");
+  if (!head || TOPIC_STOP.has(head) || ACT_NOUNS.has(head)) return [];
+  return [head];
+}
+
+function subjectClash(prompt, promptTokens, answerTokens, body) {
+  if (openContentSlot(prompt)) return false;
+  const places = markedNouns(promptTokens)
+    .filter((item) => item.particle === "へ" || item.particle === "まで")
+    .map((item) => item.noun);
+  const preserve = [...new Set([...places, ...serviceHead(prompt)])];
+  if (!preserve.length) return false;
+  const flat = compact(body);
+  if (preserve.some((noun) => flat.includes(noun))) return false;
+  const motion = new Set(["行く", "来る", "向かう", "着く", "入る", "出る", "帰る", "渡る", "曲がる", "進む", "歩く", "走る", "戻る", "寄る", "泊まる", "滞在"]);
+  const destinations = [];
+  for (const item of markedNouns(answerTokens)) {
+    if (item.particle === "へ" || item.particle === "まで") destinations.push(item.noun);
+    else if (item.particle === "に" && [...item.noun].length >= 2 && motion.has(item.verb)) destinations.push(item.noun);
+    else if (serviceHead(prompt).length && item.particle === "を" && [...item.noun].length >= 2) destinations.push(item.noun);
+  }
+  return destinations.some((noun) => !preserve.includes(noun));
+}
+
+function lexicalAnswerVerb(tokens) {
+  return (tokens || []).some((token) => {
+    if (token?.pos !== "動詞" || token.pos_detail_1 !== "自立") return false;
+    const lemma = lemmaOf(token);
+    return Boolean(lemma) && !LIGHT_VERBS.has(lemma) && !COPULA_LEMMAS.has(lemma);
+  });
+}
+
+function methodVerb(tokens) {
+  if (lexicalAnswerVerb(tokens)) return true;
+  return (tokens || []).some((token, index) => {
+    if (token?.pos !== "動詞" || token.pos_detail_1 !== "自立") return false;
+    const lemma = lemmaOf(token);
+    if (lemma !== "する" && lemma !== "やる") return false;
+    return tokens.slice(Math.max(0, index - 3), index).some((item) => {
+      const noun = item?.surface_form || "";
+      return item?.pos === "名詞" && noun && !TOPIC_STOP.has(noun) && !ACT_NOUNS.has(noun);
+    });
+  });
+}
+
+function dutyVerb(tokens) {
+  const list = tokens || [];
+  return list.some((token, index) => {
+    if (token?.pos !== "動詞" || token.pos_detail_1 !== "自立") return false;
+    const lemma = lemmaOf(token);
+    if (lemma !== "する" && lemma !== "やる") return false;
+    return list.slice(Math.max(0, index - 4), index).some((item) => {
+      const noun = item?.surface_form || "";
+      return item?.pos === "名詞" && [...noun].length >= 1 && !TOPIC_STOP.has(noun) && !ACT_NOUNS.has(noun);
+    });
+  });
+}
+
+function nounSelection(tokens) {
+  const list = tokens || [];
+  for (let i = 0; i < list.length; i += 1) {
+    if (list[i]?.pos !== "助詞" || list[i].surface_form !== "に") continue;
+    const next = list.slice(i + 1, i + 4).find((token) => token?.pos === "動詞" && token.pos_detail_1 === "自立");
+    if (lemmaOf(next) !== "する") continue;
+    const prev = list.slice(Math.max(0, i - 4), i);
+    if (prev.some((token) => token?.pos === "名詞" && token.surface_form && !TOPIC_STOP.has(token.surface_form))) return true;
+  }
+  return false;
+}
+
+function describesKind(tokens) {
+  const clauses = splitTokenClauses(tokens || [], { keepSpaces: isUnpunctuatedProse(tokens) }).map(classifyClause);
+  return clauses.some((clause) => (
+    (clause.kind === "copulaThin" || clause.kind === "copulaFull")
+    && (clause.nouns || []).some((noun) => noun && !TOPIC_STOP.has(noun))
+  ));
+}
+
+function themeInsert(transcript, tokens, tokenize, terms) {
+  const lexicon = relevanceTerms(terms);
   const clauses = clauseRecords(transcript, tokens).filter((clause) => clause.text && clause.kind !== "other");
   let theme = 0;
   let other = 0;
   let themeMora = 0;
   let otherMora = 0;
+  let otherText = "";
   for (const clause of clauses) {
     const hit = lexicon.some((term) => clauseHitsTerm(clause, term, tokenize));
     const weight = Math.max(1, [...clause.text].length);
@@ -737,11 +847,16 @@ function topicBalance(transcript, tokens, tokenize, lexicon) {
     } else if (clause.kind === "substantive" || clause.kind === "copulaFull" || clause.nouns?.length) {
       other += 1;
       otherMora += weight;
+      otherText += clause.text;
     }
   }
-  const mainlyOffTopic = other >= 2 && other > theme && otherMora >= 18 && otherMora > themeMora;
-  return { theme, other, mainlyOffTopic };
+  const developed = /から|ので|ため|まず|しかし|一方|理由|思い|考え/.test(otherText);
+  return theme === 1 && other >= 4 && otherMora > themeMora && !developed;
 }
+
+const REASSURE_RE = /大丈夫|気にし|気をつけ|待って|待ち|仕方|了解|わかった|分かった|いいよ|いいですよ|お大事|ありがとう|構わ|問題ない|安心/;
+const DIRECT_RE = /まっすぐ|曲が|進ん|直進|左折|右折|渡っ|突き当|角|信号|右側|左側|右手|左手|この道|この通り|あの道|着き|徒歩/;
+const REQUEST_RE = /お願い|ください|いただけ|頂け|てもらえ|てください|たいのですが|できますか|でしょうか|変更|おすすめ|お勧め|相談|ありますか|見せて/;
 
 function done(act, strict, fields) {
   return { ...emptyFunction(act, strict), ...fields };
@@ -759,46 +874,71 @@ export function assessFunction(question, transcript, { tokens = null, tokenize =
   const warm = typeof tokenize === "function";
   const signals = actSignals(body);
   const reason = hasReason(body, tokens);
+  const prompt = promptText(question);
+  const promptTokens = warm ? (tokenize(prompt) || []) : [];
   const terms = topicTerms(question, tokenize).filter((term) => !TOPIC_STOP.has(term));
-  const overlap = terms.some((term) => hasTerm(body, term, tokenize));
+  const asked = relevanceTerms(terms);
+  const overlap = asked.some((term) => hasTerm(body, term, tokenize));
   const genericHit = ["今日", "今", "時間", "人", "こと", "もの", "社会", "自分"].some((term) => body.includes(term));
   const genericOnly = !overlap && genericHit;
-  const related = relatesToPrompt(body, question, tokens, tokenize, terms);
-  const lexicon = warm ? themeLexicon(question, tokenize, terms) : terms;
-  const balance = warm ? topicBalance(body, tokens, tokenize, lexicon) : { theme: 0, other: 0, mainlyOffTopic: false };
-  const dumped = Boolean(balance.mainlyOffTopic && balance.theme >= 1);
-  const speech = act === "refuse" || act === "accept" || act === "accept-help"
-    || act === "apologize" || act === "thank" || act === "request";
+  const related = relatesToPrompt(body, question, tokens, tokenize, asked);
+  const askTask = question?.subtype === "three-questions";
+  const insert = warm && !askTask && themeInsert(body, tokens, tokenize, asked);
+  const clash = warm && !askTask && subjectClash(prompt, promptTokens, tokens, body);
+  const strongOff = (fields = {}) => done(act, strict, {
+    offTopic: true,
+    strong: true,
+    mainlyOffTopic: true,
+    genericOnly,
+    ...fields,
+  });
+
+  if (clash || insert) return strongOff();
+
+  if (act === "reassure") {
+    const template = /予定|用事|また今度|またの機会/.test(body) && !REASSURE_RE.test(body);
+    if (template) return strongOff({ unrelated: true });
+    if (REASSURE_RE.test(body) || related) {
+      return done(act, strict, { score: 0.9, onTopic: true, grounded: true });
+    }
+    return done(act, strict, { offTopic: mora >= 18, strong: false, genericOnly });
+  }
+
+  if (act === "direct") {
+    if (DIRECT_RE.test(body)) {
+      return done(act, strict, { score: overlap ? 1 : 0.85, onTopic: true, grounded: true });
+    }
+    return done(act, strict, { offTopic: mora >= 18 && !overlap, strong: false, genericOnly });
+  }
 
   if (act === "refuse") {
-    if (signals.refuse && related) {
-      return done(act, strict, {
-        score: reason ? 1 : 0.8,
-        onTopic: true,
-        grounded: true,
-        mainlyOffTopic: dumped,
-      });
+    const softRefuse = /予定|先約|都合|用事/.test(body) && /また|別|難し|無理|でき/.test(body);
+    const refuses = signals.refuse || softRefuse;
+    if (refuses && related) {
+      return done(act, strict, { score: reason ? 1 : 0.8, onTopic: true, grounded: true });
     }
     if (signals.accept && !signals.refuse) {
       return done(act, strict, { mismatch: true, offTopic: false });
     }
+    const missed = mora >= 18 && !overlap && !related;
     return done(act, strict, {
-      offTopic: mora >= 18 && !overlap,
-      unrelated: warm && signals.refuse && !related,
-      mainlyOffTopic: dumped,
+      offTopic: missed,
+      strong: missed && !refuses,
+      mainlyOffTopic: missed && !refuses,
+      unrelated: warm && refuses && !related,
       genericOnly,
     });
   }
 
   if (act === "accept-help") {
-    const accepts = (signals.accept || /手伝|助け|任|承知/.test(body)) && !signals.refuse;
-    if (accepts && (related || /手伝|助け/.test(body))) {
+    const accepts = !signals.refuse && (signals.accept || /手伝|助け|任|承知|代わり/.test(body));
+    if (accepts) {
       return done(act, true, { score: 0.95, onTopic: true, grounded: true, act: "accept-help" });
     }
     if (signals.refuse) {
-      return done(act, true, { mismatch: true, strict: true, unrelated: !related, mainlyOffTopic: dumped });
+      return done(act, true, { mismatch: true, strict: true, unrelated: !related, strong: true, mainlyOffTopic: true });
     }
-    return done(act, true, { offTopic: mora >= 18 && !overlap, mainlyOffTopic: dumped, genericOnly });
+    return done(act, true, { offTopic: mora >= 18 && !overlap, strong: false, genericOnly });
   }
 
   if (act === "accept") {
@@ -806,10 +946,15 @@ export function assessFunction(question, transcript, { tokens = null, tokenize =
     const help = isHelpPrompt(question);
     if (invitation || help) {
       if (signals.accept && !signals.refuse && (related || invitation)) {
-        return done("accept", false, { score: 0.95, onTopic: true, grounded: related || terms.length === 0, act: "accept" });
+        return done("accept", false, {
+          score: 0.95,
+          onTopic: true,
+          grounded: related || asked.length === 0,
+          act: "accept",
+        });
       }
       if (signals.refuse && help) {
-        return done("accept", true, { mismatch: true, strict: true, unrelated: !related, act: "accept" });
+        return done("accept", true, { mismatch: true, strict: true, unrelated: !related, strong: true, mainlyOffTopic: true, act: "accept" });
       }
       if (signals.refuse && invitation && related) {
         return done("accept", false, {
@@ -820,56 +965,52 @@ export function assessFunction(question, transcript, { tokens = null, tokenize =
         });
       }
       if (signals.refuse && !related) {
-        return done("accept", false, { unrelated: warm, offTopic: mora >= 12, act: "accept" });
+        return done("accept", false, {
+          unrelated: warm,
+          offTopic: mora >= 12,
+          strong: mora >= 18,
+          mainlyOffTopic: mora >= 18,
+          act: "accept",
+        });
       }
     }
-    return done(act, false, { mainlyOffTopic: dumped, genericOnly });
+    return done(act, false, { genericOnly });
   }
 
   if (act === "apologize") {
-    const substance = /ご迷惑|気をつけ|遅れ|遅れて|お返し|返します|待たせ|ごめんなさい|申し訳/.test(body);
-    const refusalTemplate = /予定|用事/.test(body);
-    const linked = related || (signals.apologize && substance && !refusalTemplate);
-    if (signals.apologize && linked && !dumped) {
+    const refusalTemplate = /予定|用事|また今度|またの機会/.test(body) && !overlap;
+    if (signals.apologize && !refusalTemplate) {
       return done(act, strict, { score: reason ? 1 : 0.85, onTopic: true, grounded: true });
     }
-    return done(act, strict, {
-      offTopic: mora >= 18 && !linked,
-      unrelated: warm && !linked && (signals.apologize || signals.refuse || refusalTemplate),
-      mainlyOffTopic: dumped,
-      genericOnly,
-    });
+    if (refusalTemplate) return strongOff({ unrelated: true });
+    return done(act, strict, { offTopic: mora >= 18 && !related, strong: false, genericOnly });
   }
 
   if (act === "thank") {
-    if (signals.thank && !signals.refuse && !dumped) {
+    if (signals.thank && !signals.refuse) {
       return done(act, strict, { score: related ? 0.95 : 0.85, onTopic: true, grounded: true });
     }
-    return done(act, strict, {
-      offTopic: mora >= 18 && !signals.thank,
-      unrelated: warm && signals.refuse && !signals.thank,
-      mainlyOffTopic: dumped,
-      genericOnly,
-    });
+    return done(act, strict, { offTopic: mora >= 18 && !signals.thank, strong: false, genericOnly });
   }
 
   if (act === "request") {
-    const asks = /お願い|ください|いただけ|頂け|てもらえ|てください|たいのですが|できますか|でしょうか|変更|おすすめ|お勧め|相談/.test(body);
-    const openPrompt = terms.length === 0;
-    if (asks && (related || openPrompt) && !signals.refuse && !dumped) {
+    const asks = REQUEST_RE.test(body);
+    if (asks && !signals.refuse) {
       return done(act, strict, { score: reason ? 0.95 : 0.85, onTopic: true, grounded: true });
     }
+    const missed = mora >= 18 && !related && !asks;
     return done(act, strict, {
-      offTopic: mora >= 18 && !related && !openPrompt,
-      unrelated: warm && signals.refuse && !asks,
-      mainlyOffTopic: dumped,
+      offTopic: missed,
+      strong: Boolean(missed && signals.refuse),
+      mainlyOffTopic: Boolean(missed && signals.refuse),
       genericOnly,
     });
   }
 
   if (act === "opinion") {
-    const stance = /賛成|反対|思い|考え|べき|望ましい|必要|よいかと|よくない|賛成です|反対です|一方|メリット|デメリット|利点|懸念/.test(body);
-    if (overlap && stance && !dumped) {
+    const stance = /賛成|反対|思い|考え|べき|望ましい|必要|よいかと|よくない|一方|メリット|デメリット|利点|懸念|捉え/.test(body);
+    const askedHit = overlap || asked.some((term) => [...term].length >= 3 && compact(body).includes([...term].slice(-2).join("")));
+    if (askedHit && stance) {
       return done(act, strict, {
         score: reason ? 1 : 0.75,
         onTopic: true,
@@ -878,75 +1019,91 @@ export function assessFunction(question, transcript, { tokens = null, tokenize =
         genericOnly: false,
       });
     }
-    if (dumped || (!overlap && (stance || genericOnly) && mora >= 18)) {
-      return done(act, strict, { offTopic: true, mainlyOffTopic: dumped, genericOnly });
-    }
-    return done(act, strict, { genericOnly, mainlyOffTopic: dumped });
+    const missed = warm && !askedHit && (stance || genericOnly) && mora >= 18;
+    return done(act, strict, {
+      offTopic: missed,
+      strong: missed,
+      mainlyOffTopic: missed,
+      genericOnly,
+    });
   }
 
   if (act === "explain") {
-    const verbs = contentVerbs(promptText(question), tokenize);
+    const verbs = contentVerbs(prompt, tokenize);
     const verbHit = answerHasVerb(tokens, verbs);
     const negated = verbNegated(tokens, verbs);
     const instance = objectOfVerb(tokens, verbs);
-    const categories = warm ? categoryNouns(question, tokenize) : [];
-    const categoryHit = categories.some((term) => hasTerm(body, term, tokenize));
-    const asksInstance = /何を|どんな|どれ/.test(promptText(question));
     const clauses = clauseRecords(body, tokens).filter((clause) => clause.kind === "substantive" || clause.kind === "copulaFull" || clause.kind === "copulaThin").length;
-    const hit = Boolean(
-      (overlap && (verbHit || categoryHit || reason || mora >= 8))
-      || (verbHit && (instance || negated || categoryHit || overlap))
-      || (categoryHit && clauses >= 1),
-    );
-    if (!hit || dumped) {
+    const how = /どうやって|どのように|どんなふうに|教えて/.test(prompt)
+      || (/どう/.test(prompt) && !/どうして|どう思|どうですか|どんな/.test(prompt));
+    const whatObj = /何を|どれ/.test(prompt);
+    const whatKind = /どんな/.test(prompt);
+    const why = /なぜ|どうして|きっかけ|理由/.test(prompt);
+    const direct = overlap || clauses <= 3;
+    let hit = false;
+    const selected = nounSelection(tokens);
+    if (whatObj && (instance || (verbHit && negated) || ((describesKind(tokens) || selected) && direct))) hit = true;
+    else if (whatKind && direct && (describesKind(tokens) || methodVerb(tokens) || verbHit)) hit = true;
+    else if (how && direct && (methodVerb(tokens) || verbHit)) hit = true;
+    else if (why && (overlap || verbHit || reason)) hit = true;
+    else if (overlap && (verbHit || reason || lexicalAnswerVerb(tokens) || mora >= 8)) hit = true;
+    if (hit) {
+      const concrete = Boolean(instance || describesKind(tokens) || selected || (whatKind && methodVerb(tokens)) || (how && methodVerb(tokens)) || (overlap && !negated && !whatObj));
       return done(act, strict, {
-        offTopic: (mora >= 18 && !overlap) || dumped,
-        mainlyOffTopic: dumped,
-        genericOnly,
+        score: Math.min(1, 0.9 + (reason ? 0.05 : 0) + (concrete ? 0.05 : 0)),
+        onTopic: true,
+        grounded: clauses >= 2 || verbHit || overlap,
+        capBelowQuestion: Boolean(whatObj && !instance && !describesKind(tokens) && !selected && !(overlap && !negated)),
+        genericOnly: false,
       });
     }
-    let score = 0.9;
-    if (reason) score += 0.05;
-    if (instance || categoryHit || overlap) score += 0.05;
-    const concrete = Boolean(instance || (categoryHit && !negated));
+    const hardMiss = warm && whatObj && mora >= 18 && clauses >= 2 && !instance && !negated && !describesKind(tokens) && !nounSelection(tokens);
     return done(act, strict, {
-      score: Math.min(1, score),
-      onTopic: true,
-      grounded: clauses >= 2 && Boolean(overlap || (verbHit && (instance || negated)) || categoryHit),
-      capBelowQuestion: Boolean(asksInstance && !concrete),
-      genericOnly: false,
+      offTopic: hardMiss,
+      strong: hardMiss,
+      mainlyOffTopic: hardMiss,
+      genericOnly,
     });
   }
 
   if (act === "intro" && asksName(question)) {
     const nameScore = nameAnswerScore(body, tokens);
-    if (nameScore >= 0.9) {
-      return done(act, strict, { score: nameScore, onTopic: true });
-    }
-    if (nameScore >= 0.45) {
-      return done(act, strict, { score: nameScore, onTopic: true, partial: true });
-    }
-    if (mora >= 18) return done(act, strict, { offTopic: true, genericOnly });
+    if (nameScore >= 0.9) return done(act, strict, { score: nameScore, onTopic: true });
+    if (nameScore >= 0.45) return done(act, strict, { score: nameScore, onTopic: true, partial: true });
+    if (mora >= 18) return strongOff();
     return done(act, strict, { genericOnly });
   }
 
   if (act === "intro") {
-    if (overlap && !dumped) {
-      return done(act, strict, { score: 0.7, onTopic: true });
+    const verbs = contentVerbs(prompt, tokenize);
+    const verbHit = answerHasVerb(tokens, verbs);
+    const clauses = clauseRecords(body, tokens).filter((clause) => clause.kind === "substantive" || clause.kind === "copulaFull" || clause.kind === "copulaThin").length;
+    const likes = /好き/.test(prompt) && /好き/.test(body) && clauses <= 3;
+    const asksAim = /目標|計画|達成/.test(prompt) && /たい|つもり|目指/.test(body);
+    const openWhat = /お仕事|仕事は|何をしています|何をされて/.test(prompt) && dutyVerb(tokens);
+    const asksHow = /どうやって|どのように|どんなふうに/.test(prompt) && methodVerb(tokens) && clauses <= 3;
+    if (overlap || verbHit || likes || asksAim || openWhat || asksHow) {
+      return done(act, strict, {
+        score: 0.75,
+        onTopic: true,
+        grounded: Boolean(verbHit || likes && reason || (overlap && clauses >= 2)),
+      });
     }
-    if ((mora >= 20 && !overlap) || dumped || genericOnly) {
-      return done(act, strict, { offTopic: mora >= 18 || dumped, mainlyOffTopic: dumped, genericOnly });
+    const missed = warm && /[。！？!?]/.test(body) && mora >= 18 && clauses >= 2 && !asksAim && !openWhat && !asksHow;
+    return done(act, strict, {
+      offTopic: missed,
+      strong: missed,
+      mainlyOffTopic: missed,
+      genericOnly,
+    });
+  }
+
+  if ((act === "inform" || act === "general" || act === "respond") && openContentSlot(prompt)) {
+    const named = markedNouns(tokens).some((item) => item.particle === "まで" || item.particle === "へ");
+    if (named || DIRECT_RE.test(body)) {
+      return done(act, strict, { score: 0.85, onTopic: true, grounded: true });
     }
-    return done(act, strict, { genericOnly });
   }
 
-  if (speech && warm && signals.refuse && !related) {
-    return done(act, strict, { unrelated: true, offTopic: mora >= 12, mainlyOffTopic: dumped });
-  }
-
-  if (dumped && (question?.task === "opinion" || question?.task === "explain" || question?.task === "situation" || question?.task === "dialogue")) {
-    return done(act, strict, { offTopic: true, mainlyOffTopic: true, genericOnly });
-  }
-
-  return done(act, strict, { genericOnly, mainlyOffTopic: false });
+  return done(act, strict, { genericOnly });
 }
