@@ -501,6 +501,28 @@ test("clause shape, topic, and speech act block gaming patterns", async () => {
     const compound = grade("Q2-01", "ミンナ ニ カンシャサレテ イマス。ココ ハ トショカン デス。");
     assert.equal(compound.validity, "ok");
 
+    // Each chunk is katakana through the particle (ドヨウハ, バスデ). The
+    // joined reading must not be treated as a keyword list.
+    const particleInside = [
+      ["Q1-06", "ドヨウハ ホンヲ ヨンダリ イモウトト ハナシタリ シマス。"],
+      ["Q1-06", "ドヨウハ ホンヲ ヨンダリ イモウトト ハナシタリ シマス"],
+      ["Q2-13", "オバサンハ パンヲ カツテ イマス。"],
+      ["Q2-05", "コドモガ コウエンデ ピクニックヲ シテイマス。"],
+      ["Q4N-02", "マイニチ バスデ ガッコウニ イキマス。エキマデ アルイテ ジュウゴフン カカリマス。"],
+      ["Q1-13", "シゴトガ オワッタ トキデス。センパイニ タスケラレテ ヤリガイヲ カンジマス。"],
+    ];
+    for (const [id, transcript] of particleInside) {
+      const graded = grade(id, transcript);
+      assert.notEqual(graded.validity, "invalid", transcript);
+      assert.ok(graded.expected_level.level >= 3, `${transcript} -> Lv${graded.expected_level.level}`);
+    }
+    const commaList = grade("Q6-10", "ジユウ、カジ、セツヤク、ジカン、ウワサ、シンパイ");
+    assert.equal(commaList.validity, "invalid");
+    assert.equal(commaList.breakdown.task, 0);
+    const desuEach = grade("Q2-01", "リンゴデス ミカンデス ブドウデス モモデス");
+    assert.equal(desuEach.validity, "invalid");
+    assert.equal(desuEach.breakdown.task, 0);
+
     const casualStt = grade("Q4-01", "この 旅行って いくら ご飯も ついてる 予約って いつまで できるの");
     assert.equal(casualStt.validity, "ok");
     assert.ok(casualStt.breakdown.task > 0);
