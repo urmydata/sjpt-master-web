@@ -86,6 +86,7 @@ test("mora count ignores small kana, digits, and punctuation", () => {
   assert.equal(estimateMora("キャット"), 3);
   assert.equal(estimateMora("あー"), 2);
   assert.equal(estimateMora("本"), 1.8);
+  assert.equal(estimateMora("2時間"), estimateMora("時間"));
 });
 
 test("amount curve still uses syllable bands", () => {

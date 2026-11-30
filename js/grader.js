@@ -151,12 +151,20 @@ export function gradeAnswer(attempt) {
   const total = breakdown.task + breakdown.grammar + breakdown.vocab + breakdown.fluency;
   const rawLevel = levelFromPracticeScore(total);
   const capped = applyLevelCaps(rawLevel, attempt?.question, scored.validity);
+  let level = capped.level;
+  let capReason = capped.cap_reason;
+  let cappedFrom = capped.capped_from;
+  if (Number.isFinite(scored.level_cap) && level > scored.level_cap) {
+    level = scored.level_cap;
+    capReason = scored.level_cap_reason || "development";
+    cappedFrom = rawLevel;
+  }
   const expected_level = {
     label: LEVEL_LABEL,
-    level: capped.level,
-    band: `Lv${capped.level}`,
-    capped_from: capped.capped_from,
-    cap_reason: capped.cap_reason,
+    level,
+    band: `Lv${level}`,
+    capped_from: cappedFrom,
+    cap_reason: capReason,
   };
   return {
     grade_version: GRADE_VERSION,

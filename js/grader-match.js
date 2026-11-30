@@ -3,7 +3,19 @@
  * Agent B owns this file. The numeric weights live in grader.js.
  * See docs/CONTRACTS.md. Kuromoji tokens, when present, add lemma hits
  * on top of the stem and paraphrase rules. They never lower a hit.
+ * Readings, clause shape, and task function live in grader-signals.js.
  */
+import {
+  analyzeDelivery,
+  assessFunction,
+  dedupeUtterance,
+  developmentCap,
+  effectiveRegister,
+  hasReason,
+  isForeignScript,
+  questionLevelCap,
+  readingHit,
+} from "./grader-signals.js?v=__BUILD_SHA__";
 
 const VERB_ENDING = new Set([..."くぐすつぬぶむるう"]);
 const SMALL_KANA = new Set([..."ゃゅょぁぃぅぇぉャュョァィゥェォ"]);
@@ -279,8 +291,12 @@ function chars(text) {
 }
 
 export function estimateMora(text) {
+  const list = chars(compact(text));
   let mora = 0;
-  for (const ch of chars(compact(text))) {
+  for (const ch of list) {
+    // Digits stay uncounted. Published model answers sit on the syllable max,
+    // and validate-content rejects any mora above that max. A spoken reading
+    // (2 → に) would push those answers out of the band.
     if (/[0-9０-９A-Za-z]/.test(ch)) continue;
     if (ch !== "ー" && /[、。！？!?「」『』（）()・…―\-\.,，．~～／/]/.test(ch)) continue;
     if (SMALL_KANA.has(ch)) continue;
@@ -465,12 +481,13 @@ function surfaceVariantsWithoutParaphrase(word) {
   }
 }
 
-export function textHits(transcript, synonym) {
+export function textHits(transcript, synonym, tokenize = null) {
   const hay = compact(transcript);
   const word = compact(synonym);
   if (!hay || !word) return false;
   if ([...word].length === 1 && hay.includes(word)) return true;
   if (surfaceVariants(synonym).some((form) => form && hay.includes(form))) return true;
+  if (readingHit(transcript, synonym, tokenize)) return true;
   if (word.endsWith("日") && [...word].length > 2) {
     const stem = word.slice(0, -1);
     if (hay.includes(stem)) return true;
@@ -775,16 +792,20 @@ function lemmaSetMatches(hayLemmas, targetLemma) {
 function lemmaHits(synonym, transcriptTokens, synonymTokens) {
   if (!transcriptTokens?.length || !synonymTokens?.length) return false;
   const hay = contentLemmas(transcriptTokens);
-  for (const lemma of contentLemmas(synonymTokens)) {
-    if (lemmaSetMatches(hay, lemma)) return true;
-  }
+  const targets = [...contentLemmas(synonymTokens)];
+  if (!targets.length) return false;
+  // A compound keyword (通勤時間 → 通勤 + 時間) matches only when every piece is present.
+  // A single lemma still matches a conjugated form of that word.
+  const lemmaOk = targets.length === 1
+    ? lemmaSetMatches(hay, targets[0])
+    : targets.every((lemma) => lemmaSetMatches(hay, lemma));
+  if (lemmaOk) return true;
   const surfaces = new Set((transcriptTokens || []).map((token) => token.surface_form));
-  for (const token of synonymTokens) {
-    if (token?.basic_form && token.basic_form !== "*" && surfaces.has(token.surface_form) && CONTENT_POS.has(token.pos)) {
-      return true;
-    }
-  }
-  return false;
+  const contentTokens = synonymTokens.filter((token) => (
+    token?.basic_form && token.basic_form !== "*" && CONTENT_POS.has(token.pos)
+  ));
+  if (!contentTokens.length) return false;
+  return contentTokens.every((token) => surfaces.has(token.surface_form));
 }
 
 /** Surface forms that may score in task but must not alone establish validity. */
@@ -796,6 +817,7 @@ const NON_ANCHOR_TERMS = new Set([
   "する", "ある", "いる", "こと", "毎日", "時々", "など", "ほう", "方", "なぜ", "どう",
   "とても", "本当", "少し", "最近", "現在", "今", "から", "ので", "ため", "理由",
   "です", "ます", "だ", "である", "でした", "ました",
+  "賛成", "反対", "賛成です", "反対です",
 ]);
 
 const ANCHOR_NON_VERB_ENDINGS = /(?:住んでいます|働いています|勉強しています|しています)$/;
@@ -814,19 +836,21 @@ function isNonAnchoringMatcher(matcher) {
   return false;
 }
 
-function anchoringTextHit(transcript, synonym) {
+function anchoringTextHit(transcript, synonym, tokenize = null) {
   const hay = compact(transcript);
   const word = compact(synonym);
   if (!hay || !word) return false;
   if (NON_ANCHOR_TERMS.has(word)) return false;
   if ([...word].length === 1 && hay.includes(word)) return true;
   if (surfaceVariantsWithoutParaphrase(synonym).some((form) => form && hay.includes(form))) return true;
+  if (readingHit(transcript, synonym, tokenize)) return true;
   const related = paraphraseIndex.get(word);
   if (!related) return false;
   for (const other of related) {
     const alias = compact(other);
     if (!alias || NON_ANCHOR_TERMS.has(alias) || ANCHOR_BLOCKED_PARAPHRASE_ALIASES.has(alias)) continue;
     if (surfaceVariantsWithoutParaphrase(alias).some((form) => form && hay.includes(form))) return true;
+    if (readingHit(transcript, alias, tokenize)) return true;
   }
   return false;
 }
@@ -854,7 +878,8 @@ function anchoringLemmaHit(value, transcriptTokens, tokenize) {
     const targets = distinctiveContentLemmas(synonymTokens);
     if (!targets.length) return false;
     const spoken = new Set(distinctiveContentLemmas(transcriptTokens));
-    return targets.some((lemma) => spoken.has(lemma) || lemmaSetMatches(spoken, lemma));
+    const hit = (lemma) => spoken.has(lemma) || lemmaSetMatches(spoken, lemma);
+    return targets.length === 1 ? targets.some(hit) : targets.every(hit);
   };
   if (checkSynonym(word)) return true;
   const related = paraphraseIndex.get(word);
@@ -872,7 +897,7 @@ function anchoringMatcherHits(transcript, matcher, tokens, tokenize, question = 
   if (isNonAnchoringMatcher(matcher)) return false;
   const kind = matcher.kind;
   if (kind === "text") {
-    if (anchoringTextHit(transcript, matcher.value)) return true;
+    if (anchoringTextHit(transcript, matcher.value, tokenize)) return true;
     if (tokens?.length && typeof tokenize === "function") {
       return anchoringLemmaHit(matcher.value, tokens, tokenize);
     }
@@ -889,7 +914,7 @@ function topicMatcherHits(transcript, matcher, tokens, tokenize) {
   if (!matcher || typeof matcher !== "object") return false;
   const kind = matcher.kind;
   if (kind === "text") {
-    if (textHits(transcript, matcher.value)) return true;
+    if (textHits(transcript, matcher.value, tokenize)) return true;
     if (tokens?.length && typeof tokenize === "function") {
       const synonymTokens = tokenize(String(matcher.value || ""));
       if (lemmaHits(matcher.value, tokens, synonymTokens)) return true;
@@ -946,7 +971,7 @@ function matcherHits(transcript, matcher, tokens, tokenize) {
   if (!matcher || typeof matcher !== "object") return false;
   const kind = matcher.kind;
   if (kind === "text") {
-    if (textHits(transcript, matcher.value)) return true;
+    if (textHits(transcript, matcher.value, tokenize)) return true;
     if (tokens?.length && typeof tokenize === "function") {
       const synonymTokens = tokenize(String(matcher.value || ""));
       if (lemmaHits(matcher.value, tokens, synonymTokens)) return true;
@@ -982,13 +1007,13 @@ export const VARIETY_TARGETS = {
 };
 
 /** Rubric sources like `身分証/書類` list interchangeable concepts; any match counts. */
-function groupSourceAliasHit(transcript, group) {
+function groupSourceAliasHit(transcript, group, tokenize = null) {
   const parts = String(group.source || "")
     .split(/[/|／]/)
     .map((part) => compact(part))
     .filter((part) => [...part].length >= 2);
   if (parts.length < 2) return false;
-  return parts.some((part) => textHits(transcript, part));
+  return parts.some((part) => textHits(transcript, part, tokenize));
 }
 
 function travelOrPlaceGroupHit(transcript, group, tokens, tokenize) {
@@ -1013,7 +1038,7 @@ export function matchKeywords(question, transcript, tokens = null, tokenize = nu
   let points = 0;
   for (const group of groups) {
     const hit = travelOrPlaceGroupHit(transcript, group, tokens, tokenize)
-      || groupSourceAliasHit(transcript, group)
+      || groupSourceAliasHit(transcript, group, tokenize)
       || (group.matchers || []).some((matcher) => matcherHits(transcript, matcher, tokens, tokenize));
     if (hit) {
       matched.push(group.source);
@@ -1088,6 +1113,11 @@ const SENTENCE_ENDINGS = [
   "ね",
   "よ",
   "か",
+  "な",
+  "よう",
+  "う",
+  "て",
+  "で",
 ];
 
 function stripTailPunctuation(text) {
@@ -1136,7 +1166,7 @@ export function grammarCompletionPoints(transcript, register = "polite") {
   if (!trimmed) return 0;
   const ended = hasSentenceEnding(trimmed);
   if (!ended) return 0;
-  const plainEnding = /だ$|た$|ない$|ね$|よ$/.test(stripTailPunctuation(trimmed));
+  const plainEnding = /(?:だ|た|ない|ね|よ|な|う|よう|わ|ぞ|さ|ろ|んだ|て|で)$/.test(stripTailPunctuation(trimmed));
   const polite = POLITE_STYLE.test(trimmed);
   const honorific = HONORIFIC.test(trimmed);
   const last = chars(trimmed).at(-1) || "";
@@ -1223,7 +1253,7 @@ function rubricLemmaCoverage(groups, transcript, tokens, tokenize) {
   if (!targets.size) return null;
   let hits = 0;
   for (const lemma of targets) {
-    if (spoken.has(lemma) || textHits(transcript, lemma)) hits += 1;
+    if (spoken.has(lemma) || textHits(transcript, lemma, tokenize)) hits += 1;
   }
   return clamp((9 * hits) / targets.size, 0, 9);
 }
@@ -1328,9 +1358,11 @@ function pictureFactElements(question, matched) {
   return hit ? { covered: ["사실"], missed: [] } : { covered: [], missed: ["사실"] };
 }
 
-function introElements(question, transcript, matched) {
+function introElements(question, transcript, matched, fn = null) {
   const groups = question?.grading?.keyword_groups || [];
-  const answer = groups.length ? groups.some((group) => matched.has(group.source)) : false;
+  const answer = groups.length
+    ? groups.some((group) => matched.has(group.source)) || (fn?.onTopic && !fn.partial && fn.score >= 0.85)
+    : false;
   const sentence = hasSentenceEnding(transcript);
   const polite = POLITE_STYLE.test(transcript);
   const covered = [];
@@ -1341,10 +1373,14 @@ function introElements(question, transcript, matched) {
   return { covered, missed };
 }
 
-function situationSpeechElements(question, transcript, matched) {
+function situationSpeechElements(question, transcript, matched, fn = null) {
   const groups = question?.grading?.keyword_groups || [];
-  const act = groups.some((group) => matched.has(group.source));
-  const polite = POLITE_STYLE.test(transcript) || HONORIFIC.test(transcript);
+  const act = groups.some((group) => matched.has(group.source))
+    || (fn?.onTopic && fn.score >= 0.55 && !fn.mismatch);
+  const register = effectiveRegister(question);
+  const polite = register === "casual"
+    ? (hasSentenceEnding(transcript) || POLITE_STYLE.test(transcript) || /(?:だ|た|ない|ね|よ|な|う)$/.test(stripTailPunctuation(transcript)))
+    : (POLITE_STYLE.test(transcript) || HONORIFIC.test(transcript));
   const sentence = hasSentenceEnding(transcript);
   const covered = [];
   const missed = [];
@@ -1401,7 +1437,7 @@ const ACT_PATTERNS = {
   이유: [/から/, /ので/, /ため/, /理由/],
 };
 
-function dialogueElements(question, transcript, matched) {
+function dialogueElements(question, transcript, matched, fn = null) {
   const trimmed = String(transcript || "").trim();
   const covered = [];
   const missed = [];
@@ -1409,7 +1445,9 @@ function dialogueElements(question, transcript, matched) {
   const patterns = ACT_PATTERNS[act] || [];
   const groups = question?.grading?.keyword_groups || [];
   const actHit =
-    patterns.some((re) => re.test(transcript)) || groups.some((group) => matched.has(group.source));
+    patterns.some((re) => re.test(transcript))
+    || groups.some((group) => matched.has(group.source))
+    || (fn?.onTopic && fn.score >= 0.5 && !fn.mismatch);
   (actHit ? covered : missed).push("화행");
   const register = question?.register || "polite";
   let politeHit = false;
@@ -1424,11 +1462,12 @@ function dialogueElements(question, transcript, matched) {
   return { covered, missed };
 }
 
-function explainElements(question, transcript, matched) {
+function explainElements(question, transcript, matched, fn = null) {
   const groups = question?.grading?.keyword_groups || [];
   const matchedSet = matched instanceof Set ? matched : new Set(matched || []);
-  const topic = groups.length && groups.some((group) => matchedSet.has(group.source));
-  const reason = /から|ので|ため|理由|好き|魅力|楽しんで|よい|よく/.test(transcript);
+  const topic = (groups.length && groups.some((group) => matchedSet.has(group.source)))
+    || (fn?.onTopic && fn.score >= 0.55);
+  const reason = /から|ので|ため|理由|好き|魅力|楽しんで|よい|よく/.test(transcript) || hasReason(transcript);
   const covered = [];
   const missed = [];
   (topic ? covered : missed).push("설명");
@@ -1561,51 +1600,61 @@ export function assessValidity(
   matchedSources,
   tokens = null,
   tokenize = null,
+  signal = null,
 ) {
   const trimmed = String(transcript || "").trim();
   if (!trimmed) return "missing";
+  if (isForeignScript(trimmed)) return "invalid";
+  if (signal?.delivery?.listLike) return "invalid";
+  const fn = signal?.fn;
+  if (fn?.mismatch && fn?.strict) return "invalid";
   const anchored = hasTopicAnchor(question, transcript, tokens, tokenize);
-  if (estimateMora(trimmed) < MIN_VALID_MORA && !anchored) return "invalid";
-  if (!anchored) {
-    if (hasForeignTopicAnchor(question, transcript)) return "invalid";
+  let base;
+  if (estimateMora(trimmed) < MIN_VALID_MORA && !anchored) base = "invalid";
+  else if (!anchored) {
+    if (hasForeignTopicAnchor(question, transcript)) base = "invalid";
+    else {
+      const task = question?.task;
+      const softUncertain = task === "intro"
+        || task === "opinion"
+        || (task === "situation" && question?.subtype === "speech-act");
+      base = softUncertain ? "uncertain" : "invalid";
+    }
+  } else {
+    const matched = matchedSources instanceof Set ? matchedSources : new Set(matchedSources || []);
     const task = question?.task;
-    const softUncertain = task === "intro"
-      || task === "opinion"
-      || (task === "situation" && question?.subtype === "speech-act");
-    return softUncertain ? "uncertain" : "invalid";
+    const groups = question?.grading?.keyword_groups || [];
+    if (task === "intro" || task === "opinion" || (task === "situation" && question?.subtype === "speech-act")) {
+      base = "ok";
+    } else if (task === "picture-fact") {
+      base = groups.some((group) => matched.has(group.source)) ? "ok" : "invalid";
+    } else if (task === "dialogue") {
+      base = elements.covered.includes("화행") ? "ok" : "invalid";
+    } else if (task === "explain") {
+      base = elements.covered.includes("설명") ? "ok" : "invalid";
+    } else if (task === "situation" && question?.subtype === "three-questions") {
+      base = questionCount(transcript) > 0 ? "ok" : "invalid";
+    } else if (task === "story") {
+      base = storyPanelsCovered(question, matched) >= 2 ? "ok" : "invalid";
+    } else base = "ok";
   }
-  const matched = matchedSources instanceof Set ? matchedSources : new Set(matchedSources || []);
-  const task = question?.task;
-  const groups = question?.grading?.keyword_groups || [];
-  if (task === "intro" || task === "opinion" || (task === "situation" && question?.subtype === "speech-act")) {
-    return "ok";
+  if ((fn?.offTopic) && !anchored) return "invalid";
+  const functionValidates = fn?.onTopic && !fn.partial && !fn.mismatch && fn.score >= 0.6
+    && (fn.act === "refuse" || fn.act === "accept" || fn.act === "explain" || fn.act === "opinion");
+  if (functionValidates && !signal?.delivery?.listLike && base === "invalid") {
+    return "uncertain";
   }
-  if (task === "picture-fact") {
-    return groups.some((group) => matched.has(group.source)) ? "ok" : "invalid";
-  }
-  if (task === "dialogue") {
-    return elements.covered.includes("화행") ? "ok" : "invalid";
-  }
-  if (task === "explain") {
-    return elements.covered.includes("설명") ? "ok" : "invalid";
-  }
-  if (task === "situation" && question?.subtype === "three-questions") {
-    return questionCount(transcript) > 0 ? "ok" : "invalid";
-  }
-  if (task === "story") {
-    return storyPanelsCovered(question, matched) >= 2 ? "ok" : "invalid";
-  }
-  return "ok";
+  return base;
 }
 
-export function scoreElements(question, transcript, matchedSources) {
+export function scoreElements(question, transcript, matchedSources, fn = null) {
   const matched = matchedSources instanceof Set ? matchedSources : new Set(matchedSources || []);
   const task = question?.task;
-  if (task === "intro") return introElements(question, transcript, matched);
+  if (task === "intro") return introElements(question, transcript, matched, fn);
   if (task === "picture-fact") return pictureFactElements(question, matched);
-  if (task === "dialogue") return dialogueElements(question, transcript, matched);
-  if (task === "explain") return explainElements(question, transcript, matched);
-  if (task === "situation" && question?.subtype === "speech-act") return situationSpeechElements(question, transcript, matched);
+  if (task === "dialogue") return dialogueElements(question, transcript, matched, fn);
+  if (task === "explain") return explainElements(question, transcript, matched, fn);
+  if (task === "situation" && question?.subtype === "speech-act") return situationSpeechElements(question, transcript, matched, fn);
   if (task === "situation" && question?.subtype === "three-questions") return part4Elements(question, transcript);
   if (task === "story") return part5Elements(question, transcript, matched);
   if (task === "opinion") return part6Elements(transcript);
@@ -1640,33 +1689,102 @@ export function gradeParts(attempt, tokenize = null) {
   };
 }
 
+function emptyAttemptScore(validity, warm) {
+  return {
+    mora: 0,
+    pace: null,
+    keywords: { points: 0, matched: [], missed: [], patternOk: false },
+    elements: { covered: [], missed: [] },
+    validity,
+    task: 0,
+    grammar: {
+      points: 0,
+      completion: 0,
+      findings: 0,
+      grammar_source: warm ? "kuromoji" : "endings",
+      warning: null,
+    },
+    vocab: { points: 0, vocab_source: warm ? "kuromoji" : "surface" },
+    fluency: 0,
+    findings: [],
+    level_cap: validity === "missing" ? 1 : 1,
+    level_cap_reason: "validity",
+  };
+}
+
 export function scoreAttemptV2(attempt, tokenize, analyzeJapanese) {
   const question = attempt?.question || {};
   const transcript = String(attempt?.transcript || "");
-  const tokens = Array.isArray(attempt?.tokens) ? attempt.tokens : null;
-  const warm = Boolean(tokenize) || Boolean(tokens?.length);
-  const keywords = matchKeywords(question, transcript, tokens, tokenize);
-  const elements = scoreElements(question, transcript, keywords.matched);
-  const validity = assessValidity(question, transcript, keywords, elements, keywords.matched, tokens, tokenize);
-  const mora = estimateMora(transcript);
+  const trimmed = transcript.trim();
+  const warm = Boolean(tokenize) || Boolean(attempt?.tokens?.length);
+  if (!trimmed) return { ...emptyAttemptScore("missing", warm), level_cap: 1 };
+  if (isForeignScript(trimmed)) return emptyAttemptScore("invalid", warm);
+
+  const callerTokens = Array.isArray(attempt?.tokens) && attempt.tokens.length ? attempt.tokens : null;
+  const tokens = callerTokens
+    || (typeof tokenize === "function" ? tokenize(trimmed) : null);
+  const delivery = analyzeDelivery(trimmed, tokens);
+  // Keyword lemmas stay on the caller's tokens. Auto-tokenizing here made
+  // conjugated standard answers outscore paraphrased advanced answers.
+  let keywords = matchKeywords(question, trimmed, callerTokens, tokenize);
+  if (delivery.listLike) keywords = { ...keywords, points: 0 };
+  const fn = assessFunction(question, trimmed, { tokens, tokenize, mora: estimateMora(trimmed) });
+  const elements = scoreElements(question, trimmed, keywords.matched, fn);
+  const validity = assessValidity(
+    question,
+    trimmed,
+    keywords,
+    elements,
+    keywords.matched,
+    callerTokens,
+    tokenize,
+    { delivery, fn },
+  );
+  const deduped = dedupeUtterance(trimmed);
+  const dedupedTokens = deduped === trimmed
+    ? callerTokens
+    : (typeof tokenize === "function" ? tokenize(deduped) : null);
+  const mora = estimateMora(deduped);
   const answerLimitSec = attempt?.answerLimitSec ?? question?.timing?.answer_sec;
   const syllables = question?.grading?.syllables;
+  const alternatives = question?.grading?.patterns?.alternatives || [];
+  const keywordWeight = alternatives.length ? 20 : 25;
+  const functionPts = !delivery.listLike && fn.onTopic && !fn.mismatch && !fn.partial
+    ? fn.score * keywordWeight
+    : 0;
   const elementPts = scoreElementPoints(elements);
-  const keywordPts = keywords.points;
-  const taskPts = validity === "missing" || validity === "invalid"
-    ? 0
-    : clamp(keywordPts + elementPts, 0, 35);
+  // Function credit fills a thin keyword match (a paraphrase the rubric missed).
+  // It does not raise an answer that already hit most keyword groups, so a
+  // standard answer cannot overtake an advanced one on the same groups.
+  const keywordFloor = functionPts > keywords.points && keywords.points < 12 ? functionPts : keywords.points;
+  let taskPts = clamp(keywordFloor + elementPts, 0, 35);
+  if (validity === "missing" || validity === "invalid" || delivery.listLike || (fn.mismatch && fn.strict)) {
+    taskPts = 0;
+  }
   const findings = warm && typeof analyzeJapanese === "function"
-    ? analyzeJapanese(transcript, tokens?.length ? tokens : (tokenize ? tokenize(transcript) : []))
+    ? analyzeJapanese(trimmed, tokens?.length ? tokens : [])
     : [];
+  const register = effectiveRegister(question);
+  const statedRegister = question?.register || "polite";
+  const grammarFindings = register !== statedRegister
+    ? findings.filter((finding) => finding?.kind !== "politeness")
+    : findings;
   const grammar = scoreGrammar({
-    transcript,
-    register: question?.register || "polite",
-    findings,
+    transcript: trimmed,
+    register,
+    findings: grammarFindings,
     warm,
   });
-  const vocab = scoreVocabulary({ question, transcript, keywords, tokenize, tokens, warm });
-  const fluency = validity === "missing"
+  if (delivery.listLike) grammar.points = Math.min(grammar.points, 4);
+  const vocab = scoreVocabulary({
+    question,
+    transcript: deduped,
+    keywords,
+    tokenize,
+    tokens: dedupedTokens,
+    warm,
+  });
+  let fluency = validity === "missing"
     ? 0
     : scoreFluencyV2({
       mora,
@@ -1677,7 +1795,13 @@ export function scoreAttemptV2(attempt, tokenize, analyzeJapanese) {
       fillers: attempt?.fillers,
       validity,
     });
+  if (delivery.listLike) fluency = Math.min(fluency, 6);
   const pace = speechRate(mora, attempt?.elapsedMs);
+  let levelCap = developmentCap(question, mora);
+  if (fn.capBelowQuestion && validity === "ok") {
+    const qCap = questionLevelCap(question);
+    if (qCap) levelCap = levelCap == null ? qCap - 1 : Math.min(levelCap, qCap - 1);
+  }
   return {
     mora,
     pace,
@@ -1689,5 +1813,7 @@ export function scoreAttemptV2(attempt, tokenize, analyzeJapanese) {
     vocab,
     fluency,
     findings,
+    level_cap: levelCap,
+    level_cap_reason: levelCap ? "development" : null,
   };
 }
