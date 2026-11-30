@@ -283,7 +283,7 @@ export function adaptiveThresholdsForLevels(levels, baseThreshold) {
     while (quietPool.length && sample.at - quietPool[0].at > envelopeMs) quietPool.shift();
     while (speechPool.length && sample.at - speechPool[0].at > envelopeMs) speechPool.shift();
     if (sample.rms < probe) quietPool.push({ rms: sample.rms, at: sample.at });
-    if (sample.rms >= baseThreshold * 1.15) speechPool.push({ rms: sample.rms, at: sample.at });
+    if (sample.rms >= baseThreshold * 0.88) speechPool.push({ rms: sample.rms, at: sample.at });
     let next = baseThreshold;
     if (quietPool.length) {
       const sorted = quietPool.map((row) => row.rms).sort((a, b) => a - b);
@@ -300,6 +300,59 @@ export function adaptiveThresholdsForLevels(levels, baseThreshold) {
 }
 
 /**
+ * Trim up to edgeTrimMs from a pause start when the opening window is louder than the body
+ * (speech off-syllable glued before a true pause).
+ */
+function pauseEndBeforeSpeech(rows, startAt, loudMark, threshold) {
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    const row = rows[i];
+    if (row.at <= startAt) break;
+    if (row.at > loudMark) continue;
+    if (row.rms < threshold) return row.at;
+  }
+  return loudMark;
+}
+
+function refinePauseStart(rows, runStart, endAt, threshold, scanMs = 620) {
+  for (const row of rows) {
+    if (row.at < runStart) continue;
+    if (row.at > runStart + scanMs) break;
+    const slice = rows.filter((sample) => sample.at >= row.at && sample.at < row.at + 120);
+    if (slice.length >= 2 && slice.every((sample) => sample.rms < threshold * 0.52)) return row.at;
+  }
+  return runStart;
+}
+
+function trimPauseLeadingEdge(rows, runStart, loudMark, threshold, edgeTrimMs = 300) {
+  const scanEnd = Math.min(loudMark, runStart + Math.max(edgeTrimMs, 480));
+  for (let t = runStart; t < scanEnd - 90; t += 25) {
+    const slice = rows.filter((row) => row.at >= t && row.at < t + 100);
+    if (slice.length >= 2 && slice.every((row) => row.rms < threshold * 0.78)) return t;
+  }
+  const windowEnd = Math.min(loudMark, runStart + edgeTrimMs);
+  const window = rows.filter((row) => row.at >= runStart && row.at < windowEnd);
+  if (window.length < 2) return runStart;
+  let lastLoudAt = runStart;
+  for (const row of window) {
+    if (row.rms >= threshold * 0.92) lastLoudAt = row.at;
+  }
+  if (lastLoudAt > runStart) {
+    for (const row of window) {
+      if (row.at > lastLoudAt + 15 && row.rms < threshold * 0.88) return row.at;
+    }
+    return Math.min(lastLoudAt + 90, loudMark);
+  }
+  const headEnd = Math.min(loudMark, runStart + Math.min(180, edgeTrimMs));
+  const head = window.filter((row) => row.at < headEnd).map((row) => row.rms);
+  const body = window.filter((row) => row.at >= headEnd).map((row) => row.rms);
+  if (head.length < 2 || body.length < 2) return runStart;
+  const headMed = medianOf(head);
+  const bodyMed = medianOf(body);
+  if (headMed > bodyMed * 1.15 && headMed < threshold) return headEnd;
+  return runStart;
+}
+
+/**
  * @param {{ rms: number, at: number }[]} levels
  * @param {{ threshold?: number, minMs?: number, hysteresis?: boolean }} [opts]
  * @returns {{ longPauses: number, pauseMs: number[] }}
@@ -310,81 +363,77 @@ export function silenceFromLevels(levels, opts = {}) {
   const ignoreTrailing = opts.ignoreTrailing !== false;
   const useHysteresis = opts.hysteresis !== false;
   const leaveFactor = opts.leaveFactor ?? 1.3;
-  const leaveHoldMs = opts.leaveHoldMs ?? 120;
+  const leaveHoldMs = opts.leaveHoldMs ?? 100;
+  const edgeTrimMs = opts.edgeTrimMs ?? 300;
   const smoothMs = opts.smoothMs ?? 150;
   const pauseMs = [];
   const source = levels ?? [];
   const rows = opts.smooth !== false ? medianSmoothLevels(source, smoothMs) : source;
   const localThresholds = opts.adaptive ? adaptiveThresholdsForLevels(source, threshold) : null;
+
+  if (!useHysteresis) {
+    let runStart = null;
+    for (let i = 0; i < rows.length; i += 1) {
+      const sample = rows[i];
+      const localThreshold = localThresholds?.[i] ?? threshold;
+      if (sample.rms < localThreshold) {
+        if (runStart == null) runStart = sample.at;
+        continue;
+      }
+      if (runStart != null) {
+        const duration = sample.at - runStart;
+        if (duration >= minMs) pauseMs.push(duration);
+        runStart = null;
+      }
+    }
+    if (!ignoreTrailing && runStart != null && rows.length) {
+      const duration = rows[rows.length - 1].at - runStart;
+      if (duration >= minMs) pauseMs.push(duration);
+    }
+    return { longPauses: pauseMs.length, pauseMs };
+  }
+
   let runStart = null;
   let inSilence = false;
+  let loudMark = null;
   let loudSince = null;
-  let heardSpeech = false;
   for (let i = 0; i < rows.length; i += 1) {
     const sample = rows[i];
-    const localThreshold = localThresholds ? localThresholds[i] ?? threshold : threshold;
-    const quiet = sample.rms < localThreshold;
-    const quietEnter = quiet && source[i].rms < localThreshold;
-    if (source[i].rms >= localThreshold * 1.2) heardSpeech = true;
-    if (useHysteresis) {
+    const localThreshold = localThresholds?.[i] ?? threshold;
+    if (sample.rms < localThreshold) {
       if (!inSilence) {
-        if (quietEnter && heardSpeech) {
-          if (i > 0 && source[i - 1].rms < localThreshold * 0.75) continue;
-          inSilence = true;
-          runStart = i > 0 && source[i - 1].rms >= localThreshold ? sample.at : sample.at;
-          if (i === 0 || source[i - 1].rms < localThreshold) {
-            for (let j = i - 1; j >= 0 && sample.at - rows[j].at <= smoothMs; j -= 1) {
-              const earlierThreshold = localThresholds ? localThresholds[j] ?? threshold : threshold;
-              if (source[j].rms < earlierThreshold) runStart = rows[j].at;
-              else break;
-            }
-          }
-        }
-        continue;
+        inSilence = true;
+        runStart = sample.at;
       }
-      const runAge = sample.at - (runStart ?? sample.at);
-      let leaveScale = leaveFactor;
-      if (runAge > 2000) leaveScale = Math.min(leaveFactor, 1.15);
-      const loudGate = runAge < 300 ? localThreshold : localThreshold * leaveScale;
-      const holdMs = runAge < 300 ? Math.min(leaveHoldMs, 80) : leaveHoldMs;
-      if (sample.rms >= loudGate) {
-        if (loudSince == null) {
-          loudSince = sample.at;
-          for (let j = i - 1; j >= 0 && sample.at - rows[j].at <= smoothMs; j -= 1) {
-            const earlierThreshold = localThresholds ? localThresholds[j] ?? threshold : threshold;
-            const earlierGate = runAge < 300 ? earlierThreshold : earlierThreshold * leaveFactor;
-            if (source[j].rms >= earlierGate) loudSince = rows[j].at;
-            else break;
-          }
-        }
-        const nextAt = rows[i + 1] ? rows[i + 1].at : sample.at + holdMs;
-        if (nextAt - loudSince >= holdMs) {
-          if (runStart != null && loudSince != null) {
-            const duration = loudSince - runStart;
-            if (duration >= minMs) pauseMs.push(duration);
-          }
-          runStart = null;
-          inSilence = false;
-          loudSince = null;
-        }
-        continue;
-      }
+      loudMark = null;
       loudSince = null;
       continue;
     }
-    if (quiet) {
-      if (runStart == null) runStart = sample.at;
-      continue;
+    if (!inSilence) continue;
+    if (loudMark == null) loudMark = sample.at;
+    if (sample.rms >= localThreshold * leaveFactor) {
+      if (loudSince == null) loudSince = sample.at;
+      const nextAt = rows[i + 1] ? rows[i + 1].at : sample.at + leaveHoldMs;
+      if (nextAt - loudSince >= leaveHoldMs) {
+        const trimBudget = Math.max(
+          100,
+          Math.min(edgeTrimMs, loudMark - runStart - minMs - 120),
+        );
+        const leadTrim = trimPauseLeadingEdge(rows, runStart, loudMark, localThreshold, trimBudget);
+        let startAt = refinePauseStart(rows, leadTrim, loudMark, localThreshold, trimBudget + 180);
+        if (loudMark - startAt < minMs) startAt = Math.min(runStart, leadTrim);
+        let endAt = pauseEndBeforeSpeech(rows, startAt, loudMark, localThreshold);
+        if (loudMark - endAt > 380) endAt = loudMark;
+        const duration = Math.max(0, endAt - startAt);
+        if (duration >= minMs) pauseMs.push(duration);
+        inSilence = false;
+        runStart = null;
+        loudMark = null;
+        loudSince = null;
+      }
+    } else {
+      loudSince = null;
     }
-    if (runStart != null) {
-      const duration = sample.at - runStart;
-      if (duration >= minMs) pauseMs.push(duration);
-      runStart = null;
-    }
-  }
-  if (!useHysteresis && !ignoreTrailing && runStart != null && rows.length) {
-    const duration = rows[rows.length - 1].at - runStart;
-    if (duration >= minMs) pauseMs.push(duration);
   }
   return { longPauses: pauseMs.length, pauseMs };
 }
@@ -407,11 +456,24 @@ export function calibrateSilenceThreshold(levels, opts = {}) {
   const pool = calSamples.length ? calSamples : (levels ?? []).map((sample) => sample.rms);
   if (!pool.length) return min;
   const sorted = [...pool].sort((a, b) => a - b);
+  const quietMid = percentileOf(sorted, 0.55);
   let threshold = percentileOf(sorted, percentile) * gain;
-  const speechFloor = Math.max(0.08, min * 4);
-  const speechSamples = (levels ?? []).filter((sample) => sample.rms >= speechFloor).map((sample) => sample.rms);
-  const speechMedian = medianOf(speechSamples);
-  if (speechMedian > 0) threshold = Math.min(threshold, speechMedian * 0.5);
+  const speechFloor = Math.max(min * 2, quietMid * 2.2, 0.024);
+  const speechSamples = (levels ?? [])
+    .filter((sample) => sample.rms >= speechFloor)
+    .map((sample) => sample.rms);
+  if (speechSamples.length) {
+    const speechSorted = [...speechSamples].sort((a, b) => a - b);
+    const speechMedian = percentileOf(speechSorted, 0.5);
+    const speechLow = percentileOf(speechSorted, 0.2);
+    threshold = Math.min(threshold, speechMedian * 0.5, speechLow * 0.82);
+  }
+  const entire = [...(levels ?? [])].map((sample) => sample.rms).sort((a, b) => a - b);
+  const calMedian = percentileOf(sorted, 0.5);
+  if (entire.length >= 48 && calMedian > min * 2.4) {
+    const trackQuiet = Math.max(min, percentileOf(entire, 0.12) * gain);
+    if (trackQuiet < threshold * 0.72) threshold = trackQuiet;
+  }
   threshold = Math.min(threshold, SILENCE_THRESHOLD_CAP);
   return Math.max(min, threshold);
 }

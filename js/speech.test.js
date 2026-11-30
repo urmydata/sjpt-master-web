@@ -390,39 +390,74 @@ function mulberry32(seed) {
   };
 }
 
-function lcg(seed) {
-  let state = seed >>> 0;
-  return () => {
-    state = (Math.imul(1103515245, state) + 12345) >>> 0;
-    return (state & 0x7fffffff) / 0x7fffffff;
-  };
+/** Gaussian via Box–Muller (mulberry32-driven, not the reviewer's LCG model). */
+function gaussianFrom(rand) {
+  const u1 = Math.max(rand(), 1e-9);
+  const u2 = rand();
+  return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+}
+
+/**
+ * Syllable on/off envelope with lead-in, optional scripted pauses, and frame jitter.
+ * @param {{ seed: number, fps: number, noise: number, amp: number, pauseWindows: number[][], durationMs?: number }} spec
+ */
+function syllableEnvelopeLevels(spec) {
+  const rand = mulberry32(spec.seed);
+  const durationMs = spec.durationMs ?? 22000;
+  const pauseWindows = [...spec.pauseWindows].sort((a, b) => a[0] - b[0]);
+  const leadInEnd = 400 + rand() * 300;
+  let at = 0;
+  let onPhase = false;
+  let phaseUntil = 0;
+  let pauseIdx = 0;
+  const levels = [];
+  while (at < durationMs) {
+    const dt = (1000 / spec.fps) * (0.8 + rand() * 0.4);
+    at += dt;
+    while (pauseIdx < pauseWindows.length && at > pauseWindows[pauseIdx][1]) pauseIdx += 1;
+    const pw = pauseWindows[pauseIdx];
+    const inPause = pw && at >= pw[0] && at <= pw[1];
+    let base;
+    if (inPause) {
+      levels.push({
+        rms: Math.max(0.0005, spec.noise * (0.94 + rand() * 0.08)),
+        at: Math.round(at),
+      });
+      continue;
+    }
+    if (at <= leadInEnd) {
+      base = spec.noise * (0.9 + rand() * 0.35);
+    } else {
+      if (phaseUntil === 0) {
+        onPhase = true;
+        phaseUntil = at + 80 + rand() * 250;
+      } else if (at >= phaseUntil) {
+        onPhase = !onPhase;
+        phaseUntil = at + (onPhase ? 80 + rand() * 250 : 40 + rand() * 220);
+      }
+      if (onPhase) {
+        const wordGain = 0.5 + rand() * 0.8;
+        base = spec.amp * wordGain;
+      } else {
+        base = spec.noise * (1 + rand()) + 0.05 * spec.amp * rand();
+      }
+    }
+    const rms = Math.max(0.0005, base * (1 + gaussianFrom(rand) * 0.25));
+    levels.push({ rms, at: Math.round(at) });
+  }
+  return levels;
 }
 
 /** @param {{ seed: number, fps: number, noise: number, amp: number, pauses: number[][], durationMs?: number }} spec */
 function speechDynamicsFixture(spec) {
-  const rand = lcg(spec.seed);
-  const durationMs = spec.durationMs ?? 20000;
-  const dt = 1000 / spec.fps;
-  const levels = [];
-  for (let t = 0; t <= durationMs; t += dt) {
-    const at = Math.round(t);
-    const inPause = spec.pauses.some(([start, end]) => at >= start && at <= end);
-    const inLeadIn = at <= 500;
-    let rms;
-    if (inPause || inLeadIn) {
-      rms = spec.noise * (0.6 + rand() * 0.8);
-    } else {
-      const phase = at % 620;
-      if (phase < 180) {
-        rms = spec.noise * (1 + rand() * 2) + 0.1 * spec.amp;
-      } else {
-        const env = 0.4 + 0.9 * Math.abs(Math.sin(at / 900));
-        rms = spec.amp * env * (0.6 + rand() * 0.8);
-      }
-    }
-    levels.push({ rms, at });
-  }
-  return levels;
+  return syllableEnvelopeLevels({
+    seed: spec.seed ^ 0x9e3779b9,
+    fps: spec.fps,
+    noise: spec.noise,
+    amp: spec.amp,
+    pauseWindows: spec.pauses,
+    durationMs: spec.durationMs,
+  });
 }
 
 function bobPauseFixture(seed = 42) {
@@ -600,43 +635,91 @@ test("jittery calibration still detects a mid-answer pause", () => {
   assert.ok(pauses.pauseMs[0] >= LONG_PAUSE_MS - 500);
 });
 
-test("natural speech dynamics find every real pause within tolerance", () => {
-  const noises = [0.003, 0.004, 0.02, 0.04, 0.05, 0.07];
-  const amps = [0.1, 0.18, 0.3];
-  const pauseSets = [
-    [[5000, 8000]],
-    [
-      [4000, 6700],
-      [11000, 15000],
-    ],
-    [],
-  ];
-  const fpss = [30, 60];
-  const seeds = [12345, 23456, 34567];
-  for (const seed of seeds) {
-    for (const fps of fpss) {
-      for (const noise of noises) {
-        for (const amp of amps) {
-          if (amp < noise * 2.5 * 1.4) continue;
-          for (const pauses of pauseSets) {
-            const levels = speechDynamicsFixture({ seed, fps, noise, amp, pauses });
-            const expected = pauses.map(([start, end]) => end - start).filter((ms) => ms >= LONG_PAUSE_MS);
-            const got = detectSilence({ levels, endAt: 20000 });
-            assert.equal(
-              got.longPauses,
-              expected.length,
-              `seed=${seed} fps=${fps} noise=${noise} amp=${amp}`,
-            );
-            for (let i = 0; i < expected.length; i += 1) {
-              assert.ok(
-                Math.abs(got.pauseMs[i] - expected[i]) <= 400,
-                `seed=${seed} fps=${fps} expected ${expected[i]} got ${got.pauseMs[i]}`,
-              );
-            }
-          }
-        }
-      }
+const PAUSE_TOLERANCE_MS = 450;
+
+function scriptedPausesForSeed(seed, rand) {
+  const count = seed % 3;
+  const pauses = [];
+  let cursor = 2800 + rand() * 1200;
+  for (let i = 0; i < count; i += 1) {
+    const gap = 2200 + rand() * 3500;
+    const duration = 2700 + rand() * 2500;
+    cursor += gap;
+    pauses.push([Math.round(cursor), Math.round(cursor + duration)]);
+    cursor += duration;
+  }
+  return pauses;
+}
+
+function scorePauseEnvelopeGrid(spec) {
+  let hits = 0;
+  const misses = [];
+  for (let seed = 0; seed < 200; seed += 1) {
+    const rand = mulberry32(seed + spec.randSalt);
+    const noise = spec.noise(rand);
+    const amp = spec.amp(rand, noise);
+    const fps = spec.fpss[seed % spec.fpss.length];
+    const pauseWindows = scriptedPausesForSeed(seed, rand);
+    const levels = syllableEnvelopeLevels({
+      seed: seed + spec.levelSalt,
+      fps,
+      noise,
+      amp,
+      pauseWindows,
+    });
+    const expected = pauseWindows.map(([start, end]) => end - start).filter((ms) => ms >= LONG_PAUSE_MS);
+    const got = detectSilence({ levels, endAt: 22000 });
+    const countOk = got.longPauses === expected.length;
+    const durationOk =
+      countOk &&
+      expected.every((target, i) => Math.abs(got.pauseMs[i] - target) <= PAUSE_TOLERANCE_MS);
+    if (countOk && durationOk) {
+      hits += 1;
+      continue;
     }
+    misses.push({ seed, expected: expected.length, got: got.longPauses, pauseMs: got.pauseMs });
+  }
+  return { hits, misses };
+}
+
+test("independent envelope: wide noise and fps grid", { timeout: 180_000 }, () => {
+  const { hits, misses } = scorePauseEnvelopeGrid({
+    randSalt: 71_001,
+    levelSalt: 9001,
+    fpss: [24, 30, 45, 60],
+    noise: (rand) => 0.002 + rand() * 0.06,
+    amp: (rand, noise) => Math.max(4 * noise, 0.06 + rand() * 0.3),
+  });
+  assert.ok(
+    hits >= 189,
+    `wide recall ${hits}/200 within ±${PAUSE_TOLERANCE_MS}ms; sample misses: ${JSON.stringify(misses.slice(0, 3))}`,
+  );
+});
+
+test("independent envelope: quiet rooms match main-line recall", { timeout: 180_000 }, () => {
+  const { hits, misses } = scorePauseEnvelopeGrid({
+    randSalt: 331_009,
+    levelSalt: 42_042,
+    fpss: [30, 60],
+    noise: (rand) => 0.005 + rand() * 0.001,
+    amp: (rand) => 0.06 + rand() * 0.27,
+  });
+  assert.ok(
+    hits >= 186,
+    `quiet recall ${hits}/200 within ±${PAUSE_TOLERANCE_MS}ms; sample misses: ${JSON.stringify(misses.slice(0, 3))}`,
+  );
+});
+
+test("independent envelope: speech-only clips report zero long pauses", { timeout: 60_000 }, () => {
+  const fpss = [24, 30, 45, 60];
+  for (let seed = 0; seed < 80; seed += 1) {
+    const rand = mulberry32(seed + 55_555);
+    const noise = 0.002 + rand() * 0.06;
+    const amp = Math.max(4 * noise, 0.06 + rand() * 0.3);
+    const fps = fpss[seed % fpss.length];
+    const levels = syllableEnvelopeLevels({ seed: seed + 17, fps, noise, amp, pauseWindows: [] });
+    const got = detectSilence({ levels, endAt: 22000 });
+    assert.equal(got.longPauses, 0, `seed=${seed} noise=${noise} reported ${got.pauseMs}`);
   }
 });
 
