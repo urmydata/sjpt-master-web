@@ -108,13 +108,14 @@ test("aborted three times surfaces an alert", async () => {
   assert.match(errors[0].message, /3회/);
 });
 
-test("restart-cap give-up surfaces an alert", async () => {
+test("rapid empty ends restart freely without restart fatal alert", async () => {
   let clock = 0;
-  const { instances, errors, timers, handle } = fakeSpeechHarness({
+  const { errors, timers, handle } = fakeSpeechHarness({
     now: () => clock,
     onStart(rec) {
       queueMicrotask(() => {
         clock += 10;
+        rec.onaudiostart?.();
         rec.onend?.();
       });
     },
@@ -125,11 +126,11 @@ test("restart-cap give-up surfaces an alert", async () => {
     if (!fn) break;
     fn();
     await Promise.resolve();
-    clock += 10;
-    instances.at(-1)?.onend?.();
+    clock += 400;
   }
-  await handle.stop();
-  assert.ok(errors.some((entry) => entry.type === "restart"));
+  const stopped = await handle.stop();
+  assert.equal(errors.some((entry) => entry.type === "restart"), false);
+  assert.ok(stopped.recognitionDiagnostics.restartCount >= 5);
 });
 
 test("interim-only text is visible while speaking", () => {

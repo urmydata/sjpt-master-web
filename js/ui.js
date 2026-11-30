@@ -1033,6 +1033,8 @@ function renderResult(bank) {
       renderTranscript(item.transcript, findings, {
         audioId: item.audio_id,
         errorCode: item.recognition_diagnostics?.lastErrorCode || "",
+        diagnostics: item.recognition_diagnostics,
+        speechAttempt: Boolean(item.recognition_diagnostics),
         textInputEnabled: profile.text_input_mode === true,
         practiceHref: `#/practice/${item.question_id}`,
         settingsHref: "#/settings",
@@ -1052,7 +1054,11 @@ function renderResult(bank) {
       h("a", { class: "button", href: `#/practice/${item.question_id}` }, ["다시 연습"]),
       h("a", { class: "button secondary", href: `#/q/${item.question_id}` }, ["문항 보기"]),
     ]),
-    item.audio_id ? null : h("p", { class: "muted" }, ["저장된 녹음이 없습니다."]),
+    item.audio_id ? null : h("p", { class: "muted" }, [
+      item.recognition_diagnostics?.captureMode === "sr-only"
+        ? "Android에서는 음성 인식을 위해 녹음 재생이 꺼져 있어요"
+        : "저장된 녹음이 없습니다.",
+    ]),
     h("div", { "data-result-status": "" }),
   ]);
 }
@@ -1134,14 +1140,20 @@ function chipBlock(title, items, tone) {
 function renderTranscript(text, findings, options = {}) {
   const mode = resultTranscriptMode(text, options);
   if (mode.kind === "empty") return h("p", { class: "muted" }, ["받아쓴 문장이 없습니다."]);
+  const codeBit = mode.errorSummary ? ` (오류: ${mode.errorSummary})` : "";
+  const retryLink = mode.textInputEnabled
+    ? h("a", { class: "button secondary", href: mode.practiceHref }, ["텍스트로 다시 연습"])
+    : h("a", { href: mode.settingsHref }, ["설정에서 텍스트 입력 켜기"]);
   if (mode.kind === "audio-only") {
-    const codeBit = mode.errorCode ? ` (코드: ${mode.errorCode})` : "";
-    const link = mode.textInputEnabled
-      ? h("a", { class: "button secondary", href: mode.practiceHref }, ["텍스트로 다시 연습"])
-      : h("a", { href: mode.settingsHref }, ["설정에서 텍스트 입력 켜기"]);
     return h("div", { class: "transcript-audio-only" }, [
       h("p", { class: "alert", role: "status" }, [`음성은 녹음됐지만 문자로 변환되지 않았어요${codeBit}`]),
-      h("p", {}, [link]),
+      h("p", {}, [retryLink]),
+    ]);
+  }
+  if (mode.kind === "no-transcript") {
+    return h("div", { class: "transcript-audio-only" }, [
+      h("p", { class: "alert", role: "status" }, [`음성이 문자로 변환되지 않았어요${codeBit}`]),
+      h("p", {}, [retryLink]),
     ]);
   }
   const pieces = transcriptPieces(mode.text, findings);
@@ -1384,6 +1396,17 @@ function renderSettings() {
         " 텍스트 입력",
       ]),
       h("p", { class: "muted" }, ["켜 두면 연습 화면에서 일본어 문장을 적어 결과로 넘길 수 있습니다."]),
+      h("label", { class: "field" }, [
+        h("input", {
+          type: "checkbox",
+          "data-focus": "android-record",
+          checked: profile.android_record_with_speech === true,
+          onchange: (event) =>
+            updateProfile({ android_record_with_speech: event.target.checked }, "android-record"),
+        }),
+        " 녹음도 함께 저장 (일부 안드로이드에서 인식이 안 될 수 있음)",
+      ]),
+      h("p", { class: "muted" }, ["Android 기본값은 끔. 음성 인식만 쓰면 받아쓰기 안정성이 좋습니다."]),
       h("label", { class: "field" }, [
         h("input", {
           type: "checkbox",

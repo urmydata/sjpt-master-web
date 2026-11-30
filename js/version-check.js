@@ -14,6 +14,7 @@ export function versionMismatch(remoteSha, localSha = BUILD_SHA) {
   const local = String(localSha || "").trim();
   if (!remote || !local) return false;
   if (local.startsWith("__BUILD")) return false;
+  if (remote.startsWith("__")) return false;
   return remote !== local;
 }
 
@@ -33,7 +34,7 @@ export function createVersionChecker(opts = {}) {
     lastCheck = now;
     if (typeof fetchFn !== "function") return { checked: false, mismatch: false };
     try {
-      const response = await fetchFn("version.json", { cache: "no-store" });
+      const response = await fetchFn(`version.json?t=${now}`, { cache: "no-store" });
       if (!response?.ok) return { checked: true, mismatch: false };
       const data = await response.json();
       const mismatch = versionMismatch(data?.sha, buildSha);

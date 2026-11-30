@@ -47,8 +47,27 @@ export function isAndroidClient(ua) {
   return /android/i.test(String(ua || ""));
 }
 
+/**
+ * @param {{ userAgent?: string, androidRecordWithSpeech?: boolean }} [opts]
+ * @returns {{ android: boolean, recordAudio: boolean, captureMode: "sr-only" | "sr+recorder", continuous: boolean }}
+ */
+export function resolveCapturePlan(opts = {}) {
+  const ua = String(opts.userAgent || "");
+  const android = isAndroidClient(ua);
+  const androidRecord = opts.androidRecordWithSpeech === true;
+  const recordAudio = android ? androidRecord : true;
+  return {
+    android,
+    recordAudio,
+    captureMode: recordAudio ? "sr+recorder" : "sr-only",
+    continuous: android ? false : true,
+  };
+}
+
 export function createRecognitionDiagnostics(seed = {}) {
   return {
+    captureMode: "",
+    continuous: null,
     sessionCount: 0,
     restartCount: 0,
     resultEventCount: 0,
@@ -145,6 +164,8 @@ export function formatRecognitionDiagnostics(diag) {
   const timings = diag.timings || {};
   const errLog = (diag.errors || []).map((row) => `${row.code}@${row.atMs ?? "?"}ms`).join(",");
   return [
+    `mode=${diag.captureMode || "–"}`,
+    `continuous=${diag.continuous === true ? "yes" : diag.continuous === false ? "no" : "–"}`,
     `sessions=${diag.sessionCount}`,
     `restarts=${diag.restartCount}`,
     `lastError=${diag.lastErrorCode || "none"}`,

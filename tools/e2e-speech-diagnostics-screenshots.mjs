@@ -35,22 +35,30 @@ function startServer() {
   });
 }
 
-function injectSpeechFakes(extraStart) {
-  return () => {
-    class FakeRecognition {
-      start() {
-        queueMicrotask(() => {
-          this.onaudiostart?.();
-          extraStart?.(this);
-        });
-      }
-      stop() {
-        queueMicrotask(() => this.onend?.());
-      }
-      abort() {
-        this.onend?.();
-      }
+/** Screenshot a single on-screen element (not the full viewport). */
+async function screenshotElement(page, selector, path) {
+  const handle = await page.waitForSelector(selector, { timeout: 20000 });
+  await handle.evaluate((el) => el.scrollIntoView({ block: "nearest", inline: "nearest" }));
+  await handle.screenshot({ path });
+}
+
+/** @param {{ networkError?: boolean }} [opts] Puppeteer-serializable flags (closures do not cross evaluateOnNewDocument). */
+function injectSpeechFakes(opts = {}) {
+  const fireNetwork = opts.networkError === true;
+  class FakeRecognition {
+    start() {
+      queueMicrotask(() => {
+        this.onaudiostart?.();
+        if (fireNetwork) this.onerror?.({ error: "network" });
+      });
     }
+    stop() {
+      queueMicrotask(() => this.onend?.());
+    }
+    abort() {
+      this.onend?.();
+    }
+  }
     window.SpeechRecognition = FakeRecognition;
     window.webkitSpeechRecognition = FakeRecognition;
     navigator.mediaDevices.getUserMedia = async () => ({
@@ -97,11 +105,10 @@ function injectSpeechFakes(extraStart) {
         utterance.onend?.();
       },
     };
-    window.SpeechSynthesisUtterance = class {
-      constructor(text) {
-        this.text = text;
-      }
-    };
+  window.SpeechSynthesisUtterance = class {
+    constructor(text) {
+      this.text = text;
+    }
   };
 }
 
@@ -139,17 +146,13 @@ async function main() {
       node.append(btn);
       document.body?.append(node);
     });
-    await vPage.screenshot({ path: OUT.version, fullPage: false });
+    await screenshotElement(vPage, "#version-banner", OUT.version);
     await vPage.close();
 
     // Warming + alert + diagnostics on practice
     const page = await browser.newPage();
     await page.setViewport({ width: 384, height: 800, deviceScaleFactor: 1 });
-    await page.evaluateOnNewDocument(
-      injectSpeechFakes((rec) => {
-        queueMicrotask(() => rec.onerror?.({ error: "network" }));
-      }),
-    );
+    await page.evaluateOnNewDocument(injectSpeechFakes, { networkError: true });
     await page.goto(`${base}/#/settings`, { waitUntil: "networkidle0", timeout: 30000 });
     await page.evaluate(() => {
       localStorage.setItem(
@@ -175,16 +178,22 @@ async function main() {
       start?.click();
     });
     await page.waitForFunction(
-      () => (document.querySelector(".session-card .timer-caption")?.textContent || "").includes("답변"),
+      () => document.querySelector(".session-card .timer-caption")?.textContent === "답변",
       { timeout: 20000 },
     );
-    await page.waitForSelector(".recognition-alert", { timeout: 15000 });
-    await page.screenshot({ path: OUT.alert, fullPage: false });
+    await page.waitForFunction(
+      () => {
+        const el = document.querySelector(".recognition-alert");
+        return Boolean(el && !el.hidden && (el.textContent || "").trim().length > 0);
+      },
+      { timeout: 10000, polling: 50 },
+    );
+    await screenshotElement(page, ".recognition-alert", OUT.alert);
 
     const details = await page.waitForSelector(".recognition-diagnostics summary", { timeout: 5000 });
     await details.click();
     await page.waitForSelector(".recognition-diagnostics .diagnostics-line", { timeout: 5000 });
-    await page.screenshot({ path: OUT.diagnostics, fullPage: false });
+    await screenshotElement(page, ".recognition-diagnostics", OUT.diagnostics);
 
     // Warming caption: SR without onaudiostart so the answer window waits for mic.
     const warmPage = await browser.newPage();
@@ -238,9 +247,9 @@ async function main() {
     });
     await warmPage.waitForFunction(
       () => (document.querySelector(".session-card .timer-caption")?.textContent || "").includes("마이크 준비"),
-      { timeout: 20000 },
+      { timeout: 2500 },
     );
-    await warmPage.screenshot({ path: OUT.warming, fullPage: false });
+    await screenshotElement(warmPage, ".session-card .timer", OUT.warming);
     await warmPage.close();
 
     console.log(`speech diagnostics screenshots: ${Object.values(OUT).join(", ")}`);

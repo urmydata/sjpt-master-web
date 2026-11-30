@@ -105,9 +105,11 @@ function harness(part, overrides = {}) {
       overrides.onCapture?.(captureOptions);
       queueMicrotask(async () => {
         try {
-          const stream = captureOptions.openStream
-            ? await captureOptions.openStream()
-            : { getTracks: () => [{ stop() {}, label: "fake-mic" }] };
+          if (!captureOptions.openStream) {
+            captureOptions.onAudioReady?.({ source: "test", ms: 0 });
+            return;
+          }
+          const stream = await captureOptions.openStream();
           captureOptions.onStreamReady?.(stream);
           captureOptions.onAudioReady?.({ source: "test", ms: 0 });
         } catch (error) {
@@ -624,9 +626,12 @@ test("stale interim at recognition restart counts once and is not appended at st
         }
         start() {
           queueMicrotask(() => {
+            captureOptions.onAudioReady?.({ source: "test", ms: 0 });
             if (this.n === 0) {
               captureOptions.onTranscript?.({ text: "えーと", interim: true, resultIndex: 0 });
               this.onend?.();
+            } else {
+              this.onaudiostart?.();
             }
           });
         }
@@ -641,6 +646,7 @@ test("stale interim at recognition restart counts once and is not appended at st
       FakeRecognition.instances = [];
       return startCapture({
         ...captureOptions,
+        stream: { getTracks: () => [{ stop() {}, label: "mock" }] },
         SpeechRecognition: FakeRecognition,
         MediaRecorder: class {
           start() {}
@@ -677,8 +683,11 @@ test("stale interim at recognition restart counts once and is not appended at st
   await settle();
   clock.advance(LIMITS[2].prep_sec * 1000);
   await settle();
-  timers.shift()();
   await settle();
+  for (const fn of timers.splice(0)) {
+    fn();
+    await settle();
+  }
   onTranscript?.({
     text: "図書館です",
     interim: false,

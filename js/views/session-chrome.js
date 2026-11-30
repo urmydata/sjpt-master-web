@@ -38,21 +38,36 @@ export function sessionRecognitionAlert(state) {
 }
 
 /**
+ * @param {object} [diag]
+ * @returns {string}
+ */
+export function formatRecognitionErrorSummary(diag) {
+  const rows = Array.isArray(diag?.errors) ? diag.errors : [];
+  const fromLog = rows.map((row) => String(row?.code || "").trim()).filter(Boolean);
+  if (fromLog.length) return fromLog.join(", ");
+  return String(diag?.lastErrorCode || "").trim();
+}
+
+/**
  * @param {string} transcript
- * @param {{ audioId?: string | null, errorCode?: string, textInputEnabled?: boolean, practiceHref?: string, settingsHref?: string }} [opts]
- * @returns {{ kind: "empty" } | { kind: "audio-only", errorCode: string, textInputEnabled: boolean, practiceHref: string, settingsHref: string } | { kind: "text", text: string }}
+ * @param {{ audioId?: string | null, errorCode?: string, diagnostics?: object, speechAttempt?: boolean, textInputEnabled?: boolean, practiceHref?: string, settingsHref?: string }} [opts]
+ * @returns {{ kind: "empty" } | { kind: "audio-only", errorSummary: string, textInputEnabled: boolean, practiceHref: string, settingsHref: string } | { kind: "no-transcript", errorSummary: string, textInputEnabled: boolean, practiceHref: string, settingsHref: string } | { kind: "text", text: string }}
  */
 export function resultTranscriptMode(transcript, opts = {}) {
   const text = String(transcript || "").trim();
   if (text) return { kind: "text", text };
+  const errorSummary = formatRecognitionErrorSummary(opts.diagnostics)
+    || String(opts.errorCode || "").trim();
+  const links = {
+    textInputEnabled: Boolean(opts.textInputEnabled),
+    practiceHref: opts.practiceHref || "#/settings",
+    settingsHref: opts.settingsHref || "#/settings",
+  };
   if (opts.audioId) {
-    return {
-      kind: "audio-only",
-      errorCode: String(opts.errorCode || ""),
-      textInputEnabled: Boolean(opts.textInputEnabled),
-      practiceHref: opts.practiceHref || "#/settings",
-      settingsHref: opts.settingsHref || "#/settings",
-    };
+    return { kind: "audio-only", errorSummary, ...links };
+  }
+  if (errorSummary || opts.speechAttempt) {
+    return { kind: "no-transcript", errorSummary, ...links };
   }
   return { kind: "empty" };
 }

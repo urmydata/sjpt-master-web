@@ -26,11 +26,11 @@ import {
 import { BUILD_SHA } from "./build.js?v=__BUILD_SHA__";
 import {
   createRecognitionDiagnostics,
-  recordRecognitionError,
+  isAndroidClient,
   recordRecognitionEvent,
   snapshotRecognitionDiagnostics,
 } from "./recognition-diagnostics.js?v=__BUILD_SHA__";
-import { loadState } from "./store.js?v=__BUILD_SHA__";
+import { defaultState, loadState } from "./store.js?v=__BUILD_SHA__";
 import { createCountdown, playBeep } from "./timer.js?v=__BUILD_SHA__";
 
 const liveSessions = new Set();
@@ -49,6 +49,11 @@ let mounting = false;
  * @param {boolean} [options.mount] Set false to skip the practice-card panel.
  */
 export function createPracticeSession(question, options = {}) {
+  const injectStartCapture = typeof options.startCapture === "function" ? options.startCapture : null;
+  if (options.startCapture != null && injectStartCapture == null) {
+    throw new TypeError(`options.startCapture must be a function, got ${typeof options.startCapture}`);
+  }
+  const startCaptureImpl = injectStartCapture ?? startCapture;
   const timing = {
     prep_sec: Number(question?.timing?.prep_sec) || 0,
     answer_sec: Number(question?.timing?.answer_sec) || 0,
@@ -58,14 +63,20 @@ export function createPracticeSession(question, options = {}) {
     stopSpeaking: options.stopSpeaking ?? stopSpeaking,
     openMicrophone: options.openMicrophone ?? openMicrophone,
     queryMicPermission: options.queryMicPermission ?? queryMicPermission,
-    startCapture: options.startCapture ?? startCapture,
+    startCapture: startCaptureImpl,
     playBlob: options.playBlob ?? playBlob,
     createCountdown: options.createCountdown ?? createCountdown,
     beep: options.beep ?? playBeep,
     now: options.now ?? defaultNow,
     schedule: options.schedule ?? defaultSchedule,
     cancel: options.cancel ?? defaultCancel,
-    readProfile: options.readProfile ?? (() => loadState().profile),
+    readProfile: options.readProfile ?? (() => {
+      try {
+        return loadState().profile;
+      } catch {
+        return defaultState().profile;
+      }
+    }),
     warmup: options.warmup,
   };
 
@@ -266,7 +277,6 @@ export function createPracticeSession(question, options = {}) {
   function noteRecognitionError(error) {
     const type = error?.type || "";
     if (type === "analyser") return;
-    if (recognitionDiagnostics) recordRecognitionError(recognitionDiagnostics, type);
     if (type === "no-speech") {
       publishDiag();
       return;
@@ -336,18 +346,30 @@ export function createPracticeSession(question, options = {}) {
     }, { force: true });
   }
 
+  function ensureAnswerWindowIfWarming() {
+    if (state.phase === "warming") beginAnswerWindow();
+  }
+
   async function openAndCapture(token) {
     if (state.inputMode === "text") return;
     try {
       const ua = typeof globalThis.navigator?.userAgent === "string"
         ? globalThis.navigator.userAgent
         : "";
+      const profile = deps.readProfile();
+      const androidRecordWithSpeech = profile.android_record_with_speech === true;
+      const androidSrOnly = isAndroidClient(ua) && !androidRecordWithSpeech;
       recognitionDiagnostics = createRecognitionDiagnostics({ userAgent: ua, buildSha: BUILD_SHA });
       publishDiag();
-      capture = deps.startCapture({
-        openStream: deps.openMicrophone,
+      const captureOpts = {
+        androidRecordWithSpeech,
         buildSha: BUILD_SHA,
         userAgent: ua,
+        onDiagnostics: (diag) => {
+          if (token !== runToken || closed) return;
+          recognitionDiagnostics = { ...diag };
+          publishDiag();
+        },
         onAudioReady: () => {
           if (token !== runToken || closed) return;
           beginAnswerWindow();
@@ -369,20 +391,32 @@ export function createPracticeSession(question, options = {}) {
         onError: (error) => {
           if (token !== runToken) return;
           const type = error?.type || "";
-          if (type === "not-allowed" || type === "service-not-allowed") {
+          if (
+            type === "not-allowed"
+            || type === "service-not-allowed"
+            || type === "unsupported"
+            || type === "start"
+            || type === "language-not-supported"
+          ) {
             fallBackToText(Object.assign(new Error("mic"), { name: "NotAllowedError" }));
             return;
           }
-          if (type === "recorder" && state.phase === "warming") {
+          if (type === "recorder" && state.phase === "warming" && !androidSrOnly) {
             fallBackToText(error);
             return;
+          }
+          if (type === "network" || type === "network-error") {
+            ensureAnswerWindowIfWarming();
           }
           noteRecognitionError(error);
         },
         shouldRestart: () => token === runToken && !closed
           && (state.phase === "recording" || state.phase === "warming"),
-      });
+      };
+      if (!androidSrOnly) captureOpts.openStream = deps.openMicrophone;
+      capture = startCaptureImpl(captureOpts);
     } catch (error) {
+      capturePromise = null;
       if (token !== runToken) return;
       fallBackToText(error);
     }
@@ -390,6 +424,7 @@ export function createPracticeSession(question, options = {}) {
 
   function ensureCapture(token) {
     if (state.inputMode === "text") return Promise.resolve();
+    if (capture) return Promise.resolve();
     if (!capturePromise) capturePromise = openAndCapture(token);
     return capturePromise;
   }
@@ -416,7 +451,8 @@ export function createPracticeSession(question, options = {}) {
     stopTracks(stream);
     stream = null;
     const usedLevels = result?.levels?.length ? result.levels : levelBackup;
-    const recordAudio = state.inputMode !== "text";
+    const srOnly = result?.recognitionDiagnostics?.captureMode === "sr-only";
+    const recordAudio = state.inputMode !== "text" && !srOnly;
     const heardAudio = recordAudio && (Boolean(result?.blob) || usedLevels.length > 0);
     const silence = heardAudio
       ? detectSilence({ levels: usedLevels, speechMarks, endAt: elapsedMs })
@@ -603,6 +639,12 @@ export function createPracticeSession(question, options = {}) {
       }
       if (perm === "granted") {
         publish({ mic: "granted", micHelp: "" }, { force: true });
+        return;
+      }
+      const profile = deps.readProfile();
+      const ua = typeof globalThis.navigator?.userAgent === "string" ? globalThis.navigator.userAgent : "";
+      if (isAndroidClient(ua) && profile.android_record_with_speech !== true) {
+        if (!disposed) publish({ mic: "granted", micHelp: "" }, { force: true });
         return;
       }
       try {
