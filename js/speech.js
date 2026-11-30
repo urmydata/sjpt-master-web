@@ -36,9 +36,14 @@ const FILLER_UO_BOUNDED =
 /** Fillers after punctuation/space or glued before the next word (e.g. えーと私は). */
 const FILLER_GLUE_PATTERN =
   /(?:^|[\s、。，．！？!?…·]|(?<=[\p{L}\p{N}]))(えーっと|えーと|えっと|あのー+|そのー+|んー+|うーん+)(?=$|[^\p{L}\p{N}]|[\p{L}\p{N}])/gu;
-/** Bare えー counts only at a word boundary, not as a prefix of a word (えーご, えーき). */
-const FILLER_BARE_EE_PATTERN =
-  /(?:^|[\s、。，．！？!?…·]|(?<=[\p{L}\p{N}]))(?<![えへねよ])(えー+(?!と))(?=$|[^\p{L}\p{N}])/gu;
+/** Bare えー candidates (えーと is handled by {@link FILLER_GLUE_PATTERN}). */
+const FILLER_BARE_EE_CANDIDATE =
+  /(?:^|[\s、。，．！？!?…·]|(?<=[\p{L}\p{N}]))(?<![えへねよ])(えー+(?!と))/gu;
+/** Marks a 1–2 hiragana tail after えー as one kana word (えーごを, えーきまで). */
+const HIRAGANA_STEM_PARTICLE =
+  /^(?:まで|から|より|って|て(?=[いるた])|[をがにへともやかのは])/u;
+/** Marks a 1–2 kanji tail glued as one spoken word (えー駅まで); は keeps えー私は. */
+const KANJI_STEM_PARTICLE = /^(?:まで|から|より|って|[をがにへともや])/u;
 /** Second+ filler in a glued run (えーとあのー…). */
 const FILLER_CHAIN_PATTERN =
   /(?<=[\p{L}\p{N}])(えーっと|えーと|えっと|あのー+|んー+|うーん+)(?=[\p{L}\p{N}])/gu;
@@ -186,6 +191,38 @@ export function recognitionErrorHelp(code) {
 }
 
 /**
+ * @param {string} source
+ * @param {number} start
+ * @param {string} token
+ */
+function bareEeCountsAsFiller(source, start, token) {
+  const after = source.slice(start + token.length);
+  if (!after) return true;
+  const head = after[0];
+  if (/[\s、。，．！？!?…·]/.test(head)) return true;
+  if (head === "え" || head === "エ") return true;
+  if (/\p{Script=Han}/u.test(head)) {
+    const kanjiStem = /^(\p{Script=Han}{1,2})(.*)$/u.exec(after);
+    if (kanjiStem) {
+      const rest = kanjiStem[2];
+      if (!rest) return false;
+      if (KANJI_STEM_PARTICLE.test(rest)) return false;
+    }
+    return true;
+  }
+  if (!/^\p{Script=Hiragana}/u.test(after)) return true;
+  const one = /^(\p{Script=Hiragana})(.*)$/u.exec(after);
+  if (one) {
+    const rest = one[2];
+    if (!rest) return false;
+    if (HIRAGANA_STEM_PARTICLE.test(rest)) return false;
+  }
+  const two = /^(\p{Script=Hiragana}{2})(.*)$/u.exec(after);
+  if (two && two[2] && HIRAGANA_STEM_PARTICLE.test(two[2])) return false;
+  return true;
+}
+
+/**
  * @param {string} text
  * @returns {string[]}
  */
@@ -195,13 +232,20 @@ export function findFillers(text) {
   const source = String(text);
   for (const pattern of [
     FILLER_GLUE_PATTERN,
-    FILLER_BARE_EE_PATTERN,
     FILLER_CHAIN_PATTERN,
     FILLER_UO_BOUNDED,
     BOUNDED_FILLER_PATTERN,
   ]) {
     for (const match of source.matchAll(pattern)) {
       if (match[1]) hits.push({ token: match[1], at: match.index ?? 0 });
+    }
+  }
+  for (const match of source.matchAll(FILLER_BARE_EE_CANDIDATE)) {
+    const token = match[1];
+    if (!token) continue;
+    const at = match.index ?? 0;
+    if (bareEeCountsAsFiller(source, at, token)) {
+      hits.push({ token, at });
     }
   }
   hits.sort((a, b) => a.at - b.at);
