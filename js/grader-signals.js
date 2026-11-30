@@ -136,6 +136,87 @@ function spaceChunks(text) {
   return String(text || "").trim().split(/[\s\u3000]+/u).map((part) => part.trim()).filter(Boolean);
 }
 
+function contentTokens(tokens) {
+  return (tokens || []).filter((token) => {
+    if (!token || token.pos === "記号") return false;
+    const surface = String(token.surface_form || "");
+    if (!surface.trim()) return false;
+    return true;
+  });
+}
+
+function unknownCharShare(tokens) {
+  const content = contentTokens(tokens);
+  let unknown = 0;
+  let all = 0;
+  for (const token of content) {
+    const size = [...String(token.surface_form || "")].length;
+    all += size;
+    if (token.word_type === "UNKNOWN") unknown += size;
+  }
+  return all ? unknown / all : 0;
+}
+
+function isFragmentSplit(tokens) {
+  const content = contentTokens(tokens);
+  if (!content.length) return true;
+  if (content.some((token) => token.pos === "助動詞")) return false;
+  if (content.some((token) => [...String(token.surface_form || "")].length >= 3)) return false;
+  const chars = content.reduce((sum, token) => sum + [...String(token.surface_form || "")].length, 0);
+  return chars >= 4 && content.some((token) => (
+    (token.pos === "動詞" || token.pos === "助詞") && [...String(token.surface_form || "")].length === 1
+  ));
+}
+
+function retokenizeChunk(chunk, tokenize) {
+  const punct = (String(chunk || "").match(/[。！？!?、，,\.]+/g) || []).join("");
+  const body = String(chunk || "").replace(/[。！？!?、，,\.]+/g, "");
+  if (!body) {
+    try { return tokenize(chunk) || []; } catch { return []; }
+  }
+  let original = [];
+  try { original = tokenize(body) || []; } catch { original = []; }
+  const hira = kataToHira(body);
+  let chosen = original;
+  if (hira !== body) {
+    let next = [];
+    try { next = tokenize(hira) || []; } catch { next = []; }
+    const known = contentTokens(original);
+    const singleUnknown = known.length === 1 && known[0].word_type === "UNKNOWN";
+    let useNext = unknownCharShare(next) + 1e-6 < unknownCharShare(original);
+    if (singleUnknown && [...body].length >= 4 && isFragmentSplit(next)) useNext = false;
+    const folded = contentTokens(next);
+    if (folded.length === 1 && (folded[0].pos === "助詞" || folded[0].pos === "助動詞")) useNext = true;
+    if (useNext) chosen = next;
+  }
+  if (!punct) return chosen;
+  let marks = [];
+  try { marks = tokenize(punct) || []; } catch { marks = []; }
+  return [...chosen, ...marks];
+}
+
+/**
+ * Spaced katakana is read as one unknown noun per word. Fold each word to
+ * hiragana when that is what the dictionary knows, and keep the word breaks
+ * so a real list is still a list. Returns null when there is nothing to repair.
+ */
+export function repairKanaTranscript(transcript, tokens, tokenize) {
+  if (typeof tokenize !== "function") return null;
+  const raw = String(transcript || "");
+  const chunks = spaceChunks(raw);
+  if (chunks.length < 2) return null;
+  const kata = katakanaShare(raw) >= 0.75;
+  const unknown = tokens?.length ? unknownCharShare(tokens) >= 0.45 : kata;
+  if (!kata && !unknown) return null;
+  const next = [];
+  for (let index = 0; index < chunks.length; index += 1) {
+    if (index) next.push({ surface_form: " ", pos: "記号", pos_detail_1: "空白", word_type: "KNOWN" });
+    next.push(...retokenizeChunk(chunks[index], tokenize));
+  }
+  if (!contentTokens(next).length) return null;
+  return { text: raw.trim(), tokens: next };
+}
+
 function chunkKey(chunk) {
   return kataToHira(compact(chunk)).replace(/[。！？!?、，,\.]+/g, "");
 }
@@ -252,6 +333,36 @@ function isListVerbClause(clause) {
  * a run of bare keywords, or one real clause followed by keyword-only clauses.
  * One copula sentence ("図書館です", "ここは図書館です") is a sentence.
  */
+function functionChunkRatio(tokens) {
+  const groups = [];
+  let current = [];
+  const flush = () => {
+    if (current.length) groups.push(current);
+    current = [];
+  };
+  for (const token of tokens || []) {
+    const surface = String(token?.surface_form || "");
+    const blank = token?.pos === "記号" && (token.pos_detail_1 === "空白" || !surface.trim());
+    if (blank || (token?.pos === "記号" && /[。！？!?]/.test(surface))) {
+      flush();
+      continue;
+    }
+    if (token?.pos === "記号") continue;
+    current.push(token);
+  }
+  flush();
+  if (!groups.length) return 0;
+  let functional = 0;
+  for (const group of groups) {
+    const allFunction = group.every((token) => (
+      token.pos === "助詞" || token.pos === "助動詞" || token.pos === "接頭詞" || token.pos === "接続詞"
+    ));
+    const onePredicate = group.length === 1 && (group[0].pos === "動詞" || group[0].pos === "形容詞");
+    if (allFunction || onePredicate) functional += 1;
+  }
+  return functional / groups.length;
+}
+
 export function analyzeDelivery(transcript, tokens) {
   const chunks = spaceChunks(transcript);
   const repeated = (() => {
@@ -300,7 +411,12 @@ export function analyzeDelivery(transcript, tokens) {
       }
     }
     const chunkLengths = chunks.map((chunk) => [...String(chunk).replace(/[。！？!?、]/g, "")].length);
-    const sentenceSizedKata = katakanaShare(transcript) >= 0.75 && chunkLengths.some((length) => length >= 8);
+    const shortChunks = chunkLengths.filter((length) => length > 0 && length <= 6).length;
+    // One long katakana sentence is not a word list. A list that merely
+    // contains one long loanword still is.
+    const sentenceSizedKata = katakanaShare(transcript) >= 0.75
+      && chunkLengths.some((length) => length >= 8)
+      && shortChunks <= 1;
     const repeatedThin = thinKeys.length >= 2 && new Set(thinKeys).size < thinKeys.length;
     const thinDump = copulaThin >= 2 && subKeys.size <= 1 && (repeatedThin || copulaThin >= 3 || bare >= 1);
     const bareDump = !sentenceSizedKata && (bare >= 3 || (bare >= 2 && subKeys.size <= 1 && (copulaThin >= 1 || substantive >= 1)));
@@ -353,7 +469,12 @@ export function analyzeDelivery(transcript, tokens) {
       && nonMinimal.length <= 1
       && !connective
       && !reasoned;
-    const listLike = Boolean(spaceSeparatedList || thinDump || bareDump || variedList || stanceList);
+    let listLike = Boolean(spaceSeparatedList || thinDump || bareDump || variedList || stanceList);
+    // Spaced katakana prose is full of particles and auxiliaries. A keyword
+    // list, even with a particle tail, is not.
+    if (listLike && katakanaShare(transcript) >= 0.75 && functionChunkRatio(tokens) >= 0.35) {
+      listLike = false;
+    }
     const particleRatio = particleCount / Math.max(1, particleCount + contentCount);
     return {
       listLike,
@@ -430,8 +551,9 @@ export function developmentCap(question, uniqueMora) {
   if (min < 24) return null;
   const ratio = (Number(uniqueMora) || 0) / min;
   if (ratio >= 0.9) return null;
-  if (ratio >= 0.55) return 7;
-  if (ratio >= 0.35) return 4;
+  // Down to 35% of the minimum, keep the answer within a level of a full score.
+  // Thinner answers are the ones that read as a fragment.
+  if (ratio >= 0.35) return 7;
   return 3;
 }
 

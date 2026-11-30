@@ -13,6 +13,7 @@ import {
   effectiveRegister,
   isForeignScript,
   readingHit,
+  repairKanaTranscript,
 } from "./grader-signals.js?v=__BUILD_SHA__";
 
 const VERB_ENDING = new Set([..."くぐすつぬぶむるう"]);
@@ -1315,9 +1316,33 @@ function questionCount(transcript) {
     }
     if (/(?:教えてください|お願いします|確認させて|お伺いします|聞かせてください|お聞かせ)/u.test(body)) {
       count += 1;
+      continue;
     }
+    if (casualQuestionClause(body)) count += 1;
   }
   return count;
+}
+
+function withoutIndefinite(body) {
+  return String(body || "")
+    .replace(/どうぞ/g, "")
+    .replace(/(?:なに|何|いつ|どこ|だれ|誰|どれ)[かも]/g, "");
+}
+
+function hasInterrogative(body) {
+  return /(?:いくら|なぜ|なんで|いかが|どうして|どうやって|どういう|どの|何|なに|いつ|どこ|だれ|誰|どれ)/.test(
+    withoutIndefinite(body),
+  );
+}
+
+/** Unpunctuated casual questions: a question-word ending, or a rising plain form that asks. */
+function casualQuestionClause(body) {
+  if (/(?:いくら|なぜ|なんで|いかが|どうして|どうやって|どういう|どの|(?:何|なに|いつ|どこ|だれ|誰|どれ)(?:まで|ぐらい|くらい|ごろ|頃)?)$/u.test(body)) {
+    return true;
+  }
+  return hasInterrogative(body)
+    && /(?:る|た|ない|たい)$/u.test(body)
+    && !/(?:ます|です|でした|ました)$/u.test(body);
 }
 
 const REASON_MARKERS = [
@@ -1376,10 +1401,10 @@ function pictureFactElements(question, matched) {
   return hit ? { covered: ["사실"], missed: [] } : { covered: [], missed: ["사실"] };
 }
 
-function introElements(question, transcript, matched, fn = null) {
+function introElements(question, transcript, matched) {
   const groups = question?.grading?.keyword_groups || [];
   const answer = groups.length
-    ? groups.some((group) => matched.has(group.source)) || (fn?.onTopic && !fn.partial && fn.score >= 0.85)
+    ? groups.some((group) => matched.has(group.source))
     : false;
   const sentence = hasSentenceEnding(transcript);
   const polite = POLITE_STYLE.test(transcript);
@@ -1391,10 +1416,9 @@ function introElements(question, transcript, matched, fn = null) {
   return { covered, missed };
 }
 
-function situationSpeechElements(question, transcript, matched, fn = null) {
+function situationSpeechElements(question, transcript, matched) {
   const groups = question?.grading?.keyword_groups || [];
-  const act = groups.some((group) => matched.has(group.source))
-    || (fn?.onTopic && fn.score >= 0.55 && !fn.mismatch);
+  const act = groups.some((group) => matched.has(group.source));
   const register = effectiveRegister(question);
   const polite = register === "casual"
     ? (hasSentenceEnding(transcript) || POLITE_STYLE.test(transcript) || /(?:だ|た|ない|ね|よ|な|う)$/.test(stripTailPunctuation(transcript)))
@@ -1455,7 +1479,7 @@ const ACT_PATTERNS = {
   이유: [/から/, /ので/, /ため/, /理由/],
 };
 
-function dialogueElements(question, transcript, matched, fn = null) {
+function dialogueElements(question, transcript, matched) {
   const trimmed = String(transcript || "").trim();
   const covered = [];
   const missed = [];
@@ -1464,8 +1488,7 @@ function dialogueElements(question, transcript, matched, fn = null) {
   const groups = question?.grading?.keyword_groups || [];
   const actHit =
     patterns.some((re) => re.test(transcript))
-    || groups.some((group) => matched.has(group.source))
-    || (fn?.onTopic && fn.score >= 0.5 && !fn.mismatch);
+    || groups.some((group) => matched.has(group.source));
   (actHit ? covered : missed).push("화행");
   const register = question?.register || "polite";
   let politeHit = false;
@@ -1480,11 +1503,10 @@ function dialogueElements(question, transcript, matched, fn = null) {
   return { covered, missed };
 }
 
-function explainElements(question, transcript, matched, fn = null) {
+function explainElements(question, transcript, matched) {
   const groups = question?.grading?.keyword_groups || [];
   const matchedSet = matched instanceof Set ? matched : new Set(matched || []);
-  const topic = (groups.length && groups.some((group) => matchedSet.has(group.source)))
-    || (fn?.onTopic && fn.score >= 0.55);
+  const topic = groups.length && groups.some((group) => matchedSet.has(group.source));
   const reason = /から|ので|ため|理由|好き|魅力|楽しんで|よい|よく/.test(transcript);
   const covered = [];
   const missed = [];
@@ -1623,11 +1645,16 @@ export function assessValidity(
   const trimmed = String(transcript || "").trim();
   if (!trimmed) return "missing";
   if (isForeignScript(trimmed)) return "invalid";
-  if (question?.task === "situation" && question?.subtype === "three-questions" && questionCount(trimmed) > 0) {
-    return "ok";
-  }
   if (signal?.delivery?.listLike) return "invalid";
   const anchored = hasTopicAnchor(question, transcript, tokens, tokenize);
+  if (
+    question?.task === "situation"
+    && question?.subtype === "three-questions"
+    && questionCount(trimmed) > 0
+    && anchored
+  ) {
+    return "ok";
+  }
   if (estimateMora(trimmed) < MIN_VALID_MORA && !anchored) return "invalid";
   if (!anchored) {
     if (hasForeignTopicAnchor(question, transcript)) return "invalid";
@@ -1661,14 +1688,14 @@ export function assessValidity(
   return "ok";
 }
 
-export function scoreElements(question, transcript, matchedSources, fn = null) {
+export function scoreElements(question, transcript, matchedSources) {
   const matched = matchedSources instanceof Set ? matchedSources : new Set(matchedSources || []);
   const task = question?.task;
-  if (task === "intro") return introElements(question, transcript, matched, fn);
+  if (task === "intro") return introElements(question, transcript, matched);
   if (task === "picture-fact") return pictureFactElements(question, matched);
-  if (task === "dialogue") return dialogueElements(question, transcript, matched, fn);
-  if (task === "explain") return explainElements(question, transcript, matched, fn);
-  if (task === "situation" && question?.subtype === "speech-act") return situationSpeechElements(question, transcript, matched, fn);
+  if (task === "dialogue") return dialogueElements(question, transcript, matched);
+  if (task === "explain") return explainElements(question, transcript, matched);
+  if (task === "situation" && question?.subtype === "speech-act") return situationSpeechElements(question, transcript, matched);
   if (task === "situation" && question?.subtype === "three-questions") return part4Elements(question, transcript);
   if (task === "story") return part5Elements(question, transcript, matched);
   if (task === "opinion") return part6Elements(transcript);
@@ -1735,29 +1762,34 @@ export function scoreAttemptV2(attempt, tokenize, analyzeJapanese) {
   if (isForeignScript(trimmed)) return emptyAttemptScore("invalid", warm);
 
   const callerTokens = Array.isArray(attempt?.tokens) && attempt.tokens.length ? attempt.tokens : null;
-  const tokens = callerTokens
+  const initialTokens = callerTokens
     || (typeof tokenize === "function" ? tokenize(trimmed) : null);
-  const delivery = analyzeDelivery(trimmed, tokens);
+  const repaired = repairKanaTranscript(trimmed, initialTokens, tokenize);
+  const text = repaired?.text || trimmed;
+  const tokens = repaired?.tokens || initialTokens;
+  const delivery = analyzeDelivery(text, tokens);
   // Keyword lemmas stay on the caller's tokens. Auto-tokenizing here made
   // conjugated standard answers outscore paraphrased advanced answers.
-  let keywords = matchKeywords(question, trimmed, callerTokens, tokenize);
+  // A kana repair is the exception: scoring uses the retokenized reading.
+  const keywordTokens = repaired ? tokens : callerTokens;
+  let keywords = matchKeywords(question, text, keywordTokens, tokenize);
   if (delivery.listLike) {
     keywords = { ...keywords, points: 0 };
   }
-  const elements = scoreElements(question, trimmed, keywords.matched);
+  const elements = scoreElements(question, text, keywords.matched);
   const validity = assessValidity(
     question,
-    trimmed,
+    text,
     keywords,
     elements,
     keywords.matched,
-    callerTokens,
+    keywordTokens,
     tokenize,
     { delivery },
   );
-  const deduped = dedupeUtterance(trimmed);
-  const dedupedTokens = deduped === trimmed
-    ? callerTokens
+  const deduped = dedupeUtterance(text);
+  const dedupedTokens = deduped === text
+    ? keywordTokens
     : (typeof tokenize === "function" ? tokenize(deduped) : null);
   const mora = estimateMora(deduped);
   const answerLimitSec = attempt?.answerLimitSec ?? question?.timing?.answer_sec;
@@ -1766,9 +1798,9 @@ export function scoreAttemptV2(attempt, tokenize, analyzeJapanese) {
   let taskPts = validity === "missing" || validity === "invalid" || delivery.listLike
     ? 0
     : clamp(keywords.points + elementPts, 0, 35);
-  if (blocksTaskCredit(question, trimmed)) taskPts = 0;
+  if (blocksTaskCredit(question, text)) taskPts = 0;
   const findings = warm && typeof analyzeJapanese === "function"
-    ? analyzeJapanese(trimmed, tokens?.length ? tokens : [])
+    ? analyzeJapanese(text, tokens?.length ? tokens : [])
     : [];
   const register = effectiveRegister(question);
   const statedRegister = question?.register || "polite";
@@ -1776,7 +1808,7 @@ export function scoreAttemptV2(attempt, tokenize, analyzeJapanese) {
     ? findings.filter((finding) => finding?.kind !== "politeness")
     : findings;
   const grammar = scoreGrammar({
-    transcript: trimmed,
+    transcript: text,
     register,
     findings: grammarFindings,
     warm,

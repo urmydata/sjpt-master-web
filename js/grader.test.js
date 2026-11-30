@@ -465,6 +465,25 @@ test("clause shape, topic, and speech act block gaming patterns", async () => {
     assert.equal(casual.validity, "ok");
     assert.ok(casual.breakdown.task > 0, `casual questions should count (${casual.breakdown.task})`);
 
+    const wrongService = grade("Q4-01", "教室はどこにありますか。先生の名前は何ですか。授業は何時からですか。");
+    assert.equal(wrongService.validity, "invalid");
+    const genericQuestion = grade("Q4-01", "今日はいい天気ですか。");
+    assert.equal(genericQuestion.validity, "invalid");
+    const unpunctuated = grade("Q4-01", "料金はいくら 食事は入ってる 予約はいつまで");
+    assert.equal(unpunctuated.validity, "ok");
+
+    const spacedKata = grade("Q2-01", "ココ ハ トショカン デス。ガクセイ ガ ベンキョウ シテ イマス。");
+    const tightKata = grade("Q2-01", "ココハトショカンデス。ガクセイタチガベンキョウシテイマス。");
+    assert.equal(spacedKata.validity, "ok");
+    assert.ok(Math.abs(spacedKata.expected_level.level - tightKata.expected_level.level) <= 1);
+
+    const particleTail = grade("Q2-01", "トショカン カフェ レストラン ガ");
+    assert.equal(particleTail.validity, "invalid");
+    assert.equal(particleTail.breakdown.task, 0);
+    const particleWo = grade("Q2-01", "ライブラリ カフェ レストラン を");
+    assert.equal(particleWo.validity, "invalid");
+    assert.equal(particleWo.breakdown.task, 0);
+
     const helpRefusal = grade("Q3-02", "すみません、予定があって用事があるので手伝えないです。");
     assert.equal(helpRefusal.breakdown.task, 0);
 
