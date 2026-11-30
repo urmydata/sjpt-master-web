@@ -807,6 +807,15 @@ test("bare えー glued before the next phrase counts on Android-style transcrip
   assert.deepEqual(findFillers("えーがいです"), []);
 });
 
+test("bare えー does not match after another word's long ー vowel", () => {
+  assert.deepEqual(findFillers("せーえー"), []);
+  assert.deepEqual(findFillers("けーえーがくぶです"), []);
+  assert.deepEqual(findFillers("ぼーえーしょう"), []);
+  assert.deepEqual(findFillers("えーえー"), ["えー", "えー"]);
+  assert.deepEqual(findFillers("コーヒー、えー"), ["えー"]);
+  assert.deepEqual(findFillers("ラーメンえー"), ["えー"]);
+});
+
 test("recognition restarts preserve committed text through practice-style full updates", async () => {
   const scenarios = [
     {

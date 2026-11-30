@@ -38,7 +38,7 @@ const FILLER_GLUE_PATTERN =
   /(?:^|[\s、。，．！？!?…·]|(?<=[\p{L}\p{N}]))(えーっと|えーと|えっと|あのー+|そのー+|んー+|うーん+)(?=$|[^\p{L}\p{N}]|[\p{L}\p{N}])/gu;
 /** Bare えー candidates (えーと is handled by {@link FILLER_GLUE_PATTERN}). */
 const FILLER_BARE_EE_CANDIDATE =
-  /(?:^|[\s、。，．！？!?…·]|(?<=[\p{L}\p{N}]))(?<![えへねよ])(えー+(?!と))/gu;
+  /(?:^|[\s、。，．！？!?…·]|(?<=[\p{L}\p{N}]))(?<![えへねよ])(?<!(?<!え)ー)(えー+(?!と))/gu;
 /**
  * Kana spellings speech recognition uses for words that start with えー (not fillers).
  * Each applies when the stem is followed by a particle, です/だ, or end of string.
