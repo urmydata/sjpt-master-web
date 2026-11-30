@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   LONG_PAUSE_MS,
+  RECOGNITION_END_TIMEOUT_MS,
+  calibrateSilenceThreshold,
   createFillerTally,
   detectSilence,
   findFillers,
@@ -9,6 +11,7 @@ import {
   micUnavailableHelp,
   pickJapaneseVoice,
   recognitionErrorHelp,
+  recognitionFinalDelta,
   recognitionNetworkHelp,
   rmsFromTimeDomain,
   silenceFromLevels,
@@ -47,6 +50,8 @@ test("filler scan keeps elongated あの and ignores the determiner", () => {
   assert.deepEqual(findFillers("えーと、まあ、図書館です。"), ["えーと", "まあ"]);
   assert.deepEqual(findFillers("あのう、うーん"), ["あのう", "うーん"]);
   assert.deepEqual(findFillers("あの人は学生です。"), []);
+  assert.deepEqual(findFillers("ええと、んー、えー"), ["ええと", "んー", "えー"]);
+  assert.deepEqual(findFillers("まあまあです"), []);
   const tally = createFillerTally();
   tally.pushInterim("えーと");
   tally.pushInterim("えーと");
@@ -72,7 +77,7 @@ test("silence of 2.5s or more is counted from levels, otherwise from recognition
   ]);
   assert.equal(brief.longPauses, 0);
   const fromMarks = detectSilence({ levels: [], speechMarks: [0, 1000, 5000], endAt: 8000 });
-  assert.deepEqual(fromMarks.pauseMs, [4000, 3000]);
+  assert.deepEqual(fromMarks.pauseMs, [4000]);
   const levelsWin = detectSilence({
     levels: [
       { rms: 0.4, at: 0 },
@@ -83,6 +88,44 @@ test("silence of 2.5s or more is counted from levels, otherwise from recognition
   });
   assert.equal(levelsWin.longPauses, 0);
   assert.deepEqual(detectSilence({}), { longPauses: 0, pauseMs: [] });
+});
+
+test("noise calibration lifts the silence threshold above a loud floor", () => {
+  const levels = [
+    { rms: 0.03, at: 0 },
+    { rms: 0.031, at: 100 },
+    { rms: 0.032, at: 200 },
+    { rms: 0.25, at: 250 },
+    { rms: 0.005, at: 500 },
+    { rms: 0.005, at: 3500 },
+    { rms: 0.25, at: 4000 },
+  ];
+  const threshold = calibrateSilenceThreshold(levels);
+  assert.ok(threshold > 0.02);
+  const pauses = detectSilence({ levels, speechMarks: [250, 4000], endAt: 6000 });
+  assert.equal(pauses.longPauses, 1);
+  assert.ok(pauses.pauseMs[0] >= LONG_PAUSE_MS - 600);
+});
+
+test("trailing silence at the end of an answer is not penalized", () => {
+  const levels = [
+    { rms: 0.2, at: 0 },
+    { rms: 0.001, at: 1000 },
+    { rms: 0.001, at: 5000 },
+  ];
+  const pauses = silenceFromLevels(levels);
+  assert.equal(pauses.longPauses, 0);
+});
+
+test("cumulative Android finals append only the new suffix", () => {
+  let state = recognitionFinalDelta("", "", "私は");
+  assert.equal(state.delta, "私は");
+  state = recognitionFinalDelta(state.committed, state.lastCumulative, "私は学生です");
+  assert.equal(state.delta, "学生です");
+  assert.equal(state.committed, "私は学生です");
+  state = recognitionFinalDelta(state.committed, state.lastCumulative, "はい");
+  assert.equal(state.delta, "はい");
+  assert.equal(state.committed, "私は学生ですはい");
 });
 
 test("time-domain silence sits near the midpoint", () => {
@@ -161,6 +204,10 @@ test("capture runs ja-JP recognition with interim text and records the stream", 
     }
     start() {
       instances.push(this);
+    }
+    stop() {
+      this.stopped = true;
+      this.onend?.();
     }
     abort() {
       this.aborted = true;
@@ -245,11 +292,81 @@ test("capture runs ja-JP recognition with interim text and records the stream", 
   assert.ok(levels[0].rms > 0.02);
   assert.equal(typeof levels[0].at, "number");
   const stopped = await handle.stop();
-  assert.equal(instances[0].aborted, true);
+  assert.equal(instances[0].stopped, true);
   assert.equal(stopped.blob.size > 0, true);
   assert.ok(stopped.elapsedMs >= 0);
   assert.equal(stopped.levels.length, 1);
   assert.equal(instances.length, 1);
+});
+
+test("stop() awaits onend and keeps interim text when Chrome has not finalized", async () => {
+  const instances = [];
+  class FakeRecognition {
+    constructor() {
+      this.listeners = {};
+    }
+    start() {
+      instances.push(this);
+    }
+    stop() {
+      this.stopped = true;
+      queueMicrotask(() => this.onend?.());
+    }
+  }
+  class FakeRecorder {
+    constructor() {
+      this.state = "recording";
+      this.mimeType = "audio/webm";
+    }
+    start() {
+      this.state = "recording";
+    }
+    stop() {
+      this.state = "inactive";
+      this.ondataavailable?.({ data: new Blob(["x"], { type: this.mimeType }) });
+      this.onstop?.();
+    }
+    static isTypeSupported(type) {
+      return type === "audio/webm";
+    }
+  }
+  const transcripts = [];
+  const handle = startCapture({
+    stream: { id: "mic" },
+    SpeechRecognition: FakeRecognition,
+    MediaRecorder: FakeRecorder,
+    AudioContext: class {
+      resume() {
+        return Promise.resolve();
+      }
+      createMediaStreamSource() {
+        return { connect() {} };
+      }
+      createAnalyser() {
+        return { fftSize: 2048, getByteTimeDomainData() {} };
+      }
+      close() {}
+    },
+    scheduleLevel() {
+      return 0;
+    },
+    cancelLevel() {},
+    onTranscript(info) {
+      transcripts.push(info);
+    },
+  });
+  instances[0].onresult({
+    resultIndex: 0,
+    results: [{ 0: { transcript: "七秒で止めた続き" }, isFinal: false, length: 1 }],
+  });
+  const stopped = await handle.stop();
+  assert.equal(instances[0].stopped, true);
+  assert.ok(stopped.blob);
+  assert.deepEqual(
+    transcripts.filter((entry) => !entry.interim).map((entry) => entry.text),
+    ["七秒で止めた続き"],
+  );
+  assert.ok(RECOGNITION_END_TIMEOUT_MS >= 1000);
 });
 
 test("recognition restarts after an early end, and a network error does not", async () => {
@@ -259,6 +376,9 @@ test("recognition restarts after an early end, and a network error does not", as
     class FakeRecognition {
       start() {
         instances.push(this);
+      }
+      stop() {
+        this.onend?.();
       }
       abort() {
         this.onend?.();

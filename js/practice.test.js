@@ -117,6 +117,7 @@ function harness(part, overrides = {}) {
   if ("ttsRate" in overrides) options.ttsRate = overrides.ttsRate;
   if ("readProfile" in overrides) options.readProfile = overrides.readProfile;
   if ("warmup" in overrides) options.warmup = overrides.warmup;
+  if (typeof overrides.startCapture === "function") options.startCapture = overrides.startCapture;
   const session = createPracticeSession(question, options);
   return {
     session,
@@ -376,6 +377,35 @@ test("a missing microphone uses the unavailable help, not the lock-icon steps", 
   assert.match(session.getState().micHelp, /마이크가 연결/);
   assert.equal(session.getState().micHelp.includes("자물쇠"), false);
   assert.equal(session.getState().inputMode, "text");
+  session.dispose();
+});
+
+test("stopping mid-utterance keeps interim text in the graded attempt", async () => {
+  let onTranscript = null;
+  const { session, clock } = harness(3, {
+    warmup() {},
+    startCapture(captureOptions) {
+      onTranscript = captureOptions.onTranscript;
+      return {
+        async stop() {
+          await new Promise((resolve) => setImmediate(resolve));
+          return {
+            blob: new Blob(["audio"], { type: "audio/webm" }),
+            elapsedMs: 7000,
+            levels: [{ rms: 0.2, at: 0 }],
+          };
+        },
+      };
+    },
+  });
+  session.start();
+  await settle();
+  clock.advance(LIMITS[3].prep_sec * 1000);
+  await settle();
+  onTranscript?.({ text: "七秒で止めたフレーズ", interim: true });
+  assert.equal(session.getState().interim, "七秒で止めたフレーズ");
+  const attempt = await session.stop();
+  assert.equal(attempt.transcript, "七秒で止めたフレーズ");
   session.dispose();
 });
 

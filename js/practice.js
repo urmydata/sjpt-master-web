@@ -301,7 +301,7 @@ export function createPracticeSession(question, options = {}) {
     const blob = result?.blob ?? null;
     const attempt = {
       question,
-      transcript: String(state.transcript || "").trim(),
+      transcript: String(`${state.transcript || ""}${state.interim || ""}`).trim(),
       elapsedMs: Math.round(elapsedMs),
       answerLimitSec: timing.answer_sec,
       silence,
