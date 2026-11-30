@@ -196,7 +196,8 @@ export function createPracticeSession(question, options = {}) {
       if (!transcriptLocked) publish({ interim: info.text || "" }, { force: true });
       return;
     }
-    tally.pushFinal(info?.text, info?.full ? info?.delta : undefined);
+    if (info?.full) tally.syncFinal(info?.text);
+    else tally.pushFinal(info?.text);
     if (transcriptLocked) {
       publish({ interim: "" }, { force: true });
       return;

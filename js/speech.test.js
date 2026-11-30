@@ -557,6 +557,15 @@ test("jittery calibration still detects a mid-answer pause", () => {
   assert.ok(pauses.pauseMs[0] >= LONG_PAUSE_MS - 500);
 });
 
+test("relisted older index replaces only its span and keeps later finals", () => {
+  const ua = { userAgent: "Mozilla/5.0 (Linux; Android 13)" };
+  let state = createRecognitionTranscriptState();
+  state = appendRecognitionFinal(state, "きょうは", 0, ua).state;
+  state = appendRecognitionFinal(state, "あと趣味は旅行です", 1, ua).state;
+  state = appendRecognitionFinal(state, "今日は", 0, ua).state;
+  assert.equal(state.committed, "今日はあと趣味は旅行です");
+});
+
 test("relisted identical final at same index is a no-op", () => {
   const desktop = { userAgent: "Mozilla/5.0 (Macintosh)" };
   let state = createRecognitionTranscriptState();
@@ -579,6 +588,13 @@ test("filler tally skips empty delta on full replace", () => {
   tally.pushFinal("えーと", "えーと");
   tally.pushFinal("図書館です", "");
   assert.deepEqual(tally.list(), ["えーと"]);
+});
+
+test("filler tally syncs once after same-index revision", () => {
+  const tally = createFillerTally();
+  tally.pushFinal("あのー、駅に", "あのー、駅に");
+  tally.syncFinal("あのー、駅まで行きました");
+  assert.deepEqual(tally.list(), ["あのー"]);
 });
 
 test("glued distinctive fillers are counted without false positives", () => {
@@ -740,11 +756,11 @@ test("full publish after restart includes pre-restart committed prefix", async (
         }
         this.onresult?.({
           resultIndex: 0,
-          results: [{ 0: { transcript: "趣味" }, isFinal: true, length: 1 }],
+          results: [{ 0: { transcript: "きょうは" }, isFinal: true, length: 1 }],
         });
         this.onresult?.({
           resultIndex: 0,
-          results: [{ 0: { transcript: "趣味です" }, isFinal: true, length: 1 }],
+          results: [{ 0: { transcript: "今日は" }, isFinal: true, length: 1 }],
         });
       });
     }
@@ -790,11 +806,14 @@ test("full publish after restart includes pre-restart committed prefix", async (
   timers.shift()();
   await Promise.resolve();
 
+  const full = events.filter((info) => info.full);
+  assert.equal(full.length, 1);
+  assert.equal(full[0].text, "私は学生今日は");
   let stored = "";
   for (const info of events) {
     if (!info.interim) stored = applyCaptureTranscript(stored, info);
   }
-  assert.equal(stored, "私は学生趣味です");
+  assert.equal(stored, "私は学生今日は");
   await handle.stop();
 });
 

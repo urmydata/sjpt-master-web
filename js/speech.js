@@ -210,7 +210,7 @@ export function findFillers(text) {
 /**
  * Counts fillers seen in interim hypotheses without counting the same token
  * once per partial result. Tokens that fall out of the hypothesis are kept.
- * @returns {{ pushInterim: (text: string) => void, pushFinal: (text: string, delta?: string) => void, list: () => string[] }}
+ * @returns {{ pushInterim: (text: string) => void, pushFinal: (text: string, delta?: string) => void, syncFinal: (text: string) => void, list: () => string[] }}
  */
 export function createFillerTally() {
   const committed = [];
@@ -234,6 +234,12 @@ export function createFillerTally() {
       committed.push(...droppedFillers(pending, finals));
       committed.push(...finals);
       pending = [];
+    },
+    /** Recompute fillers from the full transcript after a same-index revision publish. */
+    syncFinal(transcript) {
+      pending = [];
+      committed.length = 0;
+      committed.push(...findFillers(String(transcript ?? "")));
     },
     list() {
       return committed.concat(pending);
@@ -337,8 +343,46 @@ function extensionSuffix(previous, next) {
   return rawSliceByPrefix(prev, piece, nfkc(prev).length);
 }
 
+function sortedIndices(seenIndices) {
+  return [...seenIndices].sort((a, b) => a - b);
+}
+
+function latestResultIndex(seenIndices) {
+  const order = sortedIndices(seenIndices);
+  return order.length ? order[order.length - 1] : -1;
+}
+
+function syncTailFromSpans(state) {
+  const latest = latestResultIndex(state.seenIndices);
+  if (latest < 0) {
+    state.lastPiece = "";
+    state.tailStart = 0;
+    return;
+  }
+  state.lastPiece = state.indexText.get(latest) ?? "";
+  const span = state.indexSpans.get(latest);
+  state.tailStart = span?.start ?? 0;
+}
+
+function shiftSpansAfter(state, afterIndex, deltaLen) {
+  if (deltaLen === 0) return;
+  for (const i of sortedIndices(state.seenIndices)) {
+    if (i <= afterIndex) continue;
+    const span = state.indexSpans.get(i);
+    if (!span) continue;
+    state.indexSpans.set(i, { start: span.start + deltaLen, end: span.end + deltaLen });
+  }
+}
+
 /**
- * @returns {{ committed: string, lastPiece: string, seenIndices: Set<number>, indexText: Map<number, string>, tailStart: number }}
+ * @returns {{
+ *   committed: string,
+ *   lastPiece: string,
+ *   seenIndices: Set<number>,
+ *   indexText: Map<number, string>,
+ *   indexSpans: Map<number, { start: number, end: number }>,
+ *   tailStart: number,
+ * }}
  */
 export function createRecognitionTranscriptState() {
   return {
@@ -346,6 +390,7 @@ export function createRecognitionTranscriptState() {
     lastPiece: "",
     seenIndices: new Set(),
     indexText: new Map(),
+    indexSpans: new Map(),
     tailStart: 0,
   };
 }
@@ -372,36 +417,42 @@ export function appendRecognitionFinal(state, piece, resultIndex, opts = {}) {
     if (nfkc(prior) === nfkc(text)) {
       return { delta: "", state: base };
     }
-    const head = base.committed.slice(0, base.tailStart);
+    const span = base.indexSpans.get(index) ?? { start: 0, end: 0 };
     const suffix = extensionSuffix(prior, text);
     const revision = suffix == null;
-    base.committed = head + text;
-    base.tailStart = head.length;
-    base.lastPiece = text;
+    const oldLen = span.end - span.start;
+    base.committed = base.committed.slice(0, span.start) + text + base.committed.slice(span.end);
+    base.indexSpans.set(index, { start: span.start, end: span.start + text.length });
+    shiftSpansAfter(base, index, text.length - oldLen);
     base.indexText.set(index, text);
-    const delta = suffix == null ? text : suffix;
+    syncTailFromSpans(base);
     return {
-      delta,
+      delta: revision ? "" : suffix,
       full: revision,
       state: base,
     };
   }
 
+  const prevLast = latestResultIndex(base.seenIndices);
   base.seenIndices.add(index);
 
   if (extendsEntirePrevious(base.lastPiece, text)) {
     const head = base.committed.slice(0, base.tailStart);
     const delta = extensionSuffix(base.lastPiece, text) ?? "";
+    const prevSpan = prevLast >= 0 ? base.indexSpans.get(prevLast) : null;
+    if (prevSpan) base.indexSpans.set(prevLast, { start: prevSpan.start, end: base.tailStart });
     base.committed = head + text;
-    base.tailStart = head.length;
-    base.lastPiece = text;
+    base.indexSpans.set(index, { start: base.tailStart, end: base.tailStart + text.length });
     base.indexText.set(index, text);
+    syncTailFromSpans(base);
     return { delta, state: base };
   }
 
+  const start = base.committed.length;
   base.committed += text;
-  base.tailStart = base.committed.length - text.length;
+  base.indexSpans.set(index, { start, end: base.committed.length });
   base.lastPiece = text;
+  base.tailStart = start;
   base.indexText.set(index, text);
   return { delta: text, state: base };
 }
@@ -418,6 +469,7 @@ export function recognitionFinalDelta(committed, lastCumulative, piece, opts = {
     state.seenIndices.add(0);
     state.indexText.set(0, state.lastPiece);
     state.tailStart = Math.max(0, state.committed.length - state.lastPiece.length);
+    state.indexSpans.set(0, { start: state.tailStart, end: state.committed.length });
   }
   const index = state.seenIndices.size;
   const userAgent =
