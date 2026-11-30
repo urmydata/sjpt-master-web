@@ -107,16 +107,17 @@ function harness(part, overrides = {}) {
     },
     startCapture(captureOptions) {
       captures += 1;
-      overrides.onCapture?.(captureOptions);
       queueMicrotask(async () => {
         try {
           if (!captureOptions.openStream) {
             captureOptions.onAudioReady?.({ source: "test", ms: 0 });
+            overrides.onCapture?.(captureOptions);
             return;
           }
           const stream = await captureOptions.openStream();
           captureOptions.onStreamReady?.(stream);
           captureOptions.onAudioReady?.({ source: "test", ms: 0 });
+          overrides.onCapture?.(captureOptions);
         } catch (error) {
           const type = error instanceof MicDeniedError || error?.name === "NotAllowedError"
             ? "not-allowed"

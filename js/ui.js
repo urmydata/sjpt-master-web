@@ -12,6 +12,11 @@
 
 import * as aiApi from "./ai.js?v=__BUILD_SHA__";
 import { BUILD_SHA } from "./build.js?v=__BUILD_SHA__";
+import {
+  chromeNoticeModel,
+  readChromeNoticeDismissed,
+  writeChromeNoticeDismissed,
+} from "./chrome-notice.js?v=__BUILD_SHA__";
 import { formatRecognitionDiagnostics } from "./recognition-diagnostics.js?v=__BUILD_SHA__";
 import { createVersionChecker } from "./version-check.js?v=__BUILD_SHA__";
 import { LEVELS, PART_META, loadQuestions, questionsByPart } from "./content.js?v=__BUILD_SHA__";
@@ -78,7 +83,12 @@ import {
   transcriptPieces,
 } from "./views/report.js?v=__BUILD_SHA__";
 import { renderExamReport, renderExamRun, renderExamSetup } from "./views/exam.js?v=__BUILD_SHA__";
-import { resultTranscriptMode, sessionRecognitionAlert, sessionTranscriptView } from "./views/session-chrome.js?v=__BUILD_SHA__";
+import {
+  resultClipHint,
+  resultTranscriptMode,
+  sessionRecognitionAlert,
+  sessionTranscriptView,
+} from "./views/session-chrome.js?v=__BUILD_SHA__";
 import { disposeExprDrill, renderExpressionsScreen } from "./views/expressions.js?v=__BUILD_SHA__";
 import { expressionLinks } from "./expressions-link.js?v=__BUILD_SHA__";
 import { loadExpressions } from "./expressions.js?v=__BUILD_SHA__";
@@ -349,9 +359,61 @@ async function fillQuestionExpressions(node, bank) {
   }
 }
 
+function removeChromeNotice() {
+  writeChromeNoticeDismissed(true);
+  globalThis.document?.getElementById("chrome-notice")?.remove();
+}
+
+function renderChromeNotice() {
+  const model = chromeNoticeModel({
+    userAgent: globalThis.navigator?.userAgent ?? "",
+    pageUrl: globalThis.location?.href ?? "",
+    dismissed: readChromeNoticeDismissed(),
+    SpeechRecognition: globalThis.SpeechRecognition,
+    webkitSpeechRecognition: globalThis.webkitSpeechRecognition,
+  });
+  if (model.variant === "hidden") return null;
+  const className = model.variant === "warn" ? "chrome-notice chrome-notice--warn" : "chrome-notice chrome-notice--subtle";
+  const inner = [h("span", { class: "chrome-notice__text" }, [model.message])];
+  if (model.showOpenChrome) {
+    inner.push(
+      h("button", {
+        type: "button",
+        class: "chrome-notice__open",
+        onclick: () => {
+          const url = model.intentUrl;
+          if (url) globalThis.location.href = url;
+          else void copyCurrentUrlQuiet();
+        },
+      }, ["Chrome으로 열기"]),
+    );
+  }
+  if (model.showDismiss) {
+    inner.push(
+      h("button", {
+        type: "button",
+        class: "chrome-notice__close",
+        "aria-label": "닫기",
+        onclick: removeChromeNotice,
+      }, ["✕"]),
+    );
+  }
+  return h("div", { id: "chrome-notice", class: className, role: "status", "data-notice-variant": model.variant }, inner);
+}
+
+async function copyCurrentUrlQuiet() {
+  const href = globalThis.location?.href ?? "";
+  try {
+    await globalThis.navigator?.clipboard?.writeText(href);
+  } catch {
+    /* clipboard may be blocked */
+  }
+}
+
 function shell(route) {
   const name = route.name;
   return h("div", { class: "frame" }, [
+    renderChromeNotice(),
     h("header", { class: "site-header" }, [
       h("p", { class: "eyebrow" }, ["SJPT Master Web"]),
       h("h1", {}, ["일본어 말하기 연습"]),
@@ -1034,6 +1096,7 @@ function renderResult(bank) {
         audioId: item.audio_id,
         errorCode: item.recognition_diagnostics?.lastErrorCode || "",
         diagnostics: item.recognition_diagnostics,
+        btEarbuds: item.recognition_diagnostics?.btEarbuds === true,
         speechAttempt: Boolean(item.recognition_diagnostics),
         textInputEnabled: profile.text_input_mode === true,
         practiceHref: `#/practice/${item.question_id}`,
@@ -1156,10 +1219,17 @@ function renderTranscript(text, findings, options = {}) {
       h("p", {}, [retryLink]),
     ]);
   }
-  const pieces = transcriptPieces(mode.text, findings);
-  return h("p", { class: "transcript", lang: "ja" }, pieces.map((piece) => (
-    piece.mark ? h("mark", {}, [piece.text]) : piece.text
-  )));
+  const clip = resultClipHint({
+    transcript: mode.text,
+    diagnostics: options.diagnostics,
+    btEarbuds: options.btEarbuds,
+  });
+  return h("div", {}, [
+    clip ? h("p", { class: "muted", role: "status" }, [clip]) : null,
+    h("p", { class: "transcript", lang: "ja" }, transcriptPieces(mode.text, findings).map((piece) => (
+      piece.mark ? h("mark", {}, [piece.text]) : piece.text
+    ))),
+  ]);
 }
 
 function renderRecognitionDiagnostics(diagnostics, options = {}) {
@@ -1407,6 +1477,17 @@ function renderSettings() {
         " 녹음도 함께 저장 (일부 안드로이드에서 인식이 안 될 수 있음)",
       ]),
       h("p", { class: "muted" }, ["Android 기본값은 끔. 음성 인식만 쓰면 받아쓰기 안정성이 좋습니다."]),
+      h("label", { class: "field" }, [
+        h("input", {
+          type: "checkbox",
+          "data-focus": "practice-bt-earbuds",
+          checked: profile.practice_bt_earbuds === true,
+          onchange: (event) =>
+            updateProfile({ practice_bt_earbuds: event.target.checked }, "practice-bt-earbuds"),
+        }),
+        " 블루투스 이어폰 사용 (onaudiostart 후 +1초)",
+      ]),
+      h("p", { class: "muted" }, ["이어폰 연결 시 마이크가 늦게 켜져 앞말이 잘릴 수 있어요. 켜 두면 onaudiostart 이후 1초 더 기다립니다."]),
       h("label", { class: "field" }, [
         h("input", {
           type: "checkbox",

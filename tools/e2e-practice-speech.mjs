@@ -63,6 +63,7 @@ async function main() {
           if (this.started) return;
           this.started = true;
           queueMicrotask(() => {
+            this.onaudiostart?.();
             this.onresult?.({
               resultIndex: 0,
               results: Object.assign(

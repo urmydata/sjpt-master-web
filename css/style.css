@@ -358,6 +358,53 @@ ruby rt { font-size: 0.45em; color: var(--muted); }
   font-size: 0.8rem;
 }
 
+.chrome-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem 0.55rem;
+  margin: 0 0 0.5rem;
+  padding: 0.35rem 0.55rem;
+  border-radius: 10px;
+  font-size: 0.82rem;
+  line-height: 1.25;
+}
+
+.chrome-notice--subtle {
+  background: var(--soft);
+  color: var(--muted);
+  border: 1px solid var(--line);
+}
+
+.chrome-notice--warn {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  border: 1px solid var(--warn-line);
+}
+
+.chrome-notice__text {
+  flex: 1 1 12rem;
+  text-align: center;
+}
+
+.chrome-notice__open {
+  font-size: 0.78rem;
+  padding: 0.2rem 0.45rem;
+  white-space: nowrap;
+}
+
+.chrome-notice__close {
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  padding: 0.1rem 0.25rem;
+  cursor: pointer;
+  opacity: 0.75;
+}
+
 .version-banner {
   position: fixed;
   left: 50%;
