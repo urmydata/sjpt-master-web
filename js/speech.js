@@ -36,9 +36,16 @@ const FILLER_UO_BOUNDED =
 /** Fillers after punctuation/space or glued before the next word (e.g. えーと私は). */
 const FILLER_GLUE_PATTERN =
   /(?:^|[\s、。，．！？!?…·]|(?<=[\p{L}\p{N}]))(えーっと|えーと|えっと|あのー+|そのー+|んー+|うーん+)(?=$|[^\p{L}\p{N}]|[\p{L}\p{N}])/gu;
-/** Bare えー counts only at a word boundary, not as a prefix of a word (えーご, えーき). */
-const FILLER_BARE_EE_PATTERN =
-  /(?:^|[\s、。，．！？!?…·]|(?<=[\p{L}\p{N}]))(?<![えへねよ])(えー+(?!と))(?=$|[^\p{L}\p{N}])/gu;
+/** Bare えー candidates (えーと is handled by {@link FILLER_GLUE_PATTERN}). */
+const FILLER_BARE_EE_CANDIDATE =
+  /(?:^|[\s、。，．！？!?…·]|(?<=[\p{L}\p{N}]))(?<![えへねよ])(?<!(?<!え)ー)(えー+(?!と))/gu;
+/**
+ * Kana spellings speech recognition uses for words that start with えー (not fillers).
+ * Each applies when the stem is followed by a particle, です/だ, or end of string.
+ */
+const KANA_EE_WORD_STEMS = ["ご", "き", "が", "ぎょう", "る", "えん", "がい"];
+const KANA_EE_WORD_TAIL =
+  /^(?:です|だ|だよ|だった|でした)(?=$|[\s、。！？!?])|^(?:まで|から|より|って|[をがにではともへやかのは])/u;
 /** Second+ filler in a glued run (えーとあのー…). */
 const FILLER_CHAIN_PATTERN =
   /(?<=[\p{L}\p{N}])(えーっと|えーと|えっと|あのー+|んー+|うーん+)(?=[\p{L}\p{N}])/gu;
@@ -186,6 +193,33 @@ export function recognitionErrorHelp(code) {
 }
 
 /**
+ * @param {string} source
+ * @param {number} start
+ * @param {string} token
+ */
+function isKanaEeWordAfterBareEe(after) {
+  for (const stem of KANA_EE_WORD_STEMS) {
+    if (!after.startsWith(stem)) continue;
+    const rest = after.slice(stem.length);
+    if (!rest) return true;
+    if (KANA_EE_WORD_TAIL.test(rest)) return true;
+  }
+  return false;
+}
+
+function bareEeCountsAsFiller(source, start, token) {
+  const after = source.slice(start + token.length);
+  if (!after) return true;
+  if (after.startsWith("っ")) return false;
+  const head = after[0];
+  if (/[\s、。，．！？!?…·]/.test(head)) return true;
+  if (head === "え" || head === "エ") return true;
+  if (/\p{Script=Han}/u.test(head)) return true;
+  if (isKanaEeWordAfterBareEe(after)) return false;
+  return true;
+}
+
+/**
  * @param {string} text
  * @returns {string[]}
  */
@@ -195,13 +229,21 @@ export function findFillers(text) {
   const source = String(text);
   for (const pattern of [
     FILLER_GLUE_PATTERN,
-    FILLER_BARE_EE_PATTERN,
     FILLER_CHAIN_PATTERN,
     FILLER_UO_BOUNDED,
     BOUNDED_FILLER_PATTERN,
   ]) {
     for (const match of source.matchAll(pattern)) {
       if (match[1]) hits.push({ token: match[1], at: match.index ?? 0 });
+    }
+  }
+  for (const match of source.matchAll(FILLER_BARE_EE_CANDIDATE)) {
+    const token = match[1];
+    const raw = match[0];
+    if (!token || !raw) continue;
+    const at = (match.index ?? 0) + raw.length - token.length;
+    if (bareEeCountsAsFiller(source, at, token)) {
+      hits.push({ token, at });
     }
   }
   hits.sort((a, b) => a.at - b.at);
