@@ -1485,9 +1485,11 @@ function renderSettings() {
           onchange: (event) =>
             updateProfile({ practice_bt_earbuds: event.target.checked }, "practice-bt-earbuds"),
         }),
-        " 블루투스 이어폰 사용 (onaudiostart 후 +1초)",
+        " 블루투스 이어폰 사용 (마이크가 켜진 뒤 1초 더 기다림)",
       ]),
-      h("p", { class: "muted" }, ["이어폰 연결 시 마이크가 늦게 켜져 앞말이 잘릴 수 있어요. 켜 두면 onaudiostart 이후 1초 더 기다립니다."]),
+      h("p", { class: "muted" }, [
+        "이어폰 연결 시 마이크가 늦게 켜져 앞말이 잘릴 수 있어요. 켜 두면 마이크가 켜진 뒤 1초 더 기다렸다가 삐 소리가 납니다.",
+      ]),
       h("label", { class: "field" }, [
         h("input", {
           type: "checkbox",

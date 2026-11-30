@@ -386,6 +386,7 @@ ruby rt { font-size: 0.45em; color: var(--muted); }
 .chrome-notice__text {
   flex: 1 1 12rem;
   text-align: center;
+  word-break: keep-all;
 }
 
 .chrome-notice__open {
