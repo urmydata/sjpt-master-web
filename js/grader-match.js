@@ -1774,7 +1774,8 @@ export function scoreAttemptV2(attempt, tokenize, analyzeJapanese) {
   const text = trimmed;
   const tokens = useFolded ? repaired.tokens : initialTokens;
   let delivery = useFolded ? analyzeDelivery(text, tokens) : originalDelivery;
-  if (repaired?.forceList || (originalDelivery.listLike && !repaired?.predicateEachSentence)) {
+  const speechLike = Boolean(repaired?.predicateEachSentence && repaired?.predicateDense);
+  if (repaired?.forceList || (originalDelivery.listLike && !speechLike)) {
     delivery = { ...delivery, listLike: true, factor: 0 };
   }
   // Keyword lemmas stay on the caller's tokens. Auto-tokenizing here made

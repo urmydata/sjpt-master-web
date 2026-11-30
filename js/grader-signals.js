@@ -207,18 +207,6 @@ function foldChunk(chunk, tokenize) {
 
 const SPACE_TOKEN = { surface_form: " ", pos: "記号", pos_detail_1: "空白", word_type: "KNOWN" };
 
-function oneContent(tokens, pred) {
-  const content = contentTokens(tokens);
-  return content.length === 1 && pred(content[0]) ? content[0] : null;
-}
-
-function revealsAuxiliary(tokens) {
-  return contentTokens(tokens).some((token) => (
-    token.pos === "助動詞"
-    && (token.basic_form === "です" || token.basic_form === "ます" || token.basic_form === "た" || token.basic_form === "ない")
-  ));
-}
-
 /** A hiragana reading that starts a token on a small kana split a compound. */
 function badFragment(tokens) {
   return contentTokens(tokens).some((token) => (
@@ -226,36 +214,105 @@ function badFragment(tokens) {
   ));
 }
 
-/**
- * A chunk whose hiragana is only a dictionary verb (ホテル → ほてる) stays
- * katakana. A known word with a katakana particle (カフェニ) keeps the word
- * and writes the particle in hiragana. Everything else uses hiragana when
- * that reading is the one the dictionary knows.
- */
-function readChunk(body, tokenize) {
-  const kata = safeTokenize(body, tokenize);
-  const hiraText = kataToHira(body);
-  const hira = hiraText === body ? kata : safeTokenize(hiraText, tokenize);
-  const kataNoun = oneContent(kata, (token) => token.pos === "名詞" && token.word_type !== "UNKNOWN");
-  const hiraLexical = oneContent(hira, (token) => (
-    (token.pos === "動詞" || token.pos === "形容詞") && token.word_type !== "UNKNOWN"
-  ));
-  if (kataNoun && hiraLexical) return kata;
+const CASE_PARTICLE_1 = new Set(["は", "が", "を", "に", "で", "へ", "と", "も", "の", "や", "か"]);
+const CASE_PARTICLE_2 = new Set(["から", "まで", "より"]);
+
+function particleToken(surface) {
+  return {
+    surface_form: surface,
+    basic_form: surface,
+    pos: "助詞",
+    pos_detail_1: /^(?:は|も)$/u.test(surface) ? "係助詞" : "格助詞",
+    word_type: "KNOWN",
+  };
+}
+
+/** One katakana run, kept whole. Hiragana fragments of it are not emitted. */
+function nounToken(stem, tokenize) {
+  const kata = contentTokens(safeTokenize(stem, tokenize));
+  if (kata.length === 1 && kata[0].pos === "名詞") return kata;
+  return [{
+    surface_form: stem,
+    basic_form: stem,
+    reading: kataToHira(stem),
+    pos: "名詞",
+    pos_detail_1: "一般",
+    word_type: "UNKNOWN",
+  }];
+}
+
+function splitCaseParticle(body) {
   const chars = [...body];
   for (const size of [2, 1]) {
     if (chars.length <= size) continue;
-    const stem = chars.slice(0, -size).join("");
     const tail = kataToHira(chars.slice(-size).join(""));
-    const stemToken = oneContent(safeTokenize(stem, tokenize), (token) => token.word_type !== "UNKNOWN");
-    const tailToken = oneContent(safeTokenize(tail, tokenize), (token) => token.pos === "助詞" && token.word_type !== "UNKNOWN");
-    if (stemToken && tailToken) return [...safeTokenize(stem, tokenize), tailToken];
+    const particles = size === 2 ? CASE_PARTICLE_2 : CASE_PARTICLE_1;
+    if (!particles.has(tail)) continue;
+    const stem = chars.slice(0, -size).join("");
+    if (!/^[ァ-ヶー]+$/u.test(stem)) continue;
+    return { stem, tail };
   }
-  const longUnknown = contentTokens(hira).some((token) => (
-    token.word_type === "UNKNOWN" && [...String(token.surface_form || "")].length >= 3
-  ));
-  if (!badFragment(hira) && !longUnknown && revealsAuxiliary(hira) && !revealsAuxiliary(kata)) return hira;
-  if (!badFragment(hira) && !longUnknown && unknownCharShare(hira) + 0.05 < unknownCharShare(kata)) return hira;
-  return kata;
+  return null;
+}
+
+/** The stem is only a verb or adjective, not a noun that happens to end in one. */
+function pureVerbStem(stem, tokenize) {
+  const tokens = contentTokens(safeTokenize(kataToHira(stem), tokenize));
+  if (!tokens.length || badFragment(tokens)) return false;
+  if (tokens.some((token) => token.word_type === "UNKNOWN")) return false;
+  const last = tokens.at(-1);
+  if (last.pos !== "動詞" && last.pos !== "形容詞") return false;
+  return tokens.every((token) => token.pos === "動詞" || token.pos === "形容詞" || token.pos === "接頭詞");
+}
+
+/**
+ * A real conjugated ending (ます・た・て・たり・です), not a bare stem
+ * kuromoji found inside a noun (あんぜ, ひよ, ほてる).
+ */
+function realConjugation(hiraText, tokens) {
+  if (badFragment(tokens)) return false;
+  const content = contentTokens(tokens);
+  if (!content.length) return false;
+  if (content.some((token) => token.word_type === "UNKNOWN" && [...String(token.surface_form || "")].length >= 3)) return false;
+  const last = content.at(-1);
+  const prev = content.at(-2);
+  if (
+    last.pos === "助動詞"
+    && ["です", "ます", "た", "ない", "だ"].includes(last.basic_form)
+    && /(?:ます|ません|ましょう|ました|です|でした|でしょう|ない|なかった|た|だ)$/u.test(hiraText)
+  ) {
+    if (last.basic_form === "です" || (last.basic_form === "だ" && last.surface_form === "だ")) return true;
+    return content.some((token) => (
+      (token.pos === "動詞" || token.pos === "形容詞")
+      && token.pos_detail_1 !== "非自立"
+      && token.pos_detail_1 !== "接尾"
+    ));
+  }
+  if (last.pos === "助詞" && /^(?:て|で|たり|だり)$/u.test(last.surface_form || "")) {
+    return Boolean(prev && (prev.pos === "動詞" || prev.pos === "形容詞"));
+  }
+  return false;
+}
+
+/**
+ * A chunk that is one katakana run, plus at most a trailing particle, stays
+ * one noun. Only the particle is written in hiragana. A dictionary verb
+ * (ホテル → ほてる) therefore stays katakana, and so does アンゼン → あんぜ.
+ * A chunk that already is a conjugated form (します、みたり、えらんで) still folds.
+ */
+function readChunk(body, tokenize) {
+  if (!/^[ァ-ヶー]+$/u.test(body)) return safeTokenize(kataToHira(body), tokenize);
+  const hiraText = kataToHira(body);
+  if (CASE_PARTICLE_1.has(hiraText) || CASE_PARTICLE_2.has(hiraText)) return [particleToken(hiraText)];
+  const kata = contentTokens(safeTokenize(body, tokenize));
+  if (kata.length === 1 && kata[0].pos === "名詞" && kata[0].word_type !== "UNKNOWN") return kata;
+  const peeled = splitCaseParticle(body);
+  // で after a verb stem is て-form (えらんで). で after a noun is the particle.
+  const conjunctiveDe = Boolean(peeled && peeled.tail === "で" && pureVerbStem(peeled.stem, tokenize));
+  if (peeled && !conjunctiveDe) return [...nounToken(peeled.stem, tokenize), particleToken(peeled.tail)];
+  const hira = safeTokenize(hiraText, tokenize);
+  if (realConjugation(hiraText, hira)) return hira;
+  return nounToken(body, tokenize);
 }
 
 /** One token list per spaced chunk, with the space left between chunks. */
@@ -348,7 +405,52 @@ function isRealPredicate(token) {
   return Boolean(lexical && mora >= 2);
 }
 
-/** Every sentence has a predicate, or is only a greeting. A noun list does not. */
+/** A folded verb counts only when this ending closes the clause. A mid-chunk stem does not. */
+function isClauseEnding(token, prev) {
+  if (!token) return false;
+  if (token.pos === "助動詞" && (token.basic_form === "です" || (token.basic_form === "だ" && token.surface_form === "だ"))) {
+    return true;
+  }
+  if (token.pos === "助動詞" && ["ます", "た", "ない"].includes(token.basic_form)) {
+    return Boolean(prev && (prev.pos === "動詞" || prev.pos === "形容詞"));
+  }
+  if (token.pos === "助詞" && /^(?:て|で|たり|だり)$/u.test(token.surface_form || "")) {
+    return Boolean(prev && (prev.pos === "動詞" || prev.pos === "形容詞"));
+  }
+  return false;
+}
+
+function contentBefore(tokens) {
+  const content = contentTokens(tokens);
+  while (content.length && content.at(-1).pos === "助詞" && /^(?:か|よ|ね|わ|な)$/u.test(content.at(-1).surface_form || "")) {
+    content.pop();
+  }
+  return content;
+}
+
+function endsWithClausePredicate(tokens) {
+  const content = contentBefore(tokens);
+  if (content.length < 1) return false;
+  return isClauseEnding(content.at(-1), content.at(-2));
+}
+
+function countClauseEndPredicates(tokens) {
+  let count = 0;
+  let prev = null;
+  for (const token of tokens || []) {
+    const blank = token?.pos === "記号" && (token.pos_detail_1 === "空白" || !String(token.surface_form || "").trim());
+    if (blank) {
+      prev = null;
+      continue;
+    }
+    if (token?.pos === "記号") continue;
+    if (isClauseEnding(token, prev)) count += 1;
+    prev = token;
+  }
+  return count;
+}
+
+/** Every sentence ends in a real predicate, or is only a short set phrase. A noun list does not. */
 function sentencesAreSpeech(tokens) {
   const groups = [];
   let current = [];
@@ -366,9 +468,9 @@ function sentencesAreSpeech(tokens) {
   }
   flush();
   if (!groups.length) return false;
-  const predicated = groups.some((group) => group.some(isRealPredicate));
+  const predicated = groups.some((group) => endsWithClausePredicate(group));
   return groups.every((group) => {
-    if (group.some(isRealPredicate)) return true;
+    if (endsWithClausePredicate(group)) return true;
     const content = contentTokens(group);
     if (content.length > 0 && content.every((token) => (
       token.pos === "感動詞" || token.pos === "接続詞" || token.pos === "フィラー"
@@ -444,6 +546,14 @@ export function repairKanaTranscript(transcript, tokens, tokenize) {
   }
   if (!contentTokens(next).length) return null;
   const predicateEachSentence = sentencesAreSpeech(next);
+  const chunkCount = raw.split(/(?<=[。！？!?])/u).reduce((sum, part) => {
+    const body = part.replace(/[。！？!?]+$/u, "");
+    return sum + spaceChunks(body).length;
+  }, 0);
+  const clauseEnds = countClauseEndPredicates(next);
+  // One ます at the end of a short sentence still counts. One fragment in a
+  // long noun dump does not: about one real ending per three chunks.
+  const predicateDense = clauseEnds >= 1 && clauseEnds * 3 >= Math.max(chunkCount - 1, 1);
   const foldedUnknown = unknownCharShare(next);
   const originalUnknown = tokens?.length ? unknownCharShare(tokens) : 1;
   const auxiliary = (list) => (list || []).some((token) => (
@@ -462,6 +572,7 @@ export function repairKanaTranscript(transcript, tokens, tokenize) {
     || (revealed && foldedUnknown <= originalUnknown + 0.15)
     || unlisted;
   const better = predicateEachSentence
+    && predicateDense
     && foldedUnknown <= 0.68
     && improved
     && !foldedDelivery.listLike;
@@ -470,6 +581,7 @@ export function repairKanaTranscript(transcript, tokens, tokenize) {
     tokens: next,
     better,
     predicateEachSentence,
+    predicateDense,
   };
 }
 

@@ -516,6 +516,26 @@ test("clause shape, topic, and speech act block gaming patterns", async () => {
       assert.notEqual(graded.validity, "invalid", transcript);
       assert.ok(graded.expected_level.level >= 3, `${transcript} -> Lv${graded.expected_level.level}`);
     }
+    // Sentences that name the picture or the task stay valid speech.
+    for (const [id, transcript] of particleInside.slice(2)) {
+      assert.equal(grade(id, transcript).validity, "ok", transcript);
+    }
+    // A long katakana noun dump clears the short-answer cap and must stay a list.
+    // Hiragana of these words invents verbs (きょういく → いく, システム → しすて).
+    const opinion = byId("Q6-03");
+    const kangoDump = "キョウイク フクシ ユウキュウ シャカイ ケンキュウ キカイ キホン セイセキ フケイ キョウシ キュウリョウ キンム ザンギョウ ギジュン カンキョウ ジョウホウ ギジュツ カイハツ キョウソウ ドウロ コウツウ シュウカン モンダイ リユウ エイキョウ カンケイ";
+    const loanDump = "ホテル レストラン コスト リスク バランス システム ストレス スキル キャリア チケット サポート サービス メリット デメリット グローバル オンライン リモート デジタル";
+    const tailedDump = "キョウイクハ フクシヲ シャカイニ ケンキュウガ キカイデ キホント セイセキカラ フケイマデ キョウシハ キュウリョウヲ キンムニ ザンギョウガ ギジュンデ カンキョウト ジョウホウハ ギジュツヲ";
+    for (const transcript of [kangoDump, loanDump, tailedDump]) {
+      assert.ok(
+        estimateMora(transcript) >= opinion.grading.syllables.min * 0.35,
+        `dump should clear 35% of the syllable minimum (${estimateMora(transcript)})`,
+      );
+      const graded = grade("Q6-03", transcript);
+      assert.equal(graded.validity, "invalid", transcript);
+      assert.equal(graded.breakdown.task, 0, transcript);
+      assert.ok(graded.expected_level.level <= 2, transcript);
+    }
     const commaList = grade("Q6-10", "ジユウ、カジ、セツヤク、ジカン、ウワサ、シンパイ");
     assert.equal(commaList.validity, "invalid");
     assert.equal(commaList.breakdown.task, 0);
