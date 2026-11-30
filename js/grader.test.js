@@ -447,6 +447,65 @@ test("keywords still use stems and paraphrases", () => {
   assert.equal(textHits("喫茶店です。", "カフェ"), true);
 });
 
+test("clause shape, topic, and speech act block gaming patterns", async () => {
+  const tokenizer = await warmNodeTokenizer();
+  setTokenizer(tokenizer);
+  const byId = (id) => questions.find((item) => item.id === id);
+  const grade = (id, transcript) => gradeAnswer(attempt(byId(id), transcript, { elapsedMs: 8000 }));
+  try {
+    const listed = grade("Q1-01", "名前です。名前です。と申します。");
+    assert.equal(listed.validity, "invalid");
+    assert.equal(listed.breakdown.task, 0);
+
+    const dumped = grade("Q4N-01", "今日は天気がいいです。パンです。コーヒーです。味噌汁です。");
+    assert.equal(dumped.validity, "invalid");
+    assert.equal(dumped.breakdown.task, 0);
+
+    const casual = grade("Q4-01", "料金っていくら？食事は入ってるの？予約っていつまで？");
+    assert.equal(casual.validity, "ok");
+    assert.ok(casual.breakdown.task > 0, `casual questions should count (${casual.breakdown.task})`);
+
+    const helpRefusal = grade("Q3-02", "すみません、予定があって用事があるので手伝えないです。");
+    assert.equal(helpRefusal.validity, "invalid");
+    assert.equal(helpRefusal.breakdown.task, 0);
+
+    const apologyTemplate = grade("Q3-04", "すみません、予定があって用事があります。また今度お願いします。");
+    assert.equal(apologyTemplate.validity, "invalid");
+    assert.equal(apologyTemplate.breakdown.task, 0);
+
+    const realApology = grade("Q3-08", "本がまだ読み終わっていなくて、すみません。来週には必ずお返しします。");
+    assert.equal(realApology.validity, "ok");
+    assert.ok(realApology.breakdown.task >= 20);
+
+    const katakana = grade("Q2-01", "ココハトシヨカンデス");
+    assert.equal(katakana.validity, "ok");
+    assert.ok(katakana.breakdown.task >= 20);
+
+    const mixed = grade("Q1-01", "私は学生です。제 이름은 김철수입니다。会社員です。");
+    assert.equal(mixed.validity, "invalid");
+    assert.equal(mixed.total, 0);
+
+    const oneWord = grade("Q1-04", "会社員です。");
+    assert.ok(oneWord.expected_level.level <= 3, `one-word intro reached Lv${oneWord.expected_level.level}`);
+
+    const generic = grade("Q1-02", "今日は友達と映画を見ました。とても楽しかったです。");
+    assert.equal(generic.validity, "invalid");
+
+    const dropped = grade("Q6-01", "私は週末に料理をします。野菜を切ってスープを作ります。在宅勤務には反対です。通勤時間も減ります。デザートも作ります。");
+    assert.equal(dropped.validity, "invalid");
+    assert.equal(dropped.breakdown.task, 0);
+
+    const polite = grade("Q1-05", "一年前から日本語を勉強しています。");
+    const plain = grade("Q1-05", "一年前から日本語を勉強してる。");
+    assert.ok(
+      polite.breakdown.grammar - plain.breakdown.grammar >= 6,
+      `plain grammar ${plain.breakdown.grammar} should trail polite ${polite.breakdown.grammar}`,
+    );
+  } finally {
+    setTokenizer(null);
+  }
+});
+
 test("gradeParts remains available for legacy amount tests", () => {
   const question = { part: 1, timing: { answer_sec: 10 }, grading: { keyword_groups: [], patterns: { alternatives: [] }, syllables: { min: 4, max: 8 } } };
   const parts = gradeParts(attempt(question, "ああああ"));
