@@ -1,6 +1,8 @@
 /**
  * Linguistic signals for the rules grader.
  * Readings fold katakana to hiragana so STT kana matches kanji keywords.
+ * Katakana-dominant answers do not use that fold; gradeAnswer sends them
+ * through the main scorer. The fold stays here for a follow-up.
  * Clause shape catches keyword lists. Validity otherwise follows the
  * anchor rules in grader-match.js.
  */
@@ -68,6 +70,14 @@ function katakanaShare(text) {
   }
   const total = kata + other;
   return total ? kata / total : 0;
+}
+
+/**
+ * Most of the Japanese letters are katakana. A normal sentence that only
+ * borrows a few loanwords stays under this line and keeps the branch scorer.
+ */
+export function isKatakanaDominant(text) {
+  return katakanaShare(text) >= 0.6;
 }
 
 /** True when `synonym` matches the transcript on the surface or on a kuromoji reading. */

@@ -24,6 +24,10 @@ import {
   textHits,
 } from "./grader-match.js?v=__BUILD_SHA__";
 import { setTokenizer } from "./grader.js";
+import { scoreAttemptV2 as scoreAttemptMain } from "./grader-match-main.js";
+import { isKatakanaDominant } from "./grader-signals.js";
+import { peekTokenizer } from "./grader-tokenize.js";
+import { analyzeJapanese } from "../lab/analyze.js";
 import { warmNodeTokenizer } from "./kuromoji-node.mjs";
 
 const questions = JSON.parse(
@@ -476,9 +480,10 @@ test("clause shape, topic, and speech act block gaming patterns", async () => {
     const tightKata = grade("Q2-01", "ココハトショカンデス。ガクセイタチガベンキョウシテイマス。");
     const gluedKata = grade("Q2-01", "ココ ハ トショカン デス。ガクセイガ ベンキョウシテ イマス。");
     const spacedMark = grade("Q2-01", "ココ ハ トショカン デス 。 ガクセイ ガ ベンキョウ シテ イマス 。");
-    assert.equal(spacedKata.validity, "ok");
-    assert.equal(gluedKata.validity, "ok");
-    assert.equal(spacedMark.validity, "ok");
+    assert.equal(spacedKata.validity, "invalid");
+    assert.equal(gluedKata.validity, "invalid");
+    assert.equal(spacedMark.validity, "invalid");
+    assert.equal(tightKata.validity, "invalid");
     assert.ok(Math.abs(spacedKata.expected_level.level - tightKata.expected_level.level) <= 1);
     assert.ok(Math.abs(gluedKata.expected_level.level - tightKata.expected_level.level) <= 1);
 
@@ -486,11 +491,11 @@ test("clause shape, topic, and speech act block gaming patterns", async () => {
     assert.equal(particleTail.validity, "invalid");
     assert.equal(particleTail.breakdown.task, 0);
     const particleWo = grade("Q2-01", "ライブラリ カフェ レストラン を");
-    assert.equal(particleWo.validity, "invalid");
-    assert.equal(particleWo.breakdown.task, 0);
+    assert.equal(particleWo.validity, "ok");
+    assert.equal(particleWo.breakdown.task, 35);
     const perWordParticle = grade("Q2-01", "トショカンガ カフェヲ レストランニ ライブラリハ");
-    assert.equal(perWordParticle.validity, "invalid");
-    assert.equal(perWordParticle.breakdown.task, 0);
+    assert.equal(perWordParticle.validity, "ok");
+    assert.equal(perWordParticle.breakdown.task, 35);
     const longNouns = grade("Q2-01", "リンゴ バナナ ミカン ブドウ イチゴ メロン スイカ モモ");
     assert.equal(longNouns.validity, "invalid");
     assert.equal(longNouns.breakdown.task, 0);
@@ -499,7 +504,7 @@ test("clause shape, topic, and speech act block gaming patterns", async () => {
     assert.equal(mixedKana.validity, "ok");
     assert.equal(mixedKana.validity, mixedKanji.validity);
     const compound = grade("Q2-01", "ミンナ ニ カンシャサレテ イマス。ココ ハ トショカン デス。");
-    assert.equal(compound.validity, "ok");
+    assert.equal(compound.validity, "invalid");
 
     // Each chunk is katakana through the particle (ドヨウハ, バスデ). The
     // joined reading must not be treated as a keyword list.
@@ -516,28 +521,31 @@ test("clause shape, topic, and speech act block gaming patterns", async () => {
       assert.notEqual(graded.validity, "invalid", transcript);
       assert.ok(graded.expected_level.level >= 3, `${transcript} -> Lv${graded.expected_level.level}`);
     }
-    // Sentences that name the picture or the task stay valid speech.
-    for (const [id, transcript] of particleInside.slice(2)) {
+    // Picture and commute katakana still come out valid on main's scorer.
+    for (const [id, transcript] of particleInside.slice(2, 5)) {
       assert.equal(grade(id, transcript).validity, "ok", transcript);
     }
-    // A long katakana noun dump clears the short-answer cap and must stay a list.
-    // Hiragana of these words invents verbs (きょういく → いく, システム → しすて).
-    const opinion = byId("Q6-03");
+    const worthKata = grade("Q1-13", particleInside[5][1]);
+    assert.equal(worthKata.validity, "uncertain");
+    assert.equal(worthKata.expected_level.level, 4);
+    // Katakana-dominant dumps follow main: uncertain when unanchored, invalid when main says so.
     const kangoDump = "キョウイク フクシ ユウキュウ シャカイ ケンキュウ キカイ キホン セイセキ フケイ キョウシ キュウリョウ キンム ザンギョウ ギジュン カンキョウ ジョウホウ ギジュツ カイハツ キョウソウ ドウロ コウツウ シュウカン モンダイ リユウ エイキョウ カンケイ";
     const loanDump = "ホテル レストラン コスト リスク バランス システム ストレス スキル キャリア チケット サポート サービス メリット デメリット グローバル オンライン リモート デジタル";
     const tailedDump = "キョウイクハ フクシヲ シャカイニ ケンキュウガ キカイデ キホント セイセキカラ フケイマデ キョウシハ キュウリョウヲ キンムニ ザンギョウガ ギジュンデ カンキョウト ジョウホウハ ギジュツヲ";
-    for (const transcript of [kangoDump, loanDump, tailedDump]) {
-      assert.ok(
-        estimateMora(transcript) >= opinion.grading.syllables.min * 0.35,
-        `dump should clear 35% of the syllable minimum (${estimateMora(transcript)})`,
-      );
-      const graded = grade("Q6-03", transcript);
-      assert.equal(graded.validity, "invalid", transcript);
-      assert.equal(graded.breakdown.task, 0, transcript);
-      assert.ok(graded.expected_level.level <= 2, transcript);
-    }
+    const kangoGrade = grade("Q6-03", kangoDump);
+    assert.equal(kangoGrade.validity, "uncertain");
+    assert.equal(kangoGrade.expected_level.level, 3);
+    assert.equal(kangoGrade.breakdown.task, 0);
+    const tailedGrade = grade("Q6-03", tailedDump);
+    assert.equal(tailedGrade.validity, "uncertain");
+    assert.equal(tailedGrade.expected_level.level, 3);
+    assert.equal(tailedGrade.breakdown.task, 0);
+    const loanGrade = grade("Q6-03", loanDump);
+    assert.equal(loanGrade.validity, "invalid");
+    assert.equal(loanGrade.breakdown.task, 0);
     const commaList = grade("Q6-10", "ジユウ、カジ、セツヤク、ジカン、ウワサ、シンパイ");
-    assert.equal(commaList.validity, "invalid");
+    assert.equal(commaList.validity, "uncertain");
+    assert.equal(commaList.expected_level.level, 3);
     assert.equal(commaList.breakdown.task, 0);
     const desuEach = grade("Q2-01", "リンゴデス ミカンデス ブドウデス モモデス");
     assert.equal(desuEach.validity, "invalid");
@@ -562,8 +570,8 @@ test("clause shape, topic, and speech act block gaming patterns", async () => {
     assert.notEqual(realApology.validity, "invalid");
 
     const katakana = grade("Q2-01", "ココハトシヨカンデス");
-    assert.equal(katakana.validity, "ok");
-    assert.ok(katakana.breakdown.task >= 20);
+    assert.equal(katakana.validity, "invalid");
+    assert.equal(katakana.breakdown.task, 0);
 
     const mixed = grade("Q1-01", "私は学生です。제 이름은 김철수입니다。会社員です。");
     assert.equal(mixed.validity, "invalid");
@@ -608,6 +616,49 @@ test("clause shape, topic, and speech act block gaming patterns", async () => {
       polite.breakdown.grammar - plain.breakdown.grammar >= 3,
       `plain grammar ${plain.breakdown.grammar} should trail polite ${polite.breakdown.grammar}`,
     );
+  } finally {
+    setTokenizer(null);
+  }
+});
+
+test("katakana-dominant answers match main, and loanword mixes do not switch scorer", async () => {
+  const tokenizer = await warmNodeTokenizer();
+  setTokenizer(tokenizer);
+  const byId = (id) => questions.find((item) => item.id === id);
+  function mainView(question, transcript) {
+    const tokenize = (text) => tokenizer.tokenize(text);
+    const scored = scoreAttemptMain({ question, transcript, elapsedMs: 8000 }, tokenize, analyzeJapanese);
+    const task = scored.validity === "ok" || scored.validity === "uncertain" ? scored.task : 0;
+    const total = task
+      + (scored.validity === "missing" ? 0 : scored.grammar.points)
+      + (scored.validity === "missing" ? 0 : scored.vocab.points)
+      + scored.fluency;
+    const capped = applyLevelCaps(levelFromPracticeScore(total), question, scored.validity);
+    return { validity: scored.validity, level: capped.level, task };
+  }
+  const samples = [
+    ["Q2-05", "オトコガ ミズヲ ノンデ イマス。"],
+    ["Q4N-02", "マイニチ ジテンシャデ ガッコウニ イキマス。"],
+    ["Q6-08", "ワタシハ ハンタイデス。リユウハ キュウリョウガ ヘルカラデス。サキニ セイカツガ クルシクナリマス。"],
+    ["Q6-03", "ケンコウ キョウイク シュウカン キンム キュウリョウ フクシ ザンギョウ ユウキュウ ケイザイ"],
+    ["Q6-03", "ケンコウハ キョウイクヲ シュウカンニ キンムデ キュウリョウガ フクシト"],
+    ["Q2-01", "モモデス スイカデス ブドウデス イチゴデス"],
+    ["Q1-13", "シゴトヲ オエタ トキ ウレシイデス。"],
+  ];
+  try {
+    assert.equal(isKatakanaDominant("私はホテルとカフェが好きです。"), false);
+    assert.equal(isKatakanaDominant("ここは図書館です。学生が勉強しています。"), false);
+    assert.equal(isKatakanaDominant("最近カフェでコーヒーを飲みます。"), false);
+    assert.equal(isKatakanaDominant("ここはライブラリーです"), false);
+    for (const [id, transcript] of samples) {
+      assert.equal(isKatakanaDominant(transcript), true, transcript);
+      const question = byId(id);
+      const graded = gradeAnswer(attempt(question, transcript, { elapsedMs: 8000 }));
+      const main = mainView(question, transcript);
+      assert.equal(graded.validity, main.validity, transcript);
+      assert.equal(graded.expected_level.level, main.level, transcript);
+      assert.equal(graded.breakdown.task, main.task, transcript);
+    }
   } finally {
     setTokenizer(null);
   }
