@@ -390,6 +390,41 @@ function mulberry32(seed) {
   };
 }
 
+function lcg(seed) {
+  let state = seed >>> 0;
+  return () => {
+    state = (Math.imul(1103515245, state) + 12345) >>> 0;
+    return (state & 0x7fffffff) / 0x7fffffff;
+  };
+}
+
+/** @param {{ seed: number, fps: number, noise: number, amp: number, pauses: number[][], durationMs?: number }} spec */
+function speechDynamicsFixture(spec) {
+  const rand = lcg(spec.seed);
+  const durationMs = spec.durationMs ?? 20000;
+  const dt = 1000 / spec.fps;
+  const levels = [];
+  for (let t = 0; t <= durationMs; t += dt) {
+    const at = Math.round(t);
+    const inPause = spec.pauses.some(([start, end]) => at >= start && at <= end);
+    const inLeadIn = at <= 500;
+    let rms;
+    if (inPause || inLeadIn) {
+      rms = spec.noise * (0.6 + rand() * 0.8);
+    } else {
+      const phase = at % 620;
+      if (phase < 180) {
+        rms = spec.noise * (1 + rand() * 2) + 0.1 * spec.amp;
+      } else {
+        const env = 0.4 + 0.9 * Math.abs(Math.sin(at / 900));
+        rms = spec.amp * env * (0.6 + rand() * 0.8);
+      }
+    }
+    levels.push({ rms, at });
+  }
+  return levels;
+}
+
 function bobPauseFixture(seed = 42) {
   const rand = mulberry32(seed);
   const levels = [];
@@ -563,6 +598,46 @@ test("jittery calibration still detects a mid-answer pause", () => {
   const pauses = detectSilence({ levels, endAt: 20000 });
   assert.equal(pauses.longPauses, 1);
   assert.ok(pauses.pauseMs[0] >= LONG_PAUSE_MS - 500);
+});
+
+test("natural speech dynamics find every real pause within tolerance", () => {
+  const noises = [0.003, 0.004, 0.02, 0.04, 0.05, 0.07];
+  const amps = [0.1, 0.18, 0.3];
+  const pauseSets = [
+    [[5000, 8000]],
+    [
+      [4000, 6700],
+      [11000, 15000],
+    ],
+    [],
+  ];
+  const fpss = [30, 60];
+  const seeds = [12345, 23456, 34567];
+  for (const seed of seeds) {
+    for (const fps of fpss) {
+      for (const noise of noises) {
+        for (const amp of amps) {
+          if (amp < noise * 2.5 * 1.4) continue;
+          for (const pauses of pauseSets) {
+            const levels = speechDynamicsFixture({ seed, fps, noise, amp, pauses });
+            const expected = pauses.map(([start, end]) => end - start).filter((ms) => ms >= LONG_PAUSE_MS);
+            const got = detectSilence({ levels, endAt: 20000 });
+            assert.equal(
+              got.longPauses,
+              expected.length,
+              `seed=${seed} fps=${fps} noise=${noise} amp=${amp}`,
+            );
+            for (let i = 0; i < expected.length; i += 1) {
+              assert.ok(
+                Math.abs(got.pauseMs[i] - expected[i]) <= 400,
+                `seed=${seed} fps=${fps} expected ${expected[i]} got ${got.pauseMs[i]}`,
+              );
+            }
+          }
+        }
+      }
+    }
+  }
 });
 
 test("adaptive hysteresis measures Bob pause near true duration", () => {

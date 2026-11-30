@@ -310,45 +310,55 @@ export function silenceFromLevels(levels, opts = {}) {
   const ignoreTrailing = opts.ignoreTrailing !== false;
   const useHysteresis = opts.hysteresis !== false;
   const leaveFactor = opts.leaveFactor ?? 1.3;
-  const leaveHoldMs = opts.leaveHoldMs ?? 150;
-  const enterHoldMs = opts.enterHoldMs ?? 120;
+  const leaveHoldMs = opts.leaveHoldMs ?? 120;
+  const smoothMs = opts.smoothMs ?? 150;
   const pauseMs = [];
   const source = levels ?? [];
-  const useSmooth = opts.smooth !== false && opts.adaptive === false;
-  const rows = useSmooth ? medianSmoothLevels(source) : source;
+  const rows = opts.smooth !== false ? medianSmoothLevels(source, smoothMs) : source;
   const localThresholds = opts.adaptive ? adaptiveThresholdsForLevels(source, threshold) : null;
   let runStart = null;
   let inSilence = false;
   let loudSince = null;
-  let quietSince = null;
+  let heardSpeech = false;
   for (let i = 0; i < rows.length; i += 1) {
     const sample = rows[i];
     const localThreshold = localThresholds ? localThresholds[i] ?? threshold : threshold;
     const quiet = sample.rms < localThreshold;
+    const quietEnter = quiet && source[i].rms < localThreshold;
+    if (source[i].rms >= localThreshold * 1.2) heardSpeech = true;
     if (useHysteresis) {
       if (!inSilence) {
-        if (quiet) {
-          if (quietSince == null) quietSince = sample.at;
-          const nextGap = rows[i + 1] ? rows[i + 1].at - sample.at : enterHoldMs;
-          if (sample.at - quietSince >= enterHoldMs || nextGap >= enterHoldMs) {
-            inSilence = true;
-            runStart = quietSince;
+        if (quietEnter && heardSpeech) {
+          if (i > 0 && source[i - 1].rms < localThreshold * 0.75) continue;
+          inSilence = true;
+          runStart = i > 0 && source[i - 1].rms >= localThreshold ? sample.at : sample.at;
+          if (i === 0 || source[i - 1].rms < localThreshold) {
+            for (let j = i - 1; j >= 0 && sample.at - rows[j].at <= smoothMs; j -= 1) {
+              const earlierThreshold = localThresholds ? localThresholds[j] ?? threshold : threshold;
+              if (source[j].rms < earlierThreshold) runStart = rows[j].at;
+              else break;
+            }
           }
-        } else quietSince = null;
+        }
         continue;
       }
-      if (sample.rms >= localThreshold && sample.rms < localThreshold * leaveFactor) {
-        inSilence = false;
-        runStart = null;
-        loudSince = null;
-        quietSince = null;
-        continue;
-      }
-      if (sample.rms >= localThreshold * leaveFactor) {
-        if (loudSince == null) loudSince = sample.at;
-        const confirmedAt = sample.at;
-        const nextGap = rows[i + 1] ? rows[i + 1].at - sample.at : leaveHoldMs;
-        if (confirmedAt - loudSince >= leaveHoldMs || nextGap >= leaveHoldMs) {
+      const runAge = sample.at - (runStart ?? sample.at);
+      let leaveScale = leaveFactor;
+      if (runAge > 2000) leaveScale = Math.min(leaveFactor, 1.15);
+      const loudGate = runAge < 300 ? localThreshold : localThreshold * leaveScale;
+      const holdMs = runAge < 300 ? Math.min(leaveHoldMs, 80) : leaveHoldMs;
+      if (sample.rms >= loudGate) {
+        if (loudSince == null) {
+          loudSince = sample.at;
+          for (let j = i - 1; j >= 0 && sample.at - rows[j].at <= smoothMs; j -= 1) {
+            const earlierThreshold = localThresholds ? localThresholds[j] ?? threshold : threshold;
+            const earlierGate = runAge < 300 ? earlierThreshold : earlierThreshold * leaveFactor;
+            if (source[j].rms >= earlierGate) loudSince = rows[j].at;
+            else break;
+          }
+        }
+        const nextAt = rows[i + 1] ? rows[i + 1].at : sample.at + holdMs;
+        if (nextAt - loudSince >= holdMs) {
           if (runStart != null && loudSince != null) {
             const duration = loudSince - runStart;
             if (duration >= minMs) pauseMs.push(duration);
