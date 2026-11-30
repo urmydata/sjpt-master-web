@@ -9,6 +9,15 @@
 /** RMS below this, from an AnalyserNode time-domain frame, counts as silence. */
 export const SILENCE_RMS = 0.02;
 
+/** Milliseconds of ambient audio sampled to estimate the noise floor. */
+export const NOISE_CALIBRATION_MS = 450;
+
+/** Silence threshold is at least SILENCE_RMS and at least this multiple of the noise floor. */
+export const NOISE_FLOOR_GAIN = 1.35;
+
+/** How long stop() waits for recognition onend after calling stop. */
+export const RECOGNITION_END_TIMEOUT_MS = 1500;
+
 /** Pauses at least this long are reported to the grader. */
 export const LONG_PAUSE_MS = 2500;
 
@@ -16,7 +25,7 @@ export const LONG_PAUSE_MS = 2500;
  * Fillers the fluency score counts. Longer forms come first so あのー is not
  * also stored as あの. Bare あの is omitted: it is a normal determiner.
  */
-export const FILLER_PATTERN = /えーと+|えーっと+|えっと+|あのう|あのー+|そのー+|そのう+|まぁ+|まあ+|うーん+/g;
+const FILLER_PATTERN = /(?:^|[^\p{L}\p{N}])(ええと|えーっと|えーと|えっと|あのう|あのー+|そのー+|そのう+|んー+|えー+|うーん+|ま[ぁあ](?!ま))(?=$|[^\p{L}\p{N}])/gu;
 
 let activeUtterance = null;
 
@@ -165,7 +174,11 @@ export function recognitionErrorHelp(code) {
  */
 export function findFillers(text) {
   if (!text) return [];
-  return String(text).match(FILLER_PATTERN) ?? [];
+  const hits = [];
+  for (const match of String(text).matchAll(FILLER_PATTERN)) {
+    if (match[1]) hits.push(match[1]);
+  }
+  return hits;
 }
 
 /**
@@ -216,6 +229,7 @@ export function rmsFromTimeDomain(bytes) {
 export function silenceFromLevels(levels, opts = {}) {
   const threshold = opts.threshold ?? SILENCE_RMS;
   const minMs = opts.minMs ?? LONG_PAUSE_MS;
+  const ignoreTrailing = opts.ignoreTrailing !== false;
   const pauseMs = [];
   let runStart = null;
   for (const sample of levels ?? []) {
@@ -229,11 +243,56 @@ export function silenceFromLevels(levels, opts = {}) {
       runStart = null;
     }
   }
-  if (runStart != null && levels?.length) {
+  if (!ignoreTrailing && runStart != null && levels?.length) {
     const duration = levels[levels.length - 1].at - runStart;
     if (duration >= minMs) pauseMs.push(duration);
   }
   return { longPauses: pauseMs.length, pauseMs };
+}
+
+/**
+ * Estimate a silence threshold from early samples and a rolling low percentile.
+ * @param {{ rms: number, at: number }[]} levels
+ * @param {{ floorMs?: number, gain?: number, min?: number }} [opts]
+ * @returns {number}
+ */
+export function calibrateSilenceThreshold(levels, opts = {}) {
+  const floorMs = opts.floorMs ?? NOISE_CALIBRATION_MS;
+  const gain = opts.gain ?? NOISE_FLOOR_GAIN;
+  const min = opts.min ?? SILENCE_RMS;
+  const samples = (levels ?? []).filter((sample) => sample.at <= floorMs).map((sample) => sample.rms);
+  const pool = samples.length ? samples : (levels ?? []).map((sample) => sample.rms);
+  if (!pool.length) return min;
+  const sorted = [...pool].sort((a, b) => a - b);
+  const index = Math.min(sorted.length - 1, Math.max(0, Math.floor(sorted.length * 0.2)));
+  const floor = sorted[index];
+  return Math.max(min, floor * gain);
+}
+
+/**
+ * Android Chrome often sends cumulative finals. Return only the new suffix to append.
+ * @param {string} committed Full transcript committed so far
+ * @param {string} lastCumulative The previous raw final hypothesis from the API
+ * @param {string} piece Raw final text from the current result
+ * @returns {{ delta: string, committed: string, lastCumulative: string }}
+ */
+export function recognitionFinalDelta(committed, lastCumulative, piece) {
+  const base = String(committed ?? "");
+  const prev = String(lastCumulative ?? "");
+  const next = String(piece ?? "");
+  if (!next) return { delta: "", committed: base, lastCumulative: prev };
+  if (prev && next.startsWith(prev) && next.length > prev.length) {
+    const delta = next.slice(prev.length);
+    return { delta, committed: base + delta, lastCumulative: next };
+  }
+  if (base && next.startsWith(base) && next.length > base.length) {
+    const delta = next.slice(base.length);
+    return { delta, committed: base + delta, lastCumulative: next };
+  }
+  if (prev === next) {
+    return { delta: "", committed: base, lastCumulative: prev };
+  }
+  return { delta: next, committed: base + next, lastCumulative: next };
 }
 
 /**
@@ -253,8 +312,6 @@ export function silenceFromMarks(marks, opts = {}) {
     if (gap >= minMs) pauseMs.push(gap);
     cursor = time;
   }
-  const tail = endAt - cursor;
-  if (tail >= minMs) pauseMs.push(tail);
   return { longPauses: pauseMs.length, pauseMs };
 }
 
@@ -267,11 +324,12 @@ export function silenceFromMarks(marks, opts = {}) {
 export function detectSilence(input = {}) {
   const levels = input.levels ?? [];
   const marks = input.speechMarks ?? [];
-  const threshold = input.threshold ?? SILENCE_RMS;
-  const heard = levels.some((sample) => sample.rms >= threshold);
-  if (levels.length && heard) return silenceFromLevels(levels, input);
+  const threshold = input.threshold ?? (levels.length ? calibrateSilenceThreshold(levels, input) : SILENCE_RMS);
+  const levelOpts = { ...input, threshold, ignoreTrailing: input.ignoreTrailing !== false };
+  const heard = levels.some((sample) => sample.rms >= SILENCE_RMS);
+  if (levels.length && heard) return silenceFromLevels(levels, levelOpts);
   if (marks.length) return silenceFromMarks(marks, input);
-  if (levels.length) return silenceFromLevels(levels, input);
+  if (levels.length) return silenceFromLevels(levels, levelOpts);
   return { longPauses: 0, pauseMs: [] };
 }
 
@@ -317,6 +375,9 @@ export function startCapture(opts = {}) {
   let recognition = null;
   let rapid = 0;
   let lastStart = 0;
+  let lastInterim = "";
+  let lastCumulativeFinal = "";
+  let sessionCommitted = "";
 
   if (AudioCtx) {
     try {
@@ -391,10 +452,22 @@ export function startCapture(opts = {}) {
       const startIndex = event.resultIndex ?? 0;
       for (let i = startIndex; i < results.length; i += 1) {
         const piece = results[i]?.[0]?.transcript ?? "";
-        if (results[i]?.isFinal) deliverTranscript({ text: piece, interim: false });
-        else interim += piece;
+        if (results[i]?.isFinal) {
+          const { delta, committed, lastCumulative } = recognitionFinalDelta(
+            sessionCommitted,
+            lastCumulativeFinal,
+            piece,
+          );
+          sessionCommitted = committed;
+          lastCumulativeFinal = lastCumulative;
+          if (delta) deliverTranscript({ text: delta, interim: false });
+          lastInterim = "";
+        } else interim += piece;
       }
-      if (interim) deliverTranscript({ text: interim, interim: true });
+      if (interim) {
+        lastInterim = interim;
+        deliverTranscript({ text: interim, interim: true });
+      }
     };
     session.onerror = (event) => {
       const code = event?.error || "unknown";
@@ -448,30 +521,79 @@ export function startCapture(opts = {}) {
     startRecognition();
   }
 
+  function flushPendingInterim() {
+    const pending = String(lastInterim || "").trim();
+    if (!pending) return;
+    lastInterim = "";
+    sessionCommitted += pending;
+    deliverTranscript({ text: pending, interim: false });
+  }
+
+  function waitForRecognitionEnd(active) {
+    if (!active) return Promise.resolve();
+    return new Promise((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        cancelLater(timer);
+        resolve();
+      };
+      const timer = later(finish, RECOGNITION_END_TIMEOUT_MS);
+      const prev = active.onend;
+      active.onend = (...args) => {
+        try {
+          prev?.(...args);
+        } catch {
+          /* preserve session teardown */
+        }
+        finish();
+      };
+      try {
+        if (typeof active.stop === "function") active.stop();
+        else active.abort?.();
+      } catch {
+        finish();
+      }
+    });
+  }
+
+  let recognitionEndPromise = null;
+
+  function endRecognitionNow() {
+    if (recognitionEndPromise) return recognitionEndPromise;
+    const active = recognition;
+    recognition = null;
+    recognitionEndPromise = waitForRecognitionEnd(active).then(() => {
+      flushPendingInterim();
+    });
+    return recognitionEndPromise;
+  }
+
+  async function finishCapture() {
+    const elapsedMs = Math.max(0, clock() - startedAt);
+    await endRecognitionNow();
+    const type = recorder?.mimeType || "audio/webm";
+    const blob = recorder ? new Blob(chunks, { type }) : null;
+    audioCtx?.close?.();
+    return { blob, elapsedMs, levels: levels.slice() };
+  }
+
   return {
     stop() {
       stopped = true;
       cancelSchedule(levelHandle);
       cancelLater(restartTimer);
-      try {
-        recognition?.abort?.();
-      } catch {
-        /* already ended */
-      }
-      const elapsedMs = Math.max(0, clock() - startedAt);
-      const build = () => {
-        const type = recorder?.mimeType || "audio/webm";
-        const blob = recorder ? new Blob(chunks, { type }) : null;
-        audioCtx?.close?.();
-        return { blob, elapsedMs, levels: levels.slice() };
-      };
-      if (!recorder || recorder.state === "inactive") return Promise.resolve(build());
+      void endRecognitionNow();
+      if (!recorder || recorder.state === "inactive") return finishCapture();
       return new Promise((resolve) => {
-        recorder.onstop = () => resolve(build());
+        recorder.onstop = () => {
+          finishCapture().then(resolve, () => resolve(finishCapture()));
+        };
         try {
           recorder.stop();
         } catch {
-          resolve(build());
+          finishCapture().then(resolve, () => resolve(finishCapture()));
         }
       });
     },

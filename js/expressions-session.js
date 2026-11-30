@@ -397,7 +397,9 @@ export function mountExprDrill({ root, expressions, query, deps = {} }) {
   async function gradeCurrent(s, overrideText) {
     clearTimers();
     await stopCapture();
-    const graded = gradeOpen(s, overrideText);
+    const merged = overrideText ?? `${transcript}${interim}`.trim();
+    interim = "";
+    const graded = gradeOpen(s, merged);
     persist(graded);
     const item = currentItem(graded);
     const expr = expressionFor(item);
