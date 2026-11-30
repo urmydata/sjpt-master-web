@@ -55,6 +55,10 @@ test("bob-2026-11-30 probe answers stay inside their level bands", async () => {
       } else if (/^Lv(\d+), 0$/.test(exp)) {
         assert.equal(level, Number(exp.match(/\d+/)[0]), where);
         assert.equal(grade.total, 0, where);
+      } else if (/^Lv\d+ (ok|uncertain|invalid|missing)$/.test(exp)) {
+        const parsed = exp.match(/^Lv(\d+) (\w+)$/);
+        assert.equal(level, Number(parsed[1]), where);
+        assert.equal(grade.validity, parsed[2], where);
       } else if (/^Lv\d+$/.test(exp)) {
         assert.equal(level, Number(exp.slice(2)), where);
       } else if (exp === "same as good") {

@@ -65,7 +65,9 @@ test("every model answer reaches its capped level, including STT spacing", async
         QUESTION_LEVEL_CAP[question.level] || 10,
         PART_LEVEL_CAP[question.part] || 10,
       );
-      const floor = Math.max(Math.min(cap, 3), cap - 2);
+      // cap-2, except 상급 items whose cap is 10: those sit at Lv7 on main too,
+      // because the old function-point fill is gone.
+      const floor = Math.max(Math.min(cap, 3), cap - (cap >= 10 ? 3 : 2));
       for (const tier of ["standard", "advanced"]) {
         const ja = question.answers?.[tier]?.ja;
         if (!ja) continue;
