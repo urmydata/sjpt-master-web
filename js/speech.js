@@ -35,10 +35,10 @@ const FILLER_UO_BOUNDED =
   /(?:^|[^\p{L}\p{N}])((?:あのう|そのう)(?:[うー]+|(?=$|[^\p{L}\p{N}])))/gu;
 /** Fillers after punctuation/space or glued before the next word (e.g. えーと私は). */
 const FILLER_GLUE_PATTERN =
-  /(?:^|[\s、。，．！？!?…·]|(?<=[\p{L}\p{N}]))(えーっと|えーと|えっと|あのー+|そのー+|(?<![ねよ])(えー+(?!と))|んー+|うーん+)(?=$|[^\p{L}\p{N}]|[\p{L}\p{N}])/gu;
+  /(?:^|[\s、。，．！？!?…·]|(?<=[\p{L}\p{N}]))(えーっと|えーと|えっと|あのー+|そのー+|(?<![えへねよ])(えー+(?!と))|んー+|うーん+)(?=$|[^\p{L}\p{N}]|[\p{L}\p{N}])/gu;
 /** Second+ filler in a glued run (えーとあのー…). */
 const FILLER_CHAIN_PATTERN =
-  /(?<=[\p{L}\p{N}])(えーっと|えーと|えっと|あのー+|(?<![ねよ])(えー+(?!と))|んー+|うーん+)(?=[\p{L}\p{N}])/gu;
+  /(?<=[\p{L}\p{N}])(えーっと|えーと|えっと|あのー+|(?<![えへねよ])(えー+(?!と))|んー+|うーん+)(?=[\p{L}\p{N}])/gu;
 const BOUNDED_FILLER_PATTERN = /(?:^|[^\p{L}\p{N}])(ええと|ま[ぁあ](?!ま))(?=$|[^\p{L}\p{N}])/gu;
 
 let activeUtterance = null;
@@ -222,8 +222,15 @@ export function createFillerTally() {
       pending = next;
     },
     pushFinal(text, delta) {
-      const scan = delta !== undefined && delta !== "" ? String(delta) : String(text ?? "");
-      const finals = findFillers(scan);
+      if (delta !== undefined) {
+        if (delta === "") return;
+        const finals = findFillers(String(delta));
+        committed.push(...droppedFillers(pending, finals));
+        committed.push(...finals);
+        pending = [];
+        return;
+      }
+      const finals = findFillers(String(text ?? ""));
       committed.push(...droppedFillers(pending, finals));
       committed.push(...finals);
       pending = [];
@@ -351,14 +358,11 @@ function rawSliceByPrefix(previous, next, prefixLen) {
   return next.slice(rawPrefix);
 }
 
-function isAndroidUserAgent(userAgent) {
-  return /android/i.test(String(userAgent ?? ""));
-}
-
 function substantialOverlap(previous, next) {
   const nPrev = nfkc(previous);
   const nNext = nfkc(next);
   if (nPrev === nNext) return false;
+  if (nNext.startsWith(nPrev) && nNext.length > nPrev.length) return false;
   const overlap = maxSuffixPrefixOverlap(previous, next);
   const prefix = commonPrefixLength(previous, next);
   return overlap >= 4 || prefix >= 4;
@@ -446,23 +450,25 @@ export function appendRecognitionFinal(state, piece, resultIndex, opts = {}) {
   const base = { ...state, seenIndices: new Set(state.seenIndices), indexText: new Map(state.indexText) };
   if (!text) return { delta: "", state: base };
 
-  const android = isAndroidUserAgent(opts.userAgent);
   const relisted = base.seenIndices.has(index);
   const eventRelist = Number.isFinite(opts.eventResultIndex) && opts.eventResultIndex > index;
   const nPrev = nfkc(base.lastPiece);
   const nNext = nfkc(text);
   const sharedPrefix = commonPrefixLength(base.lastPiece, text);
   const tailPiece = base.committed.slice(base.tailStart);
+  const extension =
+    nNext.startsWith(nPrev) &&
+    nNext.length > nPrev.length &&
+    nNext.length - nPrev.length >= 2;
   const cumulativeSignal =
     relisted ||
     eventRelist ||
-    (android &&
-      ((nNext.startsWith(nPrev) && nNext.length > nPrev.length) ||
-        substantialOverlap(base.lastPiece, text) ||
-        (sharedPrefix >= 2 &&
-          nNext.length > nPrev.length &&
-          tailPiece === base.lastPiece &&
-          !nNext.startsWith(nPrev))));
+    extension ||
+    substantialOverlap(base.lastPiece, text) ||
+    (sharedPrefix >= 2 &&
+      nNext.length > nPrev.length &&
+      tailPiece === base.lastPiece &&
+      !nNext.startsWith(nPrev));
 
   if (relisted) {
     const prior = base.indexText.get(index) ?? "";
@@ -566,6 +572,18 @@ export function detectSilence(input = {}) {
 }
 
 /**
+ * Apply one capture transcript event the way practice / expressions screens store text.
+ * @param {string} stored
+ * @param {{ text?: string, interim?: boolean, full?: boolean }} info
+ * @returns {string}
+ */
+export function applyCaptureTranscript(stored, info) {
+  if (info?.interim) return String(stored ?? "");
+  if (info?.full) return String(info.text ?? "");
+  return `${String(stored ?? "")}${info?.text ?? ""}`;
+}
+
+/**
  * Start ja-JP recognition (interim results) and MediaRecorder on the same stream.
  * If recognition ends while the caller still wants audio, start it again.
  * `stop()` resolves `{ blob, elapsedMs, levels }`. `blob` is null when recording
@@ -608,8 +626,19 @@ export function startCapture(opts = {}) {
   let rapid = 0;
   let lastStart = 0;
   let lastInterim = "";
+  let sessionCommitted = "";
   let transcriptState = createRecognitionTranscriptState();
   const userAgent = opts.userAgent ?? globalThis.navigator?.userAgent ?? "";
+
+  function publishedTranscript() {
+    return sessionCommitted + transcriptState.committed;
+  }
+
+  function rotateRecognitionTranscript() {
+    const tail = transcriptState.committed;
+    if (tail) sessionCommitted += tail;
+    transcriptState = createRecognitionTranscriptState();
+  }
 
   if (AudioCtx) {
     try {
@@ -674,7 +703,7 @@ export function startCapture(opts = {}) {
       return;
     }
     recognition = session;
-    transcriptState = createRecognitionTranscriptState();
+    rotateRecognitionTranscript();
     session.lang = "ja-JP";
     session.interimResults = true;
     session.continuous = true;
@@ -691,8 +720,14 @@ export function startCapture(opts = {}) {
             eventResultIndex: startIndex,
           });
           transcriptState = state;
-          if (full) deliverTranscript({ text: state.committed, interim: false, full: true, delta });
-          else if (delta) deliverTranscript({ text: delta, interim: false });
+          if (full) {
+            deliverTranscript({
+              text: publishedTranscript(),
+              interim: false,
+              full: true,
+              delta,
+            });
+          } else if (delta) deliverTranscript({ text: delta, interim: false });
           lastInterim = "";
         } else interim += piece;
       }

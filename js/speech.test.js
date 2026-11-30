@@ -4,6 +4,7 @@ import {
   LONG_PAUSE_MS,
   RECOGNITION_END_TIMEOUT_MS,
   ambientRecordingHint,
+  applyCaptureTranscript,
   appendRecognitionFinal,
   calibrateSilenceThreshold,
   createFillerTally,
@@ -477,6 +478,18 @@ test("android keeps genuine repeats but not coincidental 2-3 char boundary overl
   assert.equal(state.committed, "はいはい");
 });
 
+test("cumulative stream merges from hypothesis shape, not user agent", () => {
+  const chromeLinuxDesktop = {
+    userAgent: "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0",
+  };
+  let state = createRecognitionTranscriptState();
+  for (const piece of ["今日は天気が", "今日の天気がいいです"]) {
+    const index = state.seenIndices.size;
+    state = appendRecognitionFinal(state, piece, index, chromeLinuxDesktop).state;
+  }
+  assert.equal(state.committed, "今日の天気がいいです");
+});
+
 test("android cumulative finals merge revisions, overlaps, and NFKC width", () => {
   const android = { userAgent: "Mozilla/5.0 (Linux; Android 13)" };
   let state = createRecognitionTranscriptState();
@@ -531,6 +544,13 @@ test("filler tally counts only newly added text on full merges", () => {
   assert.deepEqual(tally.list(), ["えーと", "あのー"]);
 });
 
+test("filler tally skips empty delta on full replace", () => {
+  const tally = createFillerTally();
+  tally.pushFinal("えーと", "えーと");
+  tally.pushFinal("図書館です", "");
+  assert.deepEqual(tally.list(), ["えーと"]);
+});
+
 test("glued distinctive fillers are counted without false positives", () => {
   assert.deepEqual(findFillers("えーと私は"), ["えーと"]);
   assert.deepEqual(findFillers("私はえーと"), ["えーと"]);
@@ -545,9 +565,213 @@ test("glued distinctive fillers are counted without false positives", () => {
   assert.deepEqual(findFillers("あのうち"), []);
   assert.deepEqual(findFillers("あのう、ええ"), ["あのう"]);
   assert.deepEqual(findFillers("ねえー、そうです"), []);
+  assert.deepEqual(findFillers("へえー、本当ですか"), []);
+  assert.deepEqual(findFillers("ええー、そうですね"), []);
   assert.deepEqual(findFillers("ケーキ"), []);
   assert.deepEqual(findFillers("えいが"), []);
   assert.deepEqual(findFillers("えき"), []);
+});
+
+test("recognition restarts preserve committed text through practice-style full updates", async () => {
+  const scenarios = [
+    {
+      label: "desktop",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    },
+    {
+      label: "android",
+      userAgent: "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36",
+    },
+  ];
+  for (const scenario of scenarios) {
+    const events = [];
+    const instances = [];
+    const timers = [];
+    class FakeRecognition {
+      constructor() {
+        instances.push(this);
+        this.id = instances.length;
+      }
+      start() {
+        queueMicrotask(() => {
+          if (this.id === 1) {
+            this.onresult?.({
+              resultIndex: 0,
+              results: [{ 0: { transcript: "私は学生" }, isFinal: true, length: 1 }],
+            });
+            this.onend?.();
+            return;
+          }
+          if (this.id === 2) {
+            this.onresult?.({
+              resultIndex: 0,
+              results: [{ 0: { transcript: "趣味" }, isFinal: true, length: 1 }],
+            });
+            this.onresult?.({
+              resultIndex: 0,
+              results: [
+                { 0: { transcript: "趣味" }, isFinal: true, length: 1 },
+                { 0: { transcript: "趣味です" }, isFinal: true, length: 1 },
+              ],
+            });
+            this.onend?.();
+            return;
+          }
+          if (this.id === 3) {
+            this.onresult?.({
+              resultIndex: 0,
+              results: [{ 0: { transcript: "が好き" }, isFinal: true, length: 1 }],
+            });
+          }
+        });
+      }
+      stop() {
+        this.onend?.();
+      }
+      abort() {
+        this.onend?.();
+      }
+    }
+    const handle = startCapture({
+      stream: { id: "mic" },
+      userAgent: scenario.userAgent,
+      SpeechRecognition: FakeRecognition,
+      MediaRecorder: class {
+        constructor() {
+          this.state = "recording";
+          this.mimeType = "audio/webm";
+        }
+        start() {}
+        stop() {
+          this.state = "inactive";
+          this.onstop?.();
+        }
+      },
+      AudioContext: class {
+        resume() {}
+        createMediaStreamSource() {
+          return { connect() {} };
+        }
+        createAnalyser() {
+          return { fftSize: 2048, getByteTimeDomainData() {} };
+        }
+        close() {}
+      },
+      scheduleLevel() {
+        return 0;
+      },
+      cancelLevel() {},
+      setTimeout(fn) {
+        timers.push(fn);
+        return timers.length;
+      },
+      clearTimeout() {},
+      onTranscript: (info) => events.push(info),
+    });
+    await Promise.resolve();
+    assert.equal(instances.length, 1, scenario.label);
+    instances[0].onend();
+    timers.shift()();
+    await Promise.resolve();
+    assert.equal(instances.length, 2, scenario.label);
+    instances[1].onend();
+    timers.shift()();
+    await Promise.resolve();
+    assert.equal(instances.length, 3, scenario.label);
+    await Promise.resolve();
+
+    let stored = "";
+    for (const info of events) {
+      if (!info.interim) stored = applyCaptureTranscript(stored, info);
+    }
+    assert.equal(stored, "私は学生趣味ですが好き", scenario.label);
+    await handle.stop();
+  }
+});
+
+test("full publish after restart includes pre-restart committed prefix", async () => {
+  const events = [];
+  const instances = [];
+  const timers = [];
+  class FakeRecognition {
+    constructor() {
+      instances.push(this);
+      this.id = instances.length;
+    }
+    start() {
+      queueMicrotask(() => {
+        if (this.id === 1) {
+          this.onresult?.({
+            resultIndex: 0,
+            results: [{ 0: { transcript: "私は学生" }, isFinal: true, length: 1 }],
+          });
+          this.onend?.();
+          return;
+        }
+        this.onresult?.({
+          resultIndex: 0,
+          results: [{ 0: { transcript: "今日は天気が" }, isFinal: true, length: 1 }],
+        });
+        this.onresult?.({
+          resultIndex: 1,
+          results: [
+            { 0: { transcript: "今日は天気が" }, isFinal: true, length: 1 },
+            { 0: { transcript: "今日の天気がいいです" }, isFinal: true, length: 1 },
+          ],
+        });
+      });
+    }
+    stop() {
+      this.onend?.();
+    }
+    abort() {
+      this.onend?.();
+    }
+  }
+  const handle = startCapture({
+    stream: { id: "mic" },
+    SpeechRecognition: FakeRecognition,
+    MediaRecorder: class {
+      start() {}
+      stop() {
+        this.onstop?.();
+      }
+    },
+    AudioContext: class {
+      resume() {}
+      createMediaStreamSource() {
+        return { connect() {} };
+      }
+      createAnalyser() {
+        return { fftSize: 2048, getByteTimeDomainData() {} };
+      }
+      close() {}
+    },
+    scheduleLevel() {
+      return 0;
+    },
+    cancelLevel() {},
+    setTimeout(fn) {
+      timers.push(fn);
+      return timers.length;
+    },
+    clearTimeout() {},
+    onTranscript: (info) => events.push(info),
+  });
+  await Promise.resolve();
+  instances[0].onend();
+  timers.shift()();
+  await Promise.resolve();
+
+  const full = events.filter((info) => info.full);
+  assert.equal(full.length, 1);
+  assert.equal(full[0].text, "私は学生今日の天気がいいです");
+  let stored = "";
+  for (const info of events) {
+    if (!info.interim) stored = applyCaptureTranscript(stored, info);
+  }
+  assert.equal(stored, "私は学生今日の天気がいいです");
+  await handle.stop();
 });
 
 test("ambient recording hint is Korean and concise for narrow viewports", () => {
