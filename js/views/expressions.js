@@ -6,7 +6,7 @@ import { loadExpressions, EXPRESSION_FUNCTIONS, EXPRESSION_LEVELS, EXPRESSION_PA
 import { filterExpressions, phaseClocks } from "../expressions-drill.js";
 import { DRILL_REASON_KO, mountExprDrill } from "../expressions-session.js";
 import { dueExpressions } from "../expressions-review.js";
-import { speakJapanese } from "../speech.js";
+import { ambientRecordingHint, speakJapanese } from "../speech.js";
 import { loadState, saveState } from "../store.js";
 import { h } from "./dom.js";
 import { loadQuestions } from "../content.js";
@@ -317,6 +317,7 @@ async function renderExprDrill(route) {
           ])
         : null,
       h("p", { "data-expr-mic": "1", class: "muted" }, ["마이크 상태를 확인하는 중…"]),
+      h("p", { class: "muted" }, [ambientRecordingHint()]),
       h("div", { class: "exam-actions" }, [
         h("button", { type: "button", class: "button", "data-expr-start": "1" }, [
           session?.status === "running" ? "이어하기" : "시작",
@@ -342,6 +343,7 @@ async function renderExprDrill(route) {
         h("p", {}, ["일시정지"]),
         h("button", { type: "button", class: "button", "data-expr-resume": "1" }, ["계속"]),
       ]),
+      h("p", { class: "muted" }, [ambientRecordingHint()]),
       h("div", { class: "exam-actions" }, [
         h("span", { "data-expr-clock": "1", class: "exam-clock" }, ["—"]),
         h("button", { type: "button", class: "button secondary", "data-expr-skip": "1" }, ["건너뛰기"]),

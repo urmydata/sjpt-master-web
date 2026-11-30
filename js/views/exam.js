@@ -18,6 +18,7 @@ import {
   sumQuestionTiming,
 } from "../exam-blueprint.js?v=__BUILD_SHA__";
 import { DISCLAIMER_KO } from "../grader.js?v=__BUILD_SHA__";
+import { ambientRecordingHint } from "../speech.js?v=__BUILD_SHA__";
 import { h, svg } from "./dom.js?v=__BUILD_SHA__";
 import { pointsAttr, radarLayout, radarLegend } from "./radar.js?v=__BUILD_SHA__";
 import {
@@ -142,6 +143,7 @@ export function renderExamSetup(input) {
     h("section", { class: "card" }, [
       h("h3", {}, ["시작 전 확인"]),
       h("p", { "data-exam-mic": draft.mic || "unknown" }, [micLine(draft)]),
+      h("p", { class: "muted" }, [ambientRecordingHint()]),
       draft.micHelp ? h("p", { class: "alert", role: "alert" }, [draft.micHelp]) : null,
       h("p", { "data-exam-recognition": draft.recognitionOk ? "yes" : "no" }, [
         draft.recognitionOk ? "일본어 음성 인식을 사용할 수 있습니다." : RECOGNITION_MISSING,

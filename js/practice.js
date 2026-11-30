@@ -11,6 +11,7 @@
 
 import {
   MicDeniedError,
+  ambientRecordingHint,
   createFillerTally,
   detectSilence,
   micDeniedHelp,
@@ -200,7 +201,8 @@ export function createPracticeSession(question, options = {}) {
       publish({ interim: "" }, { force: true });
       return;
     }
-    publish({ transcript: `${state.transcript || ""}${info?.text || ""}`, interim: "" }, { force: true });
+    if (info?.full) publish({ transcript: info.text || "", interim: "" }, { force: true });
+    else publish({ transcript: `${state.transcript || ""}${info?.text || ""}`, interim: "" }, { force: true });
   }
 
   function noteRecognitionError(error) {
@@ -622,6 +624,11 @@ function renderPanel(panel, session) {
   }
   if (state.inputMode === "text" && (state.mic === "denied" || state.mic === "unsupported")) {
     root.append(para("muted", "마이크 없이 텍스트로 답합니다."));
+  }
+  if (state.inputMode === "speech" && state.phase === "recording") {
+    const hint = para("muted", ambientRecordingHint());
+    hint.dataset.role = "ambient-hint";
+    root.append(hint);
   }
   root.append(transcriptBlock(state, session));
   root.append(controls(state, session));

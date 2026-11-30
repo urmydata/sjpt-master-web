@@ -12,8 +12,19 @@ export const SILENCE_RMS = 0.02;
 /** Milliseconds of ambient audio sampled to estimate the noise floor. */
 export const NOISE_CALIBRATION_MS = 450;
 
+/** Ignore calibration samples in the first milliseconds (start beep echo). */
+export const CALIBRATION_SKIP_MS = 150;
+
+/** Upper cap for a calibrated silence threshold. */
+export const SILENCE_THRESHOLD_CAP = 0.12;
+
 /** Silence threshold is at least SILENCE_RMS and at least this multiple of the noise floor. */
 export const NOISE_FLOOR_GAIN = 1.35;
+
+/** Shown near mic / record controls: ambient speech may be picked up. */
+export function ambientRecordingHint() {
+  return "주변 대화 소리도 인식될 수 있어요. 조용한 곳에서 녹음하세요.";
+}
 
 /** How long stop() waits for recognition onend after calling stop. */
 export const RECOGNITION_END_TIMEOUT_MS = 1500;
@@ -25,7 +36,9 @@ export const LONG_PAUSE_MS = 2500;
  * Fillers the fluency score counts. Longer forms come first so あのー is not
  * also stored as あの. Bare あの is omitted: it is a normal determiner.
  */
-const FILLER_PATTERN = /(?:^|[^\p{L}\p{N}])(ええと|えーっと|えーと|えっと|あのう|あのー+|そのー+|そのう+|んー+|えー+|うーん+|ま[ぁあ](?!ま))(?=$|[^\p{L}\p{N}])/gu;
+const GLUED_FILLER_PATTERN =
+  /(?:^|[\s、。，．！？!?…·])(えーっと|えーと|えっと|あのう|あのー+|そのー+|そのう+|えー|んー+|うーん+)/gu;
+const BOUNDED_FILLER_PATTERN = /(?:^|[^\p{L}\p{N}])(ええと|ま[ぁあ](?!ま))(?=$|[^\p{L}\p{N}])/gu;
 
 let activeUtterance = null;
 
@@ -175,10 +188,15 @@ export function recognitionErrorHelp(code) {
 export function findFillers(text) {
   if (!text) return [];
   const hits = [];
-  for (const match of String(text).matchAll(FILLER_PATTERN)) {
-    if (match[1]) hits.push(match[1]);
+  const source = String(text);
+  for (const match of source.matchAll(GLUED_FILLER_PATTERN)) {
+    if (match[1]) hits.push({ token: match[1], at: match.index ?? 0 });
   }
-  return hits;
+  for (const match of source.matchAll(BOUNDED_FILLER_PATTERN)) {
+    if (match[1]) hits.push({ token: match[1], at: match.index ?? 0 });
+  }
+  hits.sort((a, b) => a.at - b.at);
+  return hits.map((hit) => hit.token);
 }
 
 /**
@@ -226,14 +244,96 @@ export function rmsFromTimeDomain(bytes) {
  * @param {{ threshold?: number, minMs?: number }} [opts]
  * @returns {{ longPauses: number, pauseMs: number[] }}
  */
+function medianOf(values) {
+  if (!values.length) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+function percentileOf(sortedAsc, ratio) {
+  if (!sortedAsc.length) return 0;
+  const index = Math.min(sortedAsc.length - 1, Math.max(0, Math.floor(sortedAsc.length * ratio)));
+  return sortedAsc[index];
+}
+
+function medianSmoothLevels(levels, windowMs = 200) {
+  const rows = levels ?? [];
+  if (!rows.length) return [];
+  const out = [];
+  for (let i = 0; i < rows.length; i += 1) {
+    const anchor = rows[i].at;
+    const window = rows.filter((sample) => Math.abs(sample.at - anchor) <= windowMs / 2).map((sample) => sample.rms);
+    out.push({ rms: medianOf(window), at: anchor });
+  }
+  return out;
+}
+
+function adaptiveThresholdForSample(levels, index, baseThreshold) {
+  const sample = levels[index];
+  const windowMs = 2500;
+  const window = [];
+  for (let i = index; i >= 0; i -= 1) {
+    if (sample.at - levels[i].at > windowMs) break;
+    window.push(levels[i].rms);
+  }
+  if (!window.length) return baseThreshold;
+  const sorted = [...window].sort((a, b) => a - b);
+  const floor = percentileOf(sorted, 0.2);
+  const speech = percentileOf(sorted, 0.75);
+  const relative = speech > baseThreshold * 2 ? Math.max(baseThreshold, speech * 0.45) : baseThreshold;
+  return Math.max(baseThreshold, floor * NOISE_FLOOR_GAIN, relative);
+}
+
+/**
+ * @param {{ rms: number, at: number }[]} levels
+ * @param {{ threshold?: number, minMs?: number, hysteresis?: boolean }} [opts]
+ * @returns {{ longPauses: number, pauseMs: number[] }}
+ */
 export function silenceFromLevels(levels, opts = {}) {
   const threshold = opts.threshold ?? SILENCE_RMS;
   const minMs = opts.minMs ?? LONG_PAUSE_MS;
   const ignoreTrailing = opts.ignoreTrailing !== false;
+  const useHysteresis = opts.hysteresis !== false;
+  const leaveFactor = opts.leaveFactor ?? 1.3;
+  const leaveHoldMs = opts.leaveHoldMs ?? 150;
   const pauseMs = [];
+  const rows = opts.smooth !== false ? medianSmoothLevels(levels) : levels ?? [];
   let runStart = null;
-  for (const sample of levels ?? []) {
-    if (sample.rms < threshold) {
+  let inSilence = false;
+  let loudSince = null;
+  for (let i = 0; i < rows.length; i += 1) {
+    const sample = rows[i];
+    const localThreshold = opts.adaptive
+      ? adaptiveThresholdForSample(levels ?? [], i, threshold)
+      : threshold;
+    const quiet = sample.rms < localThreshold;
+    if (useHysteresis) {
+      if (!inSilence) {
+        if (quiet) {
+          inSilence = true;
+          if (runStart == null) runStart = sample.at;
+        }
+        continue;
+      }
+      if (sample.rms >= localThreshold * leaveFactor) {
+        if (loudSince == null) loudSince = sample.at;
+        const nextGap = rows[i + 1] ? rows[i + 1].at - sample.at : leaveHoldMs;
+        if (sample.at - loudSince >= leaveHoldMs || nextGap >= leaveHoldMs) {
+          if (runStart != null) {
+            const duration = loudSince - runStart;
+            if (duration >= minMs) pauseMs.push(duration);
+          }
+          runStart = null;
+          inSilence = false;
+          loudSince = null;
+        }
+        continue;
+      }
+      loudSince = null;
+      continue;
+    }
+    if (quiet) {
       if (runStart == null) runStart = sample.at;
       continue;
     }
@@ -243,8 +343,8 @@ export function silenceFromLevels(levels, opts = {}) {
       runStart = null;
     }
   }
-  if (!ignoreTrailing && runStart != null && levels?.length) {
-    const duration = levels[levels.length - 1].at - runStart;
+  if (!useHysteresis && !ignoreTrailing && runStart != null && rows.length) {
+    const duration = rows[rows.length - 1].at - runStart;
     if (duration >= minMs) pauseMs.push(duration);
   }
   return { longPauses: pauseMs.length, pauseMs };
@@ -253,46 +353,251 @@ export function silenceFromLevels(levels, opts = {}) {
 /**
  * Estimate a silence threshold from early samples and a rolling low percentile.
  * @param {{ rms: number, at: number }[]} levels
- * @param {{ floorMs?: number, gain?: number, min?: number }} [opts]
+ * @param {{ floorMs?: number, gain?: number, min?: number, skipMs?: number }} [opts]
  * @returns {number}
  */
 export function calibrateSilenceThreshold(levels, opts = {}) {
   const floorMs = opts.floorMs ?? NOISE_CALIBRATION_MS;
+  const skipMs = opts.skipMs ?? CALIBRATION_SKIP_MS;
   const gain = opts.gain ?? NOISE_FLOOR_GAIN;
   const min = opts.min ?? SILENCE_RMS;
-  const samples = (levels ?? []).filter((sample) => sample.at <= floorMs).map((sample) => sample.rms);
-  const pool = samples.length ? samples : (levels ?? []).map((sample) => sample.rms);
+  const percentile = opts.percentile ?? 0.88;
+  const calSamples = (levels ?? [])
+    .filter((sample) => sample.at >= skipMs && sample.at <= floorMs)
+    .map((sample) => sample.rms);
+  const pool = calSamples.length ? calSamples : (levels ?? []).map((sample) => sample.rms);
   if (!pool.length) return min;
   const sorted = [...pool].sort((a, b) => a - b);
-  const index = Math.min(sorted.length - 1, Math.max(0, Math.floor(sorted.length * 0.2)));
-  const floor = sorted[index];
-  return Math.max(min, floor * gain);
+  let threshold = percentileOf(sorted, percentile) * gain;
+  const speechFloor = Math.max(0.08, min * 4);
+  const speechSamples = (levels ?? []).filter((sample) => sample.rms >= speechFloor).map((sample) => sample.rms);
+  const speechMedian = medianOf(speechSamples);
+  if (speechMedian > 0) threshold = Math.min(threshold, speechMedian * 0.5);
+  threshold = Math.min(threshold, SILENCE_THRESHOLD_CAP);
+  return Math.max(min, threshold);
+}
+
+function nfkc(text) {
+  return String(text ?? "").normalize("NFKC");
+}
+
+function commonPrefixLength(a, b) {
+  const left = nfkc(a);
+  const right = nfkc(b);
+  const limit = Math.min(left.length, right.length);
+  let index = 0;
+  for (; index < limit; index += 1) {
+    if (left[index] !== right[index]) break;
+  }
+  return index;
+}
+
+function longestCommonSubstringLen(a, b) {
+  const left = nfkc(a);
+  const right = nfkc(b);
+  if (!left.length || !right.length) return 0;
+  let best = 0;
+  for (let i = 0; i < left.length; i += 1) {
+    for (let j = 0; j < right.length; j += 1) {
+      let size = 0;
+      while (i + size < left.length && j + size < right.length && left[i + size] === right[j + size]) size += 1;
+      if (size > best) best = size;
+    }
+  }
+  return best;
+}
+
+function maxSuffixPrefixOverlap(previous, next) {
+  const prev = nfkc(previous);
+  const piece = nfkc(next);
+  const limit = Math.min(prev.length, piece.length);
+  for (let size = limit; size >= 1; size -= 1) {
+    if (prev.slice(prev.length - size) === piece.slice(0, size)) return size;
+  }
+  return 0;
+}
+
+function rawSliceByPrefix(previous, next, prefixLen) {
+  if (next.startsWith(previous) && nfkc(next).startsWith(nfkc(previous))) {
+    return next.slice(previous.length);
+  }
+  let rawPrefix = 0;
+  const normalizedPrefix = nfkc(next).slice(0, prefixLen);
+  let built = "";
+  for (const char of next) {
+    built = nfkc(built + char);
+    rawPrefix += 1;
+    if (built.length >= normalizedPrefix.length && built.startsWith(normalizedPrefix)) break;
+  }
+  return next.slice(rawPrefix);
+}
+
+function isAndroidUserAgent(userAgent) {
+  return /android/i.test(String(userAgent ?? ""));
+}
+
+function substantialOverlap(previous, next) {
+  const overlap = maxSuffixPrefixOverlap(previous, next);
+  const prefix = commonPrefixLength(previous, next);
+  const prevLen = nfkc(previous).length;
+  return (
+    overlap >= 4 ||
+    prefix >= 4 ||
+    (prevLen > 0 && (overlap >= prevLen * 0.6 || prefix >= prevLen * 0.6))
+  );
+}
+
+function cumulativeMergeDelta(committed, lastPiece, next, committedTailStart) {
+  const prev = String(lastPiece ?? "");
+  const piece = String(next ?? "");
+  if (!piece) return { delta: "", committed, tailStart: committedTailStart, lastPiece: prev };
+  const nPrev = nfkc(prev);
+  const nNext = nfkc(piece);
+  if (nNext.startsWith(nPrev) && nNext.length > nPrev.length) {
+    let delta = piece;
+    if (piece.startsWith(prev)) delta = piece.slice(prev.length);
+    else delta = rawSliceByPrefix(prev, piece, nPrev.length);
+    const merged = committed.slice(0, committedTailStart) + piece;
+    return { delta, committed: merged, tailStart: committedTailStart, lastPiece: piece };
+  }
+  const sharedStart = commonPrefixLength(prev, piece);
+  const tail = committed.slice(committedTailStart);
+  if (
+    sharedStart >= 2 &&
+    nNext.length > nPrev.length &&
+    !nNext.startsWith(nPrev) &&
+    tail === prev
+  ) {
+    const merged = committed.slice(0, committedTailStart) + piece;
+    return {
+      delta: piece.slice(sharedStart),
+      committed: merged,
+      tailStart: committedTailStart,
+      lastPiece: piece,
+      replaced: true,
+    };
+  }
+  const overlap = maxSuffixPrefixOverlap(prev, piece);
+  if (overlap >= 4 || (nPrev.length > 0 && overlap >= nPrev.length * 0.6)) {
+    const delta = piece.slice(overlap);
+    return { delta, committed: committed + delta, tailStart: committed.length, lastPiece: piece };
+  }
+  const prefix = commonPrefixLength(prev, piece);
+  const lcs = longestCommonSubstringLen(prev, piece);
+  if (
+    prefix >= 4 ||
+    lcs >= 4 ||
+    (nPrev.length > 0 && (prefix >= nPrev.length * 0.6 || lcs >= nPrev.length * 0.6))
+  ) {
+    const merged = committed.slice(0, committedTailStart) + piece;
+    const delta = piece.slice(prefix);
+    return {
+      delta,
+      committed: merged,
+      tailStart: committedTailStart,
+      lastPiece: piece,
+      replaced: prefix < prev.length,
+    };
+  }
+  return { delta: piece, committed: committed + piece, tailStart: committed.length, lastPiece: piece };
 }
 
 /**
- * Android Chrome often sends cumulative finals. Return only the new suffix to append.
- * @param {string} committed Full transcript committed so far
- * @param {string} lastCumulative The previous raw final hypothesis from the API
- * @param {string} piece Raw final text from the current result
- * @returns {{ delta: string, committed: string, lastCumulative: string }}
+ * @returns {{ committed: string, lastPiece: string, seenIndices: Set<number>, indexText: Map<number, string>, tailStart: number }}
  */
-export function recognitionFinalDelta(committed, lastCumulative, piece) {
-  const base = String(committed ?? "");
-  const prev = String(lastCumulative ?? "");
-  const next = String(piece ?? "");
-  if (!next) return { delta: "", committed: base, lastCumulative: prev };
-  if (prev && next.startsWith(prev) && next.length > prev.length) {
-    const delta = next.slice(prev.length);
-    return { delta, committed: base + delta, lastCumulative: next };
+export function createRecognitionTranscriptState() {
+  return {
+    committed: "",
+    lastPiece: "",
+    seenIndices: new Set(),
+    indexText: new Map(),
+    tailStart: 0,
+  };
+}
+
+/**
+ * Append one recognition final. Desktop keeps each new result index once; cumulative
+ * devices merge extensions, suffix-prefix overlaps, and same-index revisions.
+ * @param {ReturnType<typeof createRecognitionTranscriptState>} state
+ * @param {string} piece
+ * @param {number} resultIndex
+ * @param {{ userAgent?: string, eventResultIndex?: number }} [opts]
+ */
+export function appendRecognitionFinal(state, piece, resultIndex, opts = {}) {
+  const text = String(piece ?? "");
+  const index = Number(resultIndex);
+  const base = { ...state, seenIndices: new Set(state.seenIndices), indexText: new Map(state.indexText) };
+  if (!text) return { delta: "", state: base };
+
+  const android = isAndroidUserAgent(opts.userAgent);
+  const relisted = base.seenIndices.has(index);
+  const eventRelist = Number.isFinite(opts.eventResultIndex) && opts.eventResultIndex > index;
+  const sharedPrefix = commonPrefixLength(base.lastPiece, text);
+  const cumulativeSignal =
+    relisted ||
+    eventRelist ||
+    (android &&
+      (substantialOverlap(base.lastPiece, text) ||
+        (sharedPrefix >= 2 && nfkc(text).length > nfkc(base.lastPiece).length)));
+
+  if (relisted) {
+    const prior = base.indexText.get(index) ?? "";
+    const head = base.committed.slice(0, base.tailStart);
+    const merged = cumulativeMergeDelta(head, prior, text, head.length);
+    base.committed = merged.committed;
+    base.tailStart = merged.tailStart;
+    base.lastPiece = merged.lastPiece;
+    base.indexText.set(index, text);
+    return {
+      delta: merged.delta,
+      full: Boolean(merged.replaced),
+      state: base,
+    };
   }
-  if (base && next.startsWith(base) && next.length > base.length) {
-    const delta = next.slice(base.length);
-    return { delta, committed: base + delta, lastCumulative: next };
+
+  base.seenIndices.add(index);
+
+  if (!cumulativeSignal) {
+    base.committed += text;
+    base.tailStart = base.committed.length - text.length;
+    base.lastPiece = text;
+    base.indexText.set(index, text);
+    return { delta: text, state: base };
   }
-  if (prev === next) {
-    return { delta: "", committed: base, lastCumulative: prev };
+
+  const merged = cumulativeMergeDelta(base.committed, base.lastPiece, text, base.tailStart);
+  base.committed = merged.committed;
+  base.tailStart = merged.tailStart;
+  base.lastPiece = merged.lastPiece;
+  base.indexText.set(index, text);
+  return {
+    delta: merged.delta || text,
+    full: Boolean(merged.replaced),
+    state: base,
+  };
+}
+
+/**
+ * Legacy helper kept for incremental tests; delegates to {@link appendRecognitionFinal}.
+ * @deprecated Prefer appendRecognitionFinal with explicit indices.
+ */
+export function recognitionFinalDelta(committed, lastCumulative, piece, opts = {}) {
+  const state = createRecognitionTranscriptState();
+  state.committed = String(committed ?? "");
+  state.lastPiece = String(lastCumulative ?? "");
+  if (state.lastPiece) {
+    state.seenIndices.add(0);
+    state.indexText.set(0, state.lastPiece);
+    state.tailStart = Math.max(0, state.committed.length - state.lastPiece.length);
   }
-  return { delta: next, committed: base + next, lastCumulative: next };
+  const index = state.seenIndices.size;
+  const userAgent =
+    opts.userAgent ?? (opts.cumulative !== false ? "Mozilla/5.0 (Linux; Android)" : "");
+  const { delta, state: next } = appendRecognitionFinal(state, piece, index, {
+    userAgent,
+    eventResultIndex: opts.eventResultIndex,
+  });
+  return { delta, committed: next.committed, lastCumulative: next.lastPiece };
 }
 
 /**
@@ -325,8 +630,16 @@ export function detectSilence(input = {}) {
   const levels = input.levels ?? [];
   const marks = input.speechMarks ?? [];
   const threshold = input.threshold ?? (levels.length ? calibrateSilenceThreshold(levels, input) : SILENCE_RMS);
-  const levelOpts = { ...input, threshold, ignoreTrailing: input.ignoreTrailing !== false };
-  const heard = levels.some((sample) => sample.rms >= SILENCE_RMS);
+  const levelOpts = {
+    ...input,
+    threshold,
+    ignoreTrailing: input.ignoreTrailing !== false,
+    hysteresis: input.hysteresis !== false,
+    adaptive: input.adaptive !== false,
+    smooth: input.smooth !== false,
+  };
+  const heardGate = Math.min(threshold, SILENCE_RMS * 1.6);
+  const heard = levels.some((sample) => sample.rms >= heardGate);
   if (levels.length && heard) return silenceFromLevels(levels, levelOpts);
   if (marks.length) return silenceFromMarks(marks, input);
   if (levels.length) return silenceFromLevels(levels, levelOpts);
@@ -376,8 +689,8 @@ export function startCapture(opts = {}) {
   let rapid = 0;
   let lastStart = 0;
   let lastInterim = "";
-  let lastCumulativeFinal = "";
-  let sessionCommitted = "";
+  let transcriptState = createRecognitionTranscriptState();
+  const userAgent = opts.userAgent ?? globalThis.navigator?.userAgent ?? "";
 
   if (AudioCtx) {
     try {
@@ -442,6 +755,7 @@ export function startCapture(opts = {}) {
       return;
     }
     recognition = session;
+    transcriptState = createRecognitionTranscriptState();
     session.lang = "ja-JP";
     session.interimResults = true;
     session.continuous = true;
@@ -453,14 +767,13 @@ export function startCapture(opts = {}) {
       for (let i = startIndex; i < results.length; i += 1) {
         const piece = results[i]?.[0]?.transcript ?? "";
         if (results[i]?.isFinal) {
-          const { delta, committed, lastCumulative } = recognitionFinalDelta(
-            sessionCommitted,
-            lastCumulativeFinal,
-            piece,
-          );
-          sessionCommitted = committed;
-          lastCumulativeFinal = lastCumulative;
-          if (delta) deliverTranscript({ text: delta, interim: false });
+          const { delta, state, full } = appendRecognitionFinal(transcriptState, piece, i, {
+            userAgent,
+            eventResultIndex: startIndex,
+          });
+          transcriptState = state;
+          if (full) deliverTranscript({ text: state.committed, interim: false, full: true });
+          else if (delta) deliverTranscript({ text: delta, interim: false });
           lastInterim = "";
         } else interim += piece;
       }
@@ -525,7 +838,7 @@ export function startCapture(opts = {}) {
     const pending = String(lastInterim || "").trim();
     if (!pending) return;
     lastInterim = "";
-    sessionCommitted += pending;
+    transcriptState.committed += pending;
     deliverTranscript({ text: pending, interim: false });
   }
 

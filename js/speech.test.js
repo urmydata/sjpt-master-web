@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  CALIBRATION_SKIP_MS,
   LONG_PAUSE_MS,
   RECOGNITION_END_TIMEOUT_MS,
+  SILENCE_THRESHOLD_CAP,
+  ambientRecordingHint,
+  appendRecognitionFinal,
   calibrateSilenceThreshold,
   createFillerTally,
+  createRecognitionTranscriptState,
   detectSilence,
   findFillers,
   micDeniedHelp,
@@ -367,6 +372,173 @@ test("stop() awaits onend and keeps interim text when Chrome has not finalized",
     ["七秒で止めた続き"],
   );
   assert.ok(RECOGNITION_END_TIMEOUT_MS >= 1000);
+});
+
+function jitterLevel(base, at, spread = 0.3) {
+  const factor = 1 + (Math.sin(at / 97) * spread);
+  return { rms: base * factor, at };
+}
+
+test("desktop finals at new indices keep repeated short phrases", () => {
+  let state = createRecognitionTranscriptState();
+  const desktop = { userAgent: "Mozilla/5.0 (Macintosh)" };
+  for (const [index, piece] of ["はい。", "はい。", "そうです。"].entries()) {
+    const step = appendRecognitionFinal(state, piece, index, desktop);
+    state = step.state;
+  }
+  assert.equal(state.committed, "はい。はい。そうです。");
+  state = createRecognitionTranscriptState();
+  for (const [index, piece] of ["そうです", "そうですね"].entries()) {
+    state = appendRecognitionFinal(state, piece, index, desktop).state;
+  }
+  assert.equal(state.committed, "そうですそうですね");
+});
+
+test("recognition session reset prevents cross-session dedupe", async () => {
+  const transcripts = [];
+  const instances = [];
+  class FakeRecognition {
+    constructor() {
+      instances.push(this);
+    }
+    start() {
+      queueMicrotask(() => {
+        this.onresult?.({
+          resultIndex: 0,
+          results: [{ 0: { transcript: "はい" }, isFinal: true, length: 1 }],
+        });
+        if (instances.length === 1) this.onend?.();
+      });
+    }
+    stop() {
+      this.onend?.();
+    }
+    abort() {
+      this.onend?.();
+    }
+  }
+  class FakeRecorder {
+    constructor() {
+      this.state = "recording";
+      this.mimeType = "audio/webm";
+    }
+    start() {}
+    stop() {
+      this.state = "inactive";
+      this.onstop?.();
+    }
+  }
+  const timers = [];
+  const handle = startCapture({
+    stream: { id: "mic" },
+    SpeechRecognition: FakeRecognition,
+    MediaRecorder: FakeRecorder,
+    AudioContext: class {
+      resume() {}
+      createMediaStreamSource() {
+        return { connect() {} };
+      }
+      createAnalyser() {
+        return { fftSize: 2048, getByteTimeDomainData() {} };
+      }
+      close() {}
+    },
+    scheduleLevel() {
+      return 0;
+    },
+    cancelLevel() {},
+    setTimeout(fn) {
+      timers.push(fn);
+      return timers.length;
+    },
+    clearTimeout() {},
+    onTranscript(info) {
+      if (!info.interim) transcripts.push(info.text);
+    },
+  });
+  await Promise.resolve();
+  assert.deepEqual(transcripts, ["はい"]);
+  instances[0].onend();
+  timers.shift()();
+  instances[1].start();
+  await Promise.resolve();
+  assert.deepEqual(transcripts, ["はい", "はい"]);
+  await handle.stop();
+});
+
+test("android cumulative finals merge revisions, overlaps, and NFKC width", () => {
+  const android = { userAgent: "Mozilla/5.0 (Linux; Android 13)" };
+  let state = createRecognitionTranscriptState();
+  for (const piece of ["今日は天気が", "今日の天気がいいです"]) {
+    const index = state.seenIndices.size;
+    state = appendRecognitionFinal(state, piece, index, android).state;
+  }
+  assert.equal(state.committed, "今日の天気がいいです");
+
+  state = createRecognitionTranscriptState();
+  for (const piece of ["私は学生です", "学生です趣味は旅行です"]) {
+    const index = state.seenIndices.size;
+    state = appendRecognitionFinal(state, piece, index, android).state;
+  }
+  assert.equal(state.committed, "私は学生です趣味は旅行です");
+
+  state = createRecognitionTranscriptState();
+  for (const piece of ["ＳＮＳを", "SNSを使います"]) {
+    const index = state.seenIndices.size;
+    state = appendRecognitionFinal(state, piece, index, android).state;
+  }
+  assert.equal(state.committed, "SNSを使います");
+});
+
+test("jittery calibration still detects a mid-answer pause", () => {
+  const levels = [];
+  for (let at = 0; at <= 600; at += 1000 / 60) levels.push(jitterLevel(0.03, at));
+  for (let at = 1000; at <= 9000; at += 1000 / 60) levels.push(jitterLevel(0.18, at));
+  for (let at = 12000; at <= 16000; at += 1000 / 60) levels.push({ rms: 0.004, at });
+  for (let at = 16100; at <= 20000; at += 1000 / 60) levels.push(jitterLevel(0.18, at));
+  const threshold = calibrateSilenceThreshold(levels);
+  assert.ok(threshold > 0.0324);
+  const pauses = detectSilence({ levels, endAt: 20000 });
+  assert.equal(pauses.longPauses, 1);
+  assert.ok(pauses.pauseMs[0] >= LONG_PAUSE_MS - 500);
+});
+
+test("background chatter lets a sustained level drop count as a pause", () => {
+  const levels = [];
+  for (let t = 0; t < 8000; t += 120) levels.push({ rms: 0.08 + Math.sin(t / 400) * 0.01, at: t });
+  for (let t = 8000; t < 12500; t += 120) levels.push({ rms: 0.028 + Math.sin(t / 200) * 0.004, at: t });
+  for (let t = 12500; t < 15000; t += 120) levels.push({ rms: 0.09, at: t });
+  const pauses = detectSilence({ levels, endAt: 15000 });
+  assert.equal(pauses.longPauses, 1);
+  assert.ok(pauses.pauseMs[0] >= LONG_PAUSE_MS - 700);
+});
+
+test("start beep echo cannot push the calibrated threshold too high", () => {
+  const levels = [{ rms: 0.42, at: 50 }, { rms: 0.38, at: 120 }, { rms: 0.03, at: 250 }];
+  for (let at = 300; at <= 700; at += 40) levels.push(jitterLevel(0.03, at));
+  const threshold = calibrateSilenceThreshold(levels);
+  assert.ok(threshold <= SILENCE_THRESHOLD_CAP);
+  assert.ok(threshold < 0.4);
+  assert.ok(CALIBRATION_SKIP_MS >= 150);
+});
+
+test("glued distinctive fillers are counted without false positives", () => {
+  assert.deepEqual(findFillers("えーと私は"), ["えーと"]);
+  assert.deepEqual(findFillers("あのーすみません"), ["あのー"]);
+  assert.deepEqual(findFillers("えー本当ですか"), ["えー"]);
+  assert.deepEqual(findFillers("まあまあです"), []);
+  assert.deepEqual(findFillers("あの人は"), []);
+  assert.deepEqual(findFillers("その本"), []);
+  assert.deepEqual(findFillers("ケーキ"), []);
+  assert.deepEqual(findFillers("えいが"), []);
+  assert.deepEqual(findFillers("えき"), []);
+});
+
+test("ambient recording hint is Korean and concise for narrow viewports", () => {
+  const hint = ambientRecordingHint();
+  assert.match(hint, /주변 대화/);
+  assert.match(hint, /조용한/);
+  assert.ok(hint.length < 80);
 });
 
 test("recognition restarts after an early end, and a network error does not", async () => {
