@@ -103,6 +103,23 @@ function harness(part, overrides = {}) {
     startCapture(captureOptions) {
       captures += 1;
       overrides.onCapture?.(captureOptions);
+      queueMicrotask(async () => {
+        try {
+          const stream = captureOptions.openStream
+            ? await captureOptions.openStream()
+            : { getTracks: () => [{ stop() {}, label: "fake-mic" }] };
+          captureOptions.onStreamReady?.(stream);
+          captureOptions.onAudioReady?.({ source: "test", ms: 0 });
+        } catch (error) {
+          const type = error instanceof MicDeniedError || error?.name === "NotAllowedError"
+            ? "not-allowed"
+            : "recorder";
+          captureOptions.onError?.({
+            type,
+            message: type === "not-allowed" ? recognitionNetworkHelp() : String(error?.message || error),
+          });
+        }
+      });
       const result = overrides.captureResult ?? {
         blob: new Blob(["audio"], { type: "audio/webm" }),
         elapsedMs: 1000,
@@ -306,7 +323,8 @@ test("skipping the prompt starts the answer without waiting for speech", async (
   await settle();
   clock.advance(LIMITS[2].prep_sec * 1000);
   await settle();
-  assert.equal(session.getState().phase, "recording");
+  await settle();
+  assert.equal(["warming", "recording"].includes(session.getState().phase), true);
   assert.equal(mics.length, 1);
   held.release?.();
   session.dispose();
@@ -355,6 +373,7 @@ test("a denied microphone explains the Chrome lock and falls back to text", asyn
   });
   session.start();
   await settle();
+  await settle();
   assert.equal(session.getState().mic, "denied");
   assert.match(session.getState().micHelp, /자물쇠/);
   assert.match(session.getState().micHelp, /새로고침/);
@@ -375,6 +394,7 @@ test("a missing microphone uses the unavailable help, not the lock-icon steps", 
   });
   session.start();
   await settle();
+  await settle();
   assert.equal(session.getState().mic, "unsupported");
   assert.match(session.getState().micHelp, /마이크가 연결/);
   assert.equal(session.getState().micHelp.includes("자물쇠"), false);
@@ -388,6 +408,10 @@ test("stopping mid-utterance keeps interim text in the graded attempt", async ()
     warmup() {},
     startCapture(captureOptions) {
       onTranscript = captureOptions.onTranscript;
+      queueMicrotask(() => {
+        captureOptions.onStreamReady?.({ getTracks: () => [{ stop() {} }] });
+        captureOptions.onAudioReady?.({ source: "test", ms: 0 });
+      });
       return {
         async stop() {
           await new Promise((resolve) => setImmediate(resolve));
@@ -710,6 +734,7 @@ test("interim-only fillers survive a full transcript revision during capture", a
       class FakeRecognition {
         start() {
           queueMicrotask(() => {
+            this.onaudiostart?.();
             captureOptions.onTranscript?.({ text: "えーと", interim: true, resultIndex: 0 });
             captureOptions.onTranscript?.({
               text: "図書館です。",

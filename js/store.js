@@ -127,7 +127,15 @@ export function patchHistory(state, predicate, patch, storage = defaultStorage()
  * audio_id) are JSON-safe. The blob itself is not stored here.
  * @param {object} input
  */
-export function historyRecord({ question, grade, transcript, timestamp = Date.now(), ai = null, audioId = null }) {
+export function historyRecord({
+  question,
+  grade,
+  transcript,
+  timestamp = Date.now(),
+  ai = null,
+  audioId = null,
+  recognitionDiagnostics = null,
+}) {
   const text = String(transcript ?? "");
   const score = Number(grade?.total);
   const record = {
@@ -155,6 +163,7 @@ export function historyRecord({ question, grade, transcript, timestamp = Date.no
     record.grammar_warning = grade.grammar_warning ?? null;
   }
   if (ai) record.ai = ai;
+  if (recognitionDiagnostics) record.recognition_diagnostics = recognitionDiagnostics;
   return record;
 }
 

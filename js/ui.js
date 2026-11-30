@@ -11,6 +11,9 @@
  */
 
 import * as aiApi from "./ai.js?v=__BUILD_SHA__";
+import { BUILD_SHA } from "./build.js?v=__BUILD_SHA__";
+import { formatRecognitionDiagnostics } from "./recognition-diagnostics.js?v=__BUILD_SHA__";
+import { createVersionChecker } from "./version-check.js?v=__BUILD_SHA__";
 import { LEVELS, PART_META, loadQuestions, questionsByPart } from "./content.js?v=__BUILD_SHA__";
 import { createExamRecord, createExamRun, emptyExamItem } from "./exam.js?v=__BUILD_SHA__";
 import {
@@ -75,6 +78,7 @@ import {
   transcriptPieces,
 } from "./views/report.js?v=__BUILD_SHA__";
 import { renderExamReport, renderExamRun, renderExamSetup } from "./views/exam.js?v=__BUILD_SHA__";
+import { resultTranscriptMode, sessionRecognitionAlert, sessionTranscriptView } from "./views/session-chrome.js?v=__BUILD_SHA__";
 import { disposeExprDrill, renderExpressionsScreen } from "./views/expressions.js?v=__BUILD_SHA__";
 import { expressionLinks } from "./expressions-link.js?v=__BUILD_SHA__";
 import { loadExpressions } from "./expressions.js?v=__BUILD_SHA__";
@@ -145,6 +149,15 @@ export function boot(doc = document) {
   const root = doc.getElementById("app");
   if (!root) return;
   const render = () => paint(root);
+  const versionChecker = createVersionChecker({
+    onBanner: () => showVersionBanner(doc),
+  });
+  const scheduleVersionCheck = () => {
+    void versionChecker.check();
+  };
+  window.addEventListener("visibilitychange", () => {
+    if (!doc.hidden) scheduleVersionCheck();
+  });
   window.addEventListener("hashchange", () => {
     focusAfter = null;
     settingsNote = "";
@@ -160,6 +173,7 @@ export function boot(doc = document) {
     }
     if (matchRoute(location.hash).name !== "exam-report") examRulesFor = "";
     if (!location.hash.startsWith("#/practice/")) releasePractice();
+    scheduleVersionCheck();
     render();
   });
   window.addEventListener("beforeunload", (event) => {
@@ -169,7 +183,27 @@ export function boot(doc = document) {
     }
   });
   render();
+  scheduleVersionCheck();
   warmTokenizerInBackground();
+}
+
+function showVersionBanner(doc = document) {
+  if (doc.getElementById("version-banner")) return;
+  const node = h("div", {
+    id: "version-banner",
+    class: "version-banner",
+    role: "status",
+  }, [
+    "새 버전이 있어요 · ",
+    h("button", {
+      type: "button",
+      class: "linkish",
+      onclick: () => {
+        location.reload();
+      },
+    }, ["새로고침"]),
+  ]);
+  doc.body?.append(node);
 }
 
 function warmTokenizerInBackground() {
@@ -709,7 +743,15 @@ function mountSession(session, question, profile) {
   caption.setAttribute("aria-live", "polite");
   const clock = h("strong", { class: "timer-clock" }, ["–"]);
   const budget = h("p", { class: "muted timer-budget" }, [""]);
-  const transcript = h("p", { class: "transcript", lang: "ja" }, ["아직 받아쓴 문장이 없습니다."]);
+  const transcriptBody = h("span", { class: "transcript-committed" }, [""]);
+  const transcriptInterim = h("span", { class: "interim" }, [""]);
+  const transcript = h("p", { class: "transcript", lang: "ja" }, [transcriptBody, transcriptInterim]);
+  const recognitionAlert = h("p", {
+    class: "alert recognition-alert",
+    role: "alert",
+    hidden: true,
+  }, [""]);
+  const diagnosticsSlot = h("div", { class: "recognition-diagnostics-slot" });
   const mic = h("div", { class: "mic-box" });
   const startBtn = h("button", { type: "button", onclick: () => void session.start() }, ["시작"]);
   const stopBtn = h("button", { type: "button", class: "secondary", onclick: () => void session.stop() }, ["중지"]);
@@ -723,8 +765,24 @@ function mountSession(session, question, profile) {
     clock.textContent = model.clock;
     clock.classList.toggle("is-static", !model.counting);
     budget.textContent = model.budget;
-    const said = String(state.transcript || "").trim();
-    transcript.textContent = said || "아직 받아쓴 문장이 없습니다.";
+    const transcriptView = sessionTranscriptView(state);
+    transcriptBody.textContent = transcriptView.committed;
+    if (transcriptView.showInterim) {
+      transcriptInterim.hidden = false;
+      transcriptInterim.textContent = transcriptView.interim;
+    } else {
+      transcriptInterim.hidden = true;
+      transcriptInterim.textContent = "";
+    }
+    const alert = sessionRecognitionAlert(state);
+    if (alert) {
+      recognitionAlert.hidden = false;
+      recognitionAlert.textContent = alert.message;
+    } else {
+      recognitionAlert.hidden = true;
+      recognitionAlert.textContent = "";
+    }
+    diagnosticsSlot.replaceChildren(renderRecognitionDiagnostics(state.recognitionDiagnostics, { open: state.phase === "recording" }));
     const micKey = `${state.mic}\n${state.micHelp}`;
     if (micKey !== seenMic) {
       seenMic = micKey;
@@ -752,6 +810,8 @@ function mountSession(session, question, profile) {
     h("div", { class: "timer" }, [caption, clock, budget]),
     h("h3", {}, ["받아쓰기"]),
     transcript,
+    recognitionAlert,
+    diagnosticsSlot,
     mic,
     h("div", { class: "row session-main-actions" }, [startBtn, stopBtn, gradeBtn]),
     flowActions,
@@ -859,6 +919,9 @@ async function completePractice(question) {
       timestamp,
       ai: { pending: true, llm: profile.ai_enabled === true },
       audioId,
+      recognitionDiagnostics: attempt?.recognitionDiagnostics
+        ?? lastSession?.recognitionDiagnostics
+        ?? null,
     });
     if (blob && audioId) {
       recordings.set(audioId, blob);
@@ -967,8 +1030,15 @@ function renderResult(bank) {
     h("div", { "data-result-expr": "1" }),
     h("section", { class: "card" }, [
       h("h3", {}, ["받아쓰기"]),
-      renderTranscript(item.transcript, findings),
+      renderTranscript(item.transcript, findings, {
+        audioId: item.audio_id,
+        errorCode: item.recognition_diagnostics?.lastErrorCode || "",
+        textInputEnabled: profile.text_input_mode === true,
+        practiceHref: `#/practice/${item.question_id}`,
+        settingsHref: "#/settings",
+      }),
       renderFindingList(item.transcript, findings),
+      renderRecognitionDiagnostics(item.recognition_diagnostics, { open: false }),
     ]),
     renderAiCard(item.ai, item.transcript),
     question ? renderModelAnswers(question, profile.tts_rate) : null,
@@ -1061,12 +1131,64 @@ function chipBlock(title, items, tone) {
   ]);
 }
 
-function renderTranscript(text, findings) {
-  if (!String(text || "").trim()) return h("p", { class: "muted" }, ["받아쓴 문장이 없습니다."]);
-  const pieces = transcriptPieces(text, findings);
+function renderTranscript(text, findings, options = {}) {
+  const mode = resultTranscriptMode(text, options);
+  if (mode.kind === "empty") return h("p", { class: "muted" }, ["받아쓴 문장이 없습니다."]);
+  if (mode.kind === "audio-only") {
+    const codeBit = mode.errorCode ? ` (코드: ${mode.errorCode})` : "";
+    const link = mode.textInputEnabled
+      ? h("a", { class: "button secondary", href: mode.practiceHref }, ["텍스트로 다시 연습"])
+      : h("a", { href: mode.settingsHref }, ["설정에서 텍스트 입력 켜기"]);
+    return h("div", { class: "transcript-audio-only" }, [
+      h("p", { class: "alert", role: "status" }, [`음성은 녹음됐지만 문자로 변환되지 않았어요${codeBit}`]),
+      h("p", {}, [link]),
+    ]);
+  }
+  const pieces = transcriptPieces(mode.text, findings);
   return h("p", { class: "transcript", lang: "ja" }, pieces.map((piece) => (
     piece.mark ? h("mark", {}, [piece.text]) : piece.text
   )));
+}
+
+function renderRecognitionDiagnostics(diagnostics, options = {}) {
+  if (!diagnostics) return null;
+  const summary = formatRecognitionDiagnostics(diagnostics);
+  const details = h("details", { class: "recognition-diagnostics", open: options.open === true }, [
+    h("summary", {}, ["음성 인식 진단"]),
+    h("p", { class: "muted diagnostics-line" }, [summary]),
+    h("button", {
+      type: "button",
+      class: "secondary",
+      onclick: () => {
+        void copyDiagnostics(summary);
+      },
+    }, ["복사"]),
+  ]);
+  return details;
+}
+
+async function copyDiagnostics(text) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return;
+    }
+  } catch {
+    /* fall through */
+  }
+  try {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.left = "-9999px";
+    document.body.append(area);
+    area.select();
+    document.execCommand("copy");
+    area.remove();
+  } catch {
+    /* copying is best-effort */
+  }
 }
 
 function renderFindingList(text, findings) {
@@ -1899,14 +2021,37 @@ function onExamPhase(info) {
   if (info.live && examPaintedKey === key) {
     const clock = document.querySelector("[data-exam-clock]");
     const caption = document.querySelector("[data-exam-caption]");
-    const transcript = document.querySelector("[data-exam-transcript]");
     const model = timerModel(info.sessionState || {}, info.question || { timing: {} });
     if (clock) clock.textContent = info.phase === "listening" ? "–" : model.clock;
     if (caption) {
       caption.textContent = info.phase === "preparing" ? "준비" : info.phase === "recording" ? "답변" : "질문을 읽는 중";
     }
-    if (transcript) {
-      transcript.textContent = info.sessionState?.transcript || info.sessionState?.interim || "받아쓰는 중…";
+    const committed = document.querySelector("[data-exam-transcript-committed]");
+    const interim = document.querySelector("[data-exam-transcript-interim]");
+    const recognitionAlert = document.querySelector("[data-exam-recognition-alert]");
+  const view = sessionTranscriptView(info.sessionState || {});
+    const waiting = info.phase === "recording" && view.placeholder;
+    if (committed) {
+      committed.textContent = waiting ? "받아쓰는 중…" : (view.committed || "받아쓰는 중…");
+    }
+    if (interim) {
+      if (view.showInterim) {
+        interim.hidden = false;
+        interim.textContent = view.interim;
+      } else {
+        interim.hidden = true;
+        interim.textContent = "";
+      }
+    }
+    const alert = sessionRecognitionAlert(info.sessionState || {});
+    if (recognitionAlert) {
+      if (alert) {
+        recognitionAlert.hidden = false;
+        recognitionAlert.textContent = alert.message;
+      } else {
+        recognitionAlert.hidden = true;
+        recognitionAlert.textContent = "";
+      }
     }
     return;
   }

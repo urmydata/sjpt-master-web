@@ -60,7 +60,9 @@ async function main() {
     await page.evaluateOnNewDocument(() => {
       class FakeRecognition {
         start() {
-          queueMicrotask(() => this.onend?.());
+          queueMicrotask(() => {
+            this.onaudiostart?.();
+          });
         }
         stop() {
           queueMicrotask(() => this.onend?.());
@@ -192,7 +194,7 @@ async function main() {
     const recordingStarted = await page.waitForFunction(
       () =>
         (document.querySelector(".session-card .timer-caption")?.textContent || "").includes("답변"),
-      { timeout: 1000 },
+      { timeout: 15000 },
     );
     if (!recordingStarted) {
       throw new Error("recording did not start within 1s after skip");

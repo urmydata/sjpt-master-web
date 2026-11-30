@@ -32,6 +32,7 @@ const PHASE_LABELS = {
   idle: "대기",
   listening: "질문 듣는 중",
   preparing: "준비",
+  warming: "마이크 준비 중…",
   recording: "답변",
   done: "완료",
 };

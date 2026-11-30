@@ -337,6 +337,59 @@ ruby rt { font-size: 0.45em; color: var(--muted); }
   font-size: 0.95rem;
 }
 
+.transcript .interim,
+[data-exam-transcript] .interim {
+  color: var(--muted);
+}
+
+.recognition-alert {
+  margin: 0.35rem 0 0.75rem;
+  font-size: 0.95rem;
+}
+
+.recognition-diagnostics {
+  margin: 0.35rem 0 0.75rem;
+  font-size: 0.85rem;
+}
+
+.recognition-diagnostics .diagnostics-line {
+  word-break: break-word;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+}
+
+.version-banner {
+  position: fixed;
+  left: 50%;
+  bottom: 1rem;
+  transform: translateX(-50%);
+  z-index: 20;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+  border: 1px solid var(--warn-line);
+  border-radius: 999px;
+  padding: 0.45rem 0.9rem;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
+  max-width: min(92vw, 420px);
+  text-align: center;
+  font-size: 0.92rem;
+}
+
+.version-banner .linkish {
+  background: none;
+  border: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+}
+
+.transcript-audio-only .alert {
+  margin-bottom: 0.75rem;
+}
+
 .timer {
   background: var(--soft);
   border-radius: 14px;
