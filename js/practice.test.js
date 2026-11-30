@@ -402,7 +402,7 @@ test("stopping mid-utterance keeps interim text in the graded attempt", async ()
   await settle();
   clock.advance(LIMITS[3].prep_sec * 1000);
   await settle();
-  onTranscript?.({ text: "七秒で止めたフレーズ", interim: true });
+  onTranscript?.({ text: "七秒で止めたフレーズ", interim: true, resultIndex: 0 });
   assert.equal(session.getState().interim, "七秒で止めたフレーズ");
   const attempt = await session.stop();
   assert.equal(attempt.transcript, "七秒で止めたフレーズ");
@@ -420,8 +420,13 @@ test("a recognition network error keeps the recording and reports fillers and a 
     warmup() {},
     onCapture({ onError, onTranscript }) {
       onError({ type: "network", message: recognitionNetworkHelp() });
-      onTranscript({ text: "えーと、あのー", interim: true });
-      onTranscript({ text: "えーと、図書館です。", interim: false });
+      onTranscript({ text: "えーと、あのー", interim: true, resultIndex: 0 });
+      onTranscript({
+        text: "えーと、図書館です。",
+        interim: false,
+        resultIndex: 0,
+        slotText: "えーと、図書館です。",
+      });
     },
     captureResult: {
       blob: new Blob(["audio"], { type: "audio/webm" }),
@@ -439,7 +444,7 @@ test("a recognition network error keeps the recording and reports fillers and a 
   await settle();
   const attempt = session.finish();
   assert.equal(attempt.transcript, "えーと、図書館です。");
-  assert.deepEqual(attempt.fillers, ["あのー", "えーと"]);
+  assert.deepEqual(attempt.fillers, ["えーと", "あのー"]);
   assert.equal(attempt.silence.longPauses, 1);
   assert.ok(attempt.silence.pauseMs[0] >= 2500);
   assert.equal(attempt.audio.durationMs, 4200);
@@ -455,8 +460,18 @@ test("desktop path keeps one filler when an earlier index finalizes first", asyn
     onCapture({ onTranscript }) {
       onTranscript({ text: "私は", interim: true, resultIndex: 0 });
       onTranscript({ text: "えーと", interim: true, resultIndex: 1 });
-      onTranscript({ text: "私は学生です", interim: false, resultIndex: 0 });
-      onTranscript({ text: "えーと、図書館です", interim: false, resultIndex: 1 });
+      onTranscript({
+        text: "私は学生です",
+        interim: false,
+        resultIndex: 0,
+        slotText: "私は学生です",
+      });
+      onTranscript({
+        text: "えーと、図書館です",
+        interim: false,
+        resultIndex: 1,
+        slotText: "えーと、図書館です",
+      });
     },
     captureResult: {
       blob: new Blob(["audio"], { type: "audio/webm" }),
@@ -487,8 +502,14 @@ test("android path keeps one filler when a revision final arrives mid utterance"
         interim: false,
         full: true,
         resultIndex: 0,
+        slotText: "今日はあとえーと、図書館です",
       });
-      onTranscript({ text: "えーと、図書館です", interim: false, resultIndex: 1 });
+      onTranscript({
+        text: "えーと、図書館です",
+        interim: false,
+        resultIndex: 1,
+        slotText: "えーと、図書館です",
+      });
     },
     captureResult: {
       blob: new Blob(["audio"], { type: "audio/webm" }),
@@ -508,6 +529,95 @@ test("android path keeps one filler when a revision final arrives mid utterance"
   session.dispose();
 });
 
+test("joined interim display lists every in-flight recognition slot", async () => {
+  const { session, clock } = harness(2, {
+    warmup() {},
+    onCapture({ onTranscript }) {
+      onTranscript({ text: "私は", interim: true, resultIndex: 0 });
+      onTranscript({ text: "えーと", interim: true, resultIndex: 1 });
+    },
+    captureResult: {
+      blob: new Blob(["audio"], { type: "audio/webm" }),
+      elapsedMs: 2000,
+      levels: [],
+    },
+  });
+  session.start();
+  await settle();
+  clock.advance(LIMITS[2].prep_sec * 1000);
+  await settle();
+  clock.advance(500);
+  await settle();
+  assert.equal(session.getState().interim, "私はえーと");
+  session.dispose();
+});
+
+test("stopping mid-interim counts an interim-only filler once", async () => {
+  let onTranscript = null;
+  const { session, clock } = harness(2, {
+    warmup() {},
+    onCapture(captureOptions) {
+      onTranscript = captureOptions.onTranscript;
+    },
+    captureResult: {
+      blob: new Blob(["audio"], { type: "audio/webm" }),
+      elapsedMs: 2000,
+      levels: [],
+    },
+  });
+  session.start();
+  await settle();
+  clock.advance(LIMITS[2].prep_sec * 1000);
+  await settle();
+  onTranscript?.({ text: "えーと", interim: true, resultIndex: 0 });
+  onTranscript?.({
+    text: "えーと",
+    interim: false,
+    resultIndex: 0,
+    slotText: "えーと",
+    flush: true,
+  });
+  clock.advance(LIMITS[2].answer_sec * 1000);
+  await settle();
+  const attempt = session.finish();
+  assert.deepEqual(attempt.fillers, ["えーと"]);
+  session.dispose();
+});
+
+test("desktop path counts repeated fillers in separate finals", async () => {
+  const { session, clock } = harness(2, {
+    warmup() {},
+    onCapture({ onTranscript }) {
+      onTranscript({
+        text: "えーと、図書館です。",
+        interim: false,
+        resultIndex: 0,
+        slotText: "えーと、図書館です。",
+      });
+      onTranscript({
+        text: "えーと、駅です。",
+        interim: false,
+        resultIndex: 1,
+        slotText: "えーと、駅です。",
+      });
+    },
+    captureResult: {
+      blob: new Blob(["audio"], { type: "audio/webm" }),
+      elapsedMs: 3500,
+      levels: [],
+    },
+  });
+  session.start();
+  await settle();
+  clock.advance(LIMITS[2].prep_sec * 1000);
+  await settle();
+  clock.advance(LIMITS[2].answer_sec * 1000);
+  await settle();
+  const attempt = session.finish();
+  assert.deepEqual(attempt.fillers, ["えーと", "えーと"]);
+  session.dispose();
+});
+
 test("interim-only fillers survive a full transcript revision during capture", async () => {
   const { session, clock } = harness(2, {
     warmup() {},
@@ -516,12 +626,18 @@ test("interim-only fillers survive a full transcript revision during capture", a
         start() {
           queueMicrotask(() => {
             captureOptions.onTranscript?.({ text: "えーと", interim: true, resultIndex: 0 });
-            captureOptions.onTranscript?.({ text: "図書館です。", interim: false, resultIndex: 0 });
+            captureOptions.onTranscript?.({
+              text: "図書館です。",
+              interim: false,
+              resultIndex: 0,
+              slotText: "図書館です。",
+            });
             captureOptions.onTranscript?.({
               text: "私は図書館に行きました。",
               interim: false,
               full: true,
               resultIndex: 0,
+              slotText: "私は図書館に行きました。",
             });
           });
         }

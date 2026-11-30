@@ -8,6 +8,7 @@ import {
   appendRecognitionFinal,
   calibrateSilenceThreshold,
   createFillerTally,
+  fillersFromSlot,
   createRecognitionTranscriptState,
   detectSilence,
   findFillers,
@@ -57,11 +58,11 @@ test("filler scan keeps elongated あの and ignores the determiner", () => {
   assert.deepEqual(findFillers("ええと、んー、えー"), ["ええと", "んー", "えー"]);
   assert.deepEqual(findFillers("まあまあです"), []);
   const tally = createFillerTally();
-  tally.pushInterim("えーと");
-  tally.pushInterim("えーと");
-  tally.pushInterim("えーと、あのー");
-  tally.pushFinal("えーと、図書館です。");
-  assert.deepEqual(tally.list(), ["あのー", "えーと"]);
+  tally.recordInterim("えーと", 0);
+  tally.recordInterim("えーと", 0);
+  tally.recordInterim("えーと、あのー", 0);
+  tally.recordSlotFinal("えーと、図書館です。", 0);
+  assert.deepEqual(tally.list(), ["えーと", "あのー"]);
 });
 
 test("silence of 2.5s or more is counted from levels, otherwise from recognition gaps", () => {
@@ -288,7 +289,7 @@ test("capture runs ja-JP recognition with interim text and records the stream", 
   });
   assert.deepEqual(transcripts, [
     { text: "えーと", interim: true, resultIndex: 0 },
-    { text: "図書館です。", interim: false, resultIndex: 0 },
+    { text: "図書館です。", interim: false, resultIndex: 0, slotText: "図書館です。" },
   ]);
   sampleValue = 200;
   jobs.shift()();
@@ -366,10 +367,12 @@ test("stop() awaits onend and keeps interim text when Chrome has not finalized",
   const stopped = await handle.stop();
   assert.equal(instances[0].stopped, true);
   assert.ok(stopped.blob);
-  assert.deepEqual(
-    transcripts.filter((entry) => !entry.interim).map((entry) => entry.text),
-    ["七秒で止めた続き"],
-  );
+  const finals = transcripts.filter((entry) => !entry.interim);
+  assert.equal(finals.length, 1);
+  assert.equal(finals[0].text, "七秒で止めた続き");
+  assert.equal(finals[0].resultIndex, 0);
+  assert.equal(finals[0].slotText, "七秒で止めた続き");
+  assert.equal(finals[0].flush, true);
   assert.ok(RECOGNITION_END_TIMEOUT_MS >= 1000);
 });
 
@@ -452,7 +455,8 @@ test("recognition session reset prevents cross-session dedupe", async () => {
     },
     clearTimeout() {},
     onTranscript(info) {
-      if (!info.interim) transcripts.push(info.text);
+      if (info?.recognitionSession || info?.interim) return;
+      transcripts.push(info.text);
     },
   });
   await Promise.resolve();
@@ -576,59 +580,70 @@ test("relisted identical final at same index is a no-op", () => {
   assert.equal(step.state.committed, snapshot);
 });
 
-test("filler tally counts only newly added text on full merges", () => {
+test("fillersFromSlot merges final tokens with interim-only extras", () => {
+  const max = new Map([
+    ["えーと", 1],
+    ["あのー", 1],
+  ]);
+  assert.deepEqual(fillersFromSlot("えーと、図書館です。", max), ["えーと", "あのー"]);
+  assert.deepEqual(fillersFromSlot(null, max), ["えーと", "あのー"]);
+});
+
+test("filler tally replaces slot text on same-index revision", () => {
   const tally = createFillerTally();
-  tally.pushFinal("えーと", 0, "えーと");
-  tally.pushFinal("えーとあのーすみません", 0, "あのーすみません");
+  tally.recordSlotFinal("えーと", 0);
+  tally.recordSlotFinal("えーとあのーすみません", 0);
   assert.deepEqual(tally.list(), ["えーと", "あのー"]);
 });
 
-test("filler tally skips empty delta on full replace", () => {
+test("filler tally keeps interim-only fillers when a final drops them", () => {
   const tally = createFillerTally();
-  tally.pushFinal("えーと", 0, "えーと");
-  tally.pushFinal("図書館です", 0, "");
+  tally.recordInterim("えーと", 0);
+  tally.recordSlotFinal("図書館です。", 0);
+  assert.deepEqual(tally.list(), ["えーと"]);
+  tally.recordSlotFinal("えーと、図書館です。", 0);
   assert.deepEqual(tally.list(), ["えーと"]);
 });
 
-test("filler tally syncs once after same-index revision", () => {
+test("filler tally keeps a later index while an earlier index finalizes", () => {
   const tally = createFillerTally();
-  tally.pushFinal("あのー、駅に", 0, "あのー、駅に");
-  tally.syncFinal("あのー、駅まで行きました");
-  assert.deepEqual(tally.list(), ["あのー"]);
-});
-
-test("filler tally keeps interim-only fillers across syncFinal", () => {
-  const tally = createFillerTally();
-  tally.pushInterim("えーと");
-  tally.pushFinal("図書館です。");
-  tally.syncFinal("私は図書館に行きました。");
+  tally.recordInterim("私は", 0);
+  tally.recordInterim("えーと", 1);
+  tally.recordSlotFinal("私は学生です", 0);
+  tally.recordSlotFinal("えーと、図書館です", 1);
   assert.deepEqual(tally.list(), ["えーと"]);
 });
 
-test("filler tally does not drop a later index pending when an earlier index finalizes", () => {
+test("filler tally counts a repeated filler across separate finals", () => {
   const tally = createFillerTally();
-  tally.pushInterim("私は", 0);
-  tally.pushInterim("えーと", 1);
-  tally.pushFinal("私は学生です", 0);
-  tally.pushFinal("えーと、図書館です", 1);
+  tally.recordSlotFinal("えーと、図書館です。", 0);
+  tally.recordSlotFinal("えーと、駅です。", 1);
+  assert.deepEqual(tally.list(), ["えーと", "えーと"]);
+});
+
+test("filler tally counts repeated fillers across recognition sessions", () => {
+  const tally = createFillerTally();
+  tally.recordSlotFinal("えーと、A", 0);
+  tally.beginSession();
+  tally.recordSlotFinal("えーと、B", 0);
+  assert.deepEqual(tally.list(), ["えーと", "えーと"]);
+});
+
+test("filler tally skips a slot whose final is contained in an earlier slot", () => {
+  const tally = createFillerTally();
+  tally.recordSlotFinal("今日はあとえーと、図書館です", 0);
+  tally.recordSlotFinal("えーと、図書館です", 1);
   assert.deepEqual(tally.list(), ["えーと"]);
 });
 
-test("pushFinal skips fillers already recorded by syncFinal", () => {
+test("joinedInterimText concatenates every in-flight slot", () => {
   const tally = createFillerTally();
-  tally.pushInterim("えーと", 1);
-  tally.syncFinal("今日はえーと、図書館です");
-  tally.pushFinal("えーと、図書館です", 1);
-  assert.deepEqual(tally.list(), ["えーと"]);
-});
-
-test("same-index revision counts a restored filler once after syncFinal", () => {
-  const tally = createFillerTally();
-  tally.pushInterim("えーと", 0);
-  tally.pushFinal("図書館です。", 0);
-  assert.deepEqual(tally.list(), ["えーと"]);
-  tally.syncFinal("えーと、図書館です。");
-  assert.deepEqual(tally.list(), ["えーと"]);
+  tally.recordInterim("私は", 0);
+  tally.recordInterim("えーと", 1);
+  tally.recordInterim("旅行が", 2);
+  assert.equal(tally.joinedInterimText(), "私はえーと旅行が");
+  tally.recordSlotFinal("私は学生です", 0);
+  assert.equal(tally.joinedInterimText(), "えーと旅行が");
 });
 
 test("older index relist extension publishes full transcript", () => {

@@ -191,14 +191,19 @@ export function createPracticeSession(question, options = {}) {
     if (closed || state.phase !== "recording") return;
     const origin = answerStartedAt ?? deps.now();
     speechMarks.push(Math.max(0, deps.now() - origin));
-    const resultIndex = Number.isFinite(info?.resultIndex) ? info.resultIndex : 0;
-    if (info?.interim) {
-      tally.pushInterim(info.text, resultIndex);
-      if (!transcriptLocked) publish({ interim: info.text || "" }, { force: true });
+    if (info?.recognitionSession) {
+      tally.beginSession();
       return;
     }
-    if (info?.full) tally.syncFinal(info?.text);
-    else tally.pushFinal(info?.text, resultIndex);
+    const resultIndex = info?.resultIndex;
+    if (info?.interim) {
+      if (!Number.isFinite(resultIndex)) return;
+      tally.recordInterim(info.text, resultIndex);
+      if (!transcriptLocked) publish({ interim: tally.joinedInterimText() }, { force: true });
+      return;
+    }
+    if (!Number.isFinite(resultIndex)) return;
+    tally.recordSlotFinal(info.slotText ?? info.text, resultIndex);
     if (transcriptLocked) {
       publish({ interim: "" }, { force: true });
       return;
@@ -303,7 +308,6 @@ export function createPracticeSession(question, options = {}) {
       ? detectSilence({ levels: usedLevels, speechMarks, endAt: elapsedMs })
       : { longPauses: 0, pauseMs: [] };
     const blob = result?.blob ?? null;
-    tally.flushPending();
     const attempt = {
       question,
       transcript: String(`${state.transcript || ""}${state.interim || ""}`).trim(),

@@ -207,100 +207,118 @@ export function findFillers(text) {
     .map((hit) => hit.token);
 }
 
+/** @param {string[]} tokens */
+function countFillerMultiset(tokens) {
+  /** @type {Map<string, number>} */
+  const map = new Map();
+  for (const token of tokens) {
+    map.set(token, (map.get(token) ?? 0) + 1);
+  }
+  return map;
+}
+
 /**
- * Counts fillers seen in interim hypotheses without counting the same token
- * once per partial result. Tokens that fall out of the hypothesis are kept.
+ * Filler tokens attributed to one recognition result slot from its committed
+ * final text and the per-type maxima observed in interim hypotheses.
+ * @param {string | null} finalText Latest committed text for the slot, or null if none yet
+ * @param {Map<string, number>} maxInterimCounts Per-type max filler counts from interims
+ * @returns {string[]}
+ */
+export function fillersFromSlot(finalText, maxInterimCounts) {
+  const maxMap = maxInterimCounts instanceof Map ? maxInterimCounts : new Map();
+  if (finalText == null) {
+    const out = [];
+    for (const [type, count] of maxMap) {
+      for (let i = 0; i < count; i += 1) out.push(type);
+    }
+    return out;
+  }
+  const finalTokens = findFillers(String(finalText));
+  const finalCounts = countFillerMultiset(finalTokens);
+  const out = [...finalTokens];
+  for (const [type, maxCount] of maxMap) {
+    const inFinal = finalCounts.get(type) ?? 0;
+    const extra = Math.max(0, maxCount - inFinal);
+    for (let i = 0; i < extra; i += 1) out.push(type);
+  }
+  return out;
+}
+
+/**
+ * Stateless filler tally: each (recognition session, result index) slot keeps
+ * committed final text and per-type interim maxima; {@link fillersFromSlot} derives counts.
  * @returns {{
- *   pushInterim: (text: string, resultIndex?: number) => void,
- *   pushFinal: (text: string, resultIndex?: number, delta?: string) => void,
- *   syncFinal: (transcript: string) => void,
- *   flushPending: () => void,
+ *   beginSession: () => void,
+ *   recordInterim: (text: string, resultIndex: number) => void,
+ *   recordSlotFinal: (slotText: string, resultIndex: number) => void,
+ *   joinedInterimText: () => string,
  *   list: () => string[],
  * }}
  */
 export function createFillerTally() {
-  const interimOnly = [];
-  const finalFillers = [];
-  /** @type {Map<number, string[]>} */
-  const pendingByIndex = new Map();
+  let sessionSeq = 0;
+  /** @type {{ session: number, index: number, finalText: string | null, interimText: string, maxInterim: Map<string, number> }[]} */
+  const slots = [];
 
-  function pendingList() {
-    return [...pendingByIndex.keys()]
-      .sort((a, b) => a - b)
-      .flatMap((index) => pendingByIndex.get(index) ?? []);
-  }
-
-  function consumeInterimCoveredByFinals(finals) {
-    const left = [...finals];
-    for (let i = 0; i < interimOnly.length; i += 1) {
-      const token = interimOnly[i];
-      const at = left.indexOf(token);
-      if (at === -1) continue;
-      interimOnly.splice(i, 1);
-      left.splice(at, 1);
-      i -= 1;
+  function bumpMaxInterim(map, text) {
+    const counts = countFillerMultiset(findFillers(text));
+    for (const [type, count] of counts) {
+      map.set(type, Math.max(map.get(type) ?? 0, count));
     }
   }
 
-  function finalsNotYetCounted(tokens) {
-    const left = [...finalFillers];
-    const out = [];
-    for (const token of tokens) {
-      const at = left.indexOf(token);
-      if (at !== -1) {
-        left.splice(at, 1);
-        continue;
-      }
-      out.push(token);
+  function getOrCreate(session, index) {
+    let slot = slots.find((s) => s.session === session && s.index === index);
+    if (!slot) {
+      slot = { session, index, finalText: null, interimText: "", maxInterim: new Map() };
+      slots.push(slot);
     }
-    return out;
+    return slot;
   }
 
   return {
-    pushInterim(text, resultIndex = 0) {
-      const index = Number(resultIndex);
-      const next = findFillers(text);
-      const prev = pendingByIndex.get(index) ?? [];
-      interimOnly.push(...droppedFillers(prev, next));
-      pendingByIndex.set(index, next);
+    beginSession() {
+      sessionSeq += 1;
     },
-    pushFinal(text, resultIndex = 0, delta) {
-      const index = Number(resultIndex);
-      if (delta !== undefined) {
-        if (delta === "") return;
-        const finals = findFillers(String(delta));
-        const prev = pendingByIndex.get(index) ?? [];
-        interimOnly.push(...droppedFillers(prev, finals));
-        finalFillers.push(...finalsNotYetCounted(finals));
-        pendingByIndex.delete(index);
-        return;
-      }
-      const finals = findFillers(String(text ?? ""));
-      const prev = pendingByIndex.get(index) ?? [];
-      interimOnly.push(...droppedFillers(prev, finals));
-      finalFillers.push(...finalsNotYetCounted(finals));
-      pendingByIndex.delete(index);
+    recordInterim(text, resultIndex) {
+      const slot = getOrCreate(sessionSeq, Number(resultIndex));
+      slot.interimText = String(text ?? "");
+      bumpMaxInterim(slot.maxInterim, text);
     },
-    /** Rescan finals in the transcript; keep fillers seen only in interim hypotheses. */
-    syncFinal(transcript) {
-      const finals = findFillers(String(transcript ?? ""));
-      for (const index of [...pendingByIndex.keys()].sort((a, b) => a - b)) {
-        const prev = pendingByIndex.get(index) ?? [];
-        interimOnly.push(...droppedFillers(prev, finals));
-      }
-      pendingByIndex.clear();
-      finalFillers.length = 0;
-      finalFillers.push(...finals);
-      consumeInterimCoveredByFinals(finals);
+    recordSlotFinal(slotText, resultIndex) {
+      const slot = getOrCreate(sessionSeq, Number(resultIndex));
+      slot.finalText = String(slotText ?? "");
+      slot.interimText = "";
     },
-    flushPending() {
-      for (const index of [...pendingByIndex.keys()].sort((a, b) => a - b)) {
-        interimOnly.push(...(pendingByIndex.get(index) ?? []));
-      }
-      pendingByIndex.clear();
+    joinedInterimText() {
+      return slots
+        .filter((s) => s.session === sessionSeq && s.finalText == null)
+        .sort((a, b) => a.index - b.index)
+        .map((s) => s.interimText)
+        .join("");
     },
     list() {
-      return interimOnly.concat(finalFillers, pendingList());
+      const ordered = [...slots].sort((a, b) => a.session - b.session || a.index - b.index);
+      const out = [];
+      for (let i = 0; i < ordered.length; i += 1) {
+        const slot = ordered[i];
+        const text = nfkc(slot.finalText ?? "");
+        if (text) {
+          let superseded = false;
+          for (let j = 0; j < i; j += 1) {
+            const other = ordered[j];
+            if (other.session !== slot.session) continue;
+            const prior = nfkc(other.finalText ?? "");
+            if (prior && prior.includes(text)) {
+              superseded = true;
+              break;
+            }
+          }
+          if (superseded) continue;
+        }
+        out.push(...fillersFromSlot(slot.finalText, slot.maxInterim));
+      }
+      return out;
     },
   };
 }
@@ -633,7 +651,9 @@ export function startCapture(opts = {}) {
   let recognition = null;
   let rapid = 0;
   let lastStart = 0;
-  let lastInterim = "";
+  /** @type {Map<number, string>} */
+  const inflightInterimByIndex = new Map();
+  let recognitionGeneration = 0;
   let sessionCommitted = "";
   let transcriptState = createRecognitionTranscriptState();
   const userAgent = opts.userAgent ?? globalThis.navigator?.userAgent ?? "";
@@ -711,7 +731,9 @@ export function startCapture(opts = {}) {
       return;
     }
     recognition = session;
+    if (recognitionGeneration > 0) deliverTranscript({ recognitionSession: true });
     rotateRecognitionTranscript();
+    recognitionGeneration += 1;
     session.lang = "ja-JP";
     session.interimResults = true;
     session.continuous = true;
@@ -719,7 +741,6 @@ export function startCapture(opts = {}) {
       const results = event?.results;
       if (!results) return;
       const startIndex = event.resultIndex ?? 0;
-      let interimPieces = "";
       for (let i = startIndex; i < results.length; i += 1) {
         const piece = results[i]?.[0]?.transcript ?? "";
         if (results[i]?.isFinal) {
@@ -728,6 +749,7 @@ export function startCapture(opts = {}) {
             eventResultIndex: startIndex,
           });
           transcriptState = state;
+          inflightInterimByIndex.delete(i);
           if (full) {
             deliverTranscript({
               text: publishedTranscript(),
@@ -735,17 +757,17 @@ export function startCapture(opts = {}) {
               full: true,
               delta,
               resultIndex: i,
+              slotText: piece,
             });
           } else if (delta) {
-            deliverTranscript({ text: delta, interim: false, resultIndex: i });
+            deliverTranscript({ text: delta, interim: false, resultIndex: i, slotText: piece });
           }
-          lastInterim = "";
         } else {
           interimPieces += piece;
+          inflightInterimByIndex.set(i, piece);
           deliverTranscript({ text: piece, interim: true, resultIndex: i });
         }
       }
-      if (interimPieces) lastInterim = interimPieces;
     };
     session.onerror = (event) => {
       const code = event?.error || "unknown";
@@ -800,11 +822,19 @@ export function startCapture(opts = {}) {
   }
 
   function flushPendingInterim() {
-    const pending = String(lastInterim || "").trim();
-    if (!pending) return;
-    lastInterim = "";
-    transcriptState.committed += pending;
-    deliverTranscript({ text: pending, interim: false });
+    const indices = [...inflightInterimByIndex.keys()].sort((a, b) => a - b);
+    for (const index of indices) {
+      const pending = String(inflightInterimByIndex.get(index) ?? "").trim();
+      if (!pending) continue;
+      deliverTranscript({
+        text: pending,
+        interim: false,
+        resultIndex: index,
+        slotText: pending,
+        flush: true,
+      });
+    }
+    inflightInterimByIndex.clear();
   }
 
   function waitForRecognitionEnd(active) {
@@ -895,17 +925,6 @@ export function playBlob(blob) {
     audio.onerror = done;
     audio.play().catch(done);
   });
-}
-
-function droppedFillers(previous, next) {
-  const left = [...next];
-  const dropped = [];
-  for (const token of previous) {
-    const index = left.indexOf(token);
-    if (index === -1) dropped.push(token);
-    else left.splice(index, 1);
-  }
-  return dropped;
 }
 
 function createMediaRecorder(Recorder, stream) {
