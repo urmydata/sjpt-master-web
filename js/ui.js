@@ -571,7 +571,7 @@ function renderPractice(question) {
 }
 
 function practiceSessionOptions(profile) {
-  const options = { mount: false };
+  const options = { mount: false, allowSkipPrep: true };
   if (profile?.ai_enabled === true || modelReady()) options.warmup = (ctx) => aiApi.warmUp(ctx);
   return options;
 }
@@ -714,6 +714,7 @@ function mountSession(session, question, profile) {
   const startBtn = h("button", { type: "button", onclick: () => void session.start() }, ["시작"]);
   const stopBtn = h("button", { type: "button", class: "secondary", onclick: () => void session.stop() }, ["중지"]);
   const gradeBtn = h("button", { type: "button", onclick: () => void completePractice(question) }, ["결과 보기"]);
+  const flowActions = h("div", { class: "row session-flow-actions" });
   let seenMic = null;
   const unsubscribe = session.subscribe((state) => {
     lastSession = state;
@@ -732,6 +733,18 @@ function mountSession(session, question, profile) {
     const active = ["listening", "preparing", "recording"].includes(state.phase);
     startBtn.disabled = active;
     stopBtn.disabled = !active;
+    const actionNodes = [];
+    if (state.phase === "listening") {
+      actionNodes.push(
+        h("button", { type: "button", class: "secondary", onclick: () => session.skipPrompt() }, ["질문 건너뛰기"]),
+      );
+    }
+    if (state.phase === "preparing") {
+      actionNodes.push(
+        h("button", { type: "button", onclick: () => session.skipPrep() }, ["바로 답변 시작"]),
+      );
+    }
+    flowActions.replaceChildren(...actionNodes);
   });
   const node = h("div", { class: "card session-card" }, [
     h("h3", {}, ["연습"]),
@@ -740,11 +753,28 @@ function mountSession(session, question, profile) {
     h("h3", {}, ["받아쓰기"]),
     transcript,
     mic,
-    h("div", { class: "row" }, [startBtn, stopBtn, gradeBtn]),
+    h("div", { class: "row session-main-actions" }, [startBtn, stopBtn, gradeBtn]),
+    flowActions,
+    practiceTimingToggle(profile),
     textEntry(profile),
     h("div", { "data-practice-status": "" }),
   ]);
   return { node, unsubscribe };
+}
+
+function practiceTimingToggle(profile) {
+  return h("label", { class: "field practice-skip-prep" }, [
+    h("input", {
+      type: "checkbox",
+      "data-focus": "practice-skip-prep-inline",
+      checked: profile.practice_skip_prep === true,
+      onchange: (event) => {
+        updateProfile({ practice_skip_prep: event.target.checked }, "practice-skip-prep-inline");
+        paint(document.getElementById("app"));
+      },
+    }),
+    " 준비 시간 없이 바로 녹음",
+  ]);
 }
 
 function textEntry(profile) {
@@ -1232,6 +1262,17 @@ function renderSettings() {
         " 텍스트 입력",
       ]),
       h("p", { class: "muted" }, ["켜 두면 연습 화면에서 일본어 문장을 적어 결과로 넘길 수 있습니다."]),
+      h("label", { class: "field" }, [
+        h("input", {
+          type: "checkbox",
+          "data-focus": "practice-skip-prep",
+          checked: profile.practice_skip_prep === true,
+          onchange: (event) =>
+            updateProfile({ practice_skip_prep: event.target.checked }, "practice-skip-prep"),
+        }),
+        " 준비 시간 없이 바로 녹음",
+      ]),
+      h("p", { class: "muted" }, ["켜 두면 질문 듣기 뒤 준비 시간 없이 바로 답변 녹음이 시작됩니다. 시험 모드는 바뀌지 않습니다."]),
       h("label", { class: "field" }, [
         "질문 듣기 속도",
         h("select", {

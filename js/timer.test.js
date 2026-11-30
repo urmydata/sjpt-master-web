@@ -122,6 +122,29 @@ test("prep beeps into the answer, and stopping cancels the rest", () => {
   assert.deepEqual(tones, ["beep"]);
 });
 
+test("skipPrep beeps into the answer with the full answer window", () => {
+  const clock = manualClock();
+  const tones = [];
+  const timer = createCountdown({
+    timing: { prep_sec: 30, answer_sec: 50 },
+    beep: () => tones.push("beep"),
+    now: clock.now,
+    schedule: clock.schedule,
+    cancel: clock.cancel,
+    onChange() {},
+  });
+  timer.start();
+  assert.equal(timer.getState().phase, "preparing");
+  assert.equal(timer.skipPrep(), true);
+  assert.deepEqual(tones, ["beep"]);
+  assert.equal(timer.getState().phase, "recording");
+  assert.equal(timer.getState().remainingMs, 50000);
+  assert.equal(timer.skipPrep(), false);
+  clock.advance(50000);
+  assert.equal(timer.getState().phase, "done");
+  assert.deepEqual(tones, ["beep", "beep"]);
+});
+
 test("playBeep resumes a suspended context before the tone", async () => {
   let started = false;
   let resumed = false;

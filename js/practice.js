@@ -98,6 +98,25 @@ export function createPracticeSession(question, options = {}) {
   let transcriptLocked = false;
   let closed = false;
   let tickChain = Promise.resolve();
+  let skipPrepBusy = false;
+
+  function skipPrepPhaseEnabled() {
+    if (options.allowSkipPrep === false) return false;
+    if (options.skipPrepPhase === true) return true;
+    if (options.skipPrepPhase === false) return false;
+    try {
+      return deps.readProfile()?.practice_skip_prep === true;
+    } catch {
+      return false;
+    }
+  }
+
+  function countdownTiming() {
+    if (skipPrepPhaseEnabled() && timing.prep_sec > 0) {
+      return { prep_sec: 0, answer_sec: timing.answer_sec };
+    }
+    return timing;
+  }
   function emit() {
     if (disposed) return;
     const snapshot = { ...state };
@@ -139,6 +158,7 @@ export function createPracticeSession(question, options = {}) {
     answerStartedAt = null;
     transcriptLocked = false;
     closed = false;
+    skipPrepBusy = false;
     capture = null;
     capturePromise = null;
     stoppingCapture = null;
@@ -410,7 +430,7 @@ export function createPracticeSession(question, options = {}) {
       };
       flowFinish = finish;
       countdown = deps.createCountdown({
-        timing,
+        timing: countdownTiming(),
         beep: deps.beep,
         now: deps.now,
         schedule: deps.schedule,
@@ -463,6 +483,7 @@ export function createPracticeSession(question, options = {}) {
   }
 
   const api = {
+    allowSkipPrep: options.allowSkipPrep !== false,
     getState: () => state,
     subscribe(listener) {
       listeners.add(listener);
@@ -528,6 +549,13 @@ export function createPracticeSession(question, options = {}) {
     },
     skipPrompt() {
       speechSkip?.();
+    },
+    skipPrep() {
+      if (disposed || options.allowSkipPrep === false) return;
+      if (state.phase !== "preparing" || endPromise || skipPrepBusy) return;
+      skipPrepBusy = true;
+      const skipped = countdown?.skipPrep?.();
+      if (!skipped) skipPrepBusy = false;
     },
     playRecording() {
       return Promise.resolve(deps.playBlob(state.recording)).catch(() => {});
@@ -729,6 +757,9 @@ function controls(state, session) {
   if (state.phase === "listening") {
     row.append(button("질문 건너뛰기", () => session.skipPrompt(), { secondary: true }));
   }
+  if (state.phase === "preparing" && session.allowSkipPrep !== false) {
+    row.append(button("바로 답변 시작", () => session.skipPrep()));
+  }
   if (state.phase === "listening" || state.phase === "preparing") {
     row.append(button("그만두기", () => settle(session.stop()), { secondary: true }));
   }
@@ -822,6 +853,7 @@ function ensureStyle() {
     "[data-practice-flow] .clock{font-variant-numeric:tabular-nums;font-size:2.5rem;font-weight:700;line-height:1.1;margin:.2rem 0}",
     "[data-practice-flow] textarea{width:100%;min-height:6.5rem;font:inherit;font-family:var(--ja,sans-serif);font-size:1.2rem;padding:.65rem .75rem;border-radius:12px;border:1px solid var(--line,#e3dacb);background:#fff}",
     "[data-practice-flow] .interim{color:var(--muted,#5e574e)}",
+    "[data-practice-flow] .row button{min-height:2.75rem;min-width:2.75rem}",
     "[data-practice-flow] ol{margin:.2rem 0 .4rem;padding-left:1.2rem}",
     "[data-practice-flow] li[data-current=true]{font-weight:700}",
   ].join("");

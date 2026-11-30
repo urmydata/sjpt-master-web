@@ -117,6 +117,16 @@ export function createCountdown(opts) {
     else running = false;
   }
 
+  function skipPrep() {
+    if (!running || snapshot.phase !== "preparing") return false;
+    beep();
+    snapshot = { phase: "recording", remainingMs: timing.answer_sec * 1000, elapsedMs: 0 };
+    last = now();
+    opts.onChange(snapshot, [{ type: "beep" }]);
+    handle = schedule(frame);
+    return true;
+  }
+
   return {
     getState: () => snapshot,
     start() {
@@ -131,5 +141,6 @@ export function createCountdown(opts) {
       running = false;
       cancel(handle);
     },
+    skipPrep,
   };
 }
