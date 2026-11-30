@@ -287,8 +287,8 @@ test("capture runs ja-JP recognition with interim text and records the stream", 
     results: [{ 0: { transcript: "図書館です。" }, isFinal: true, length: 1 }],
   });
   assert.deepEqual(transcripts, [
-    { text: "えーと", interim: true },
-    { text: "図書館です。", interim: false },
+    { text: "えーと", interim: true, resultIndex: 0 },
+    { text: "図書館です。", interim: false, resultIndex: 0 },
   ]);
   sampleValue = 200;
   jobs.shift()();
@@ -578,21 +578,21 @@ test("relisted identical final at same index is a no-op", () => {
 
 test("filler tally counts only newly added text on full merges", () => {
   const tally = createFillerTally();
-  tally.pushFinal("えーと", "えーと");
-  tally.pushFinal("えーとあのーすみません", "あのーすみません");
+  tally.pushFinal("えーと", 0, "えーと");
+  tally.pushFinal("えーとあのーすみません", 0, "あのーすみません");
   assert.deepEqual(tally.list(), ["えーと", "あのー"]);
 });
 
 test("filler tally skips empty delta on full replace", () => {
   const tally = createFillerTally();
-  tally.pushFinal("えーと", "えーと");
-  tally.pushFinal("図書館です", "");
+  tally.pushFinal("えーと", 0, "えーと");
+  tally.pushFinal("図書館です", 0, "");
   assert.deepEqual(tally.list(), ["えーと"]);
 });
 
 test("filler tally syncs once after same-index revision", () => {
   const tally = createFillerTally();
-  tally.pushFinal("あのー、駅に", "あのー、駅に");
+  tally.pushFinal("あのー、駅に", 0, "あのー、駅に");
   tally.syncFinal("あのー、駅まで行きました");
   assert.deepEqual(tally.list(), ["あのー"]);
 });
@@ -602,6 +602,32 @@ test("filler tally keeps interim-only fillers across syncFinal", () => {
   tally.pushInterim("えーと");
   tally.pushFinal("図書館です。");
   tally.syncFinal("私は図書館に行きました。");
+  assert.deepEqual(tally.list(), ["えーと"]);
+});
+
+test("filler tally does not drop a later index pending when an earlier index finalizes", () => {
+  const tally = createFillerTally();
+  tally.pushInterim("私は", 0);
+  tally.pushInterim("えーと", 1);
+  tally.pushFinal("私は学生です", 0);
+  tally.pushFinal("えーと、図書館です", 1);
+  assert.deepEqual(tally.list(), ["えーと"]);
+});
+
+test("pushFinal skips fillers already recorded by syncFinal", () => {
+  const tally = createFillerTally();
+  tally.pushInterim("えーと", 1);
+  tally.syncFinal("今日はえーと、図書館です");
+  tally.pushFinal("えーと、図書館です", 1);
+  assert.deepEqual(tally.list(), ["えーと"]);
+});
+
+test("same-index revision counts a restored filler once after syncFinal", () => {
+  const tally = createFillerTally();
+  tally.pushInterim("えーと", 0);
+  tally.pushFinal("図書館です。", 0);
+  assert.deepEqual(tally.list(), ["えーと"]);
+  tally.syncFinal("えーと、図書館です。");
   assert.deepEqual(tally.list(), ["えーと"]);
 });
 

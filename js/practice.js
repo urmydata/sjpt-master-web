@@ -191,13 +191,14 @@ export function createPracticeSession(question, options = {}) {
     if (closed || state.phase !== "recording") return;
     const origin = answerStartedAt ?? deps.now();
     speechMarks.push(Math.max(0, deps.now() - origin));
+    const resultIndex = Number.isFinite(info?.resultIndex) ? info.resultIndex : 0;
     if (info?.interim) {
-      tally.pushInterim(info.text);
+      tally.pushInterim(info.text, resultIndex);
       if (!transcriptLocked) publish({ interim: info.text || "" }, { force: true });
       return;
     }
     if (info?.full) tally.syncFinal(info?.text);
-    else tally.pushFinal(info?.text);
+    else tally.pushFinal(info?.text, resultIndex);
     if (transcriptLocked) {
       publish({ interim: "" }, { force: true });
       return;
@@ -302,6 +303,7 @@ export function createPracticeSession(question, options = {}) {
       ? detectSilence({ levels: usedLevels, speechMarks, endAt: elapsedMs })
       : { longPauses: 0, pauseMs: [] };
     const blob = result?.blob ?? null;
+    tally.flushPending();
     const attempt = {
       question,
       transcript: String(`${state.transcript || ""}${state.interim || ""}`).trim(),

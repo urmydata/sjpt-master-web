@@ -210,42 +210,97 @@ export function findFillers(text) {
 /**
  * Counts fillers seen in interim hypotheses without counting the same token
  * once per partial result. Tokens that fall out of the hypothesis are kept.
- * @returns {{ pushInterim: (text: string) => void, pushFinal: (text: string, delta?: string) => void, syncFinal: (text: string) => void, list: () => string[] }}
+ * @returns {{
+ *   pushInterim: (text: string, resultIndex?: number) => void,
+ *   pushFinal: (text: string, resultIndex?: number, delta?: string) => void,
+ *   syncFinal: (transcript: string) => void,
+ *   flushPending: () => void,
+ *   list: () => string[],
+ * }}
  */
 export function createFillerTally() {
   const interimOnly = [];
   const finalFillers = [];
-  let pending = [];
+  /** @type {Map<number, string[]>} */
+  const pendingByIndex = new Map();
+
+  function pendingList() {
+    return [...pendingByIndex.keys()]
+      .sort((a, b) => a - b)
+      .flatMap((index) => pendingByIndex.get(index) ?? []);
+  }
+
+  function consumeInterimCoveredByFinals(finals) {
+    const left = [...finals];
+    for (let i = 0; i < interimOnly.length; i += 1) {
+      const token = interimOnly[i];
+      const at = left.indexOf(token);
+      if (at === -1) continue;
+      interimOnly.splice(i, 1);
+      left.splice(at, 1);
+      i -= 1;
+    }
+  }
+
+  function finalsNotYetCounted(tokens) {
+    const left = [...finalFillers];
+    const out = [];
+    for (const token of tokens) {
+      const at = left.indexOf(token);
+      if (at !== -1) {
+        left.splice(at, 1);
+        continue;
+      }
+      out.push(token);
+    }
+    return out;
+  }
+
   return {
-    pushInterim(text) {
+    pushInterim(text, resultIndex = 0) {
+      const index = Number(resultIndex);
       const next = findFillers(text);
-      interimOnly.push(...droppedFillers(pending, next));
-      pending = next;
+      const prev = pendingByIndex.get(index) ?? [];
+      interimOnly.push(...droppedFillers(prev, next));
+      pendingByIndex.set(index, next);
     },
-    pushFinal(text, delta) {
+    pushFinal(text, resultIndex = 0, delta) {
+      const index = Number(resultIndex);
       if (delta !== undefined) {
         if (delta === "") return;
         const finals = findFillers(String(delta));
-        interimOnly.push(...droppedFillers(pending, finals));
-        finalFillers.push(...finals);
-        pending = [];
+        const prev = pendingByIndex.get(index) ?? [];
+        interimOnly.push(...droppedFillers(prev, finals));
+        finalFillers.push(...finalsNotYetCounted(finals));
+        pendingByIndex.delete(index);
         return;
       }
       const finals = findFillers(String(text ?? ""));
-      interimOnly.push(...droppedFillers(pending, finals));
-      finalFillers.push(...finals);
-      pending = [];
+      const prev = pendingByIndex.get(index) ?? [];
+      interimOnly.push(...droppedFillers(prev, finals));
+      finalFillers.push(...finalsNotYetCounted(finals));
+      pendingByIndex.delete(index);
     },
     /** Rescan finals in the transcript; keep fillers seen only in interim hypotheses. */
     syncFinal(transcript) {
       const finals = findFillers(String(transcript ?? ""));
-      interimOnly.push(...droppedFillers(pending, finals));
-      pending = [];
+      for (const index of [...pendingByIndex.keys()].sort((a, b) => a - b)) {
+        const prev = pendingByIndex.get(index) ?? [];
+        interimOnly.push(...droppedFillers(prev, finals));
+      }
+      pendingByIndex.clear();
       finalFillers.length = 0;
       finalFillers.push(...finals);
+      consumeInterimCoveredByFinals(finals);
+    },
+    flushPending() {
+      for (const index of [...pendingByIndex.keys()].sort((a, b) => a - b)) {
+        interimOnly.push(...(pendingByIndex.get(index) ?? []));
+      }
+      pendingByIndex.clear();
     },
     list() {
-      return interimOnly.concat(finalFillers, pending);
+      return interimOnly.concat(finalFillers, pendingList());
     },
   };
 }
@@ -661,10 +716,10 @@ export function startCapture(opts = {}) {
     session.interimResults = true;
     session.continuous = true;
     session.onresult = (event) => {
-      let interim = "";
       const results = event?.results;
       if (!results) return;
       const startIndex = event.resultIndex ?? 0;
+      let interimPieces = "";
       for (let i = startIndex; i < results.length; i += 1) {
         const piece = results[i]?.[0]?.transcript ?? "";
         if (results[i]?.isFinal) {
@@ -679,15 +734,18 @@ export function startCapture(opts = {}) {
               interim: false,
               full: true,
               delta,
+              resultIndex: i,
             });
-          } else if (delta) deliverTranscript({ text: delta, interim: false });
+          } else if (delta) {
+            deliverTranscript({ text: delta, interim: false, resultIndex: i });
+          }
           lastInterim = "";
-        } else interim += piece;
+        } else {
+          interimPieces += piece;
+          deliverTranscript({ text: piece, interim: true, resultIndex: i });
+        }
       }
-      if (interim) {
-        lastInterim = interim;
-        deliverTranscript({ text: interim, interim: true });
-      }
+      if (interimPieces) lastInterim = interimPieces;
     };
     session.onerror = (event) => {
       const code = event?.error || "unknown";
