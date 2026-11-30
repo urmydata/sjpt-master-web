@@ -15,6 +15,11 @@ export const NOISE_CALIBRATION_MS = 450;
 /** Silence threshold is at least SILENCE_RMS and at least this multiple of the noise floor. */
 export const NOISE_FLOOR_GAIN = 1.35;
 
+/** Shown near mic / record controls: ambient speech may be picked up. */
+export function ambientRecordingHint() {
+  return "주변 대화 소리도 인식될 수 있어요. 조용한 곳에서 녹음하세요.";
+}
+
 /** How long stop() waits for recognition onend after calling stop. */
 export const RECOGNITION_END_TIMEOUT_MS = 1500;
 
@@ -25,7 +30,16 @@ export const LONG_PAUSE_MS = 2500;
  * Fillers the fluency score counts. Longer forms come first so あのー is not
  * also stored as あの. Bare あの is omitted: it is a normal determiner.
  */
-const FILLER_PATTERN = /(?:^|[^\p{L}\p{N}])(ええと|えーっと|えーと|えっと|あのう|あのー+|そのー+|そのう+|んー+|えー+|うーん+|ま[ぁあ](?!ま))(?=$|[^\p{L}\p{N}])/gu;
+/** あのう/そのう count only before punct, EOL, or う/ー elongation — not when a word continues (e.g. そのうち). */
+const FILLER_UO_BOUNDED =
+  /(?:^|[^\p{L}\p{N}])((?:あのう|そのう)(?:[うー]+|(?=$|[^\p{L}\p{N}])))/gu;
+/** Fillers after punctuation/space or glued before the next word (e.g. えーと私は). */
+const FILLER_GLUE_PATTERN =
+  /(?:^|[\s、。，．！？!?…·]|(?<=[\p{L}\p{N}]))(えーっと|えーと|えっと|あのー+|そのー+|(?<![えへねよ])(えー+(?!と))|んー+|うーん+)(?=$|[^\p{L}\p{N}]|[\p{L}\p{N}])/gu;
+/** Second+ filler in a glued run (えーとあのー…). */
+const FILLER_CHAIN_PATTERN =
+  /(?<=[\p{L}\p{N}])(えーっと|えーと|えっと|あのー+|(?<![えへねよ])(えー+(?!と))|んー+|うーん+)(?=[\p{L}\p{N}])/gu;
+const BOUNDED_FILLER_PATTERN = /(?:^|[^\p{L}\p{N}])(ええと|ま[ぁあ](?!ま))(?=$|[^\p{L}\p{N}])/gu;
 
 let activeUtterance = null;
 
@@ -175,34 +189,136 @@ export function recognitionErrorHelp(code) {
 export function findFillers(text) {
   if (!text) return [];
   const hits = [];
-  for (const match of String(text).matchAll(FILLER_PATTERN)) {
-    if (match[1]) hits.push(match[1]);
+  const source = String(text);
+  for (const pattern of [FILLER_GLUE_PATTERN, FILLER_CHAIN_PATTERN, FILLER_UO_BOUNDED, BOUNDED_FILLER_PATTERN]) {
+    for (const match of source.matchAll(pattern)) {
+      if (match[1]) hits.push({ token: match[1], at: match.index ?? 0 });
+    }
   }
-  return hits;
+  hits.sort((a, b) => a.at - b.at);
+  const seen = new Set();
+  return hits
+    .filter((hit) => {
+      const key = `${hit.at}:${hit.token}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .map((hit) => hit.token);
+}
+
+/** @param {string[]} tokens */
+function countFillerMultiset(tokens) {
+  /** @type {Map<string, number>} */
+  const map = new Map();
+  for (const token of tokens) {
+    map.set(token, (map.get(token) ?? 0) + 1);
+  }
+  return map;
 }
 
 /**
- * Counts fillers seen in interim hypotheses without counting the same token
- * once per partial result. Tokens that fall out of the hypothesis are kept.
- * @returns {{ pushInterim: (text: string) => void, pushFinal: (text: string) => void, list: () => string[] }}
+ * Filler tokens attributed to one recognition result slot from its committed
+ * final text and the per-type maxima observed in interim hypotheses.
+ * @param {string | null} finalText Latest committed text for the slot, or null if none yet
+ * @param {Map<string, number>} maxInterimCounts Per-type max filler counts from interims
+ * @returns {string[]}
+ */
+export function fillersFromSlot(finalText, maxInterimCounts) {
+  const maxMap = maxInterimCounts instanceof Map ? maxInterimCounts : new Map();
+  const extras = interimExtrasOnly(finalText, maxMap);
+  if (finalText == null) return extras;
+  return findFillers(String(finalText)).concat(extras);
+}
+
+/**
+ * Fillers heard in interim hypotheses for a slot but not in that slot's own final text.
+ * @param {string | null} finalText
+ * @param {Map<string, number>} maxInterimCounts
+ * @returns {string[]}
+ */
+export function interimExtrasOnly(finalText, maxInterimCounts) {
+  const maxMap = maxInterimCounts instanceof Map ? maxInterimCounts : new Map();
+  if (finalText == null) {
+    const out = [];
+    for (const [type, count] of maxMap) {
+      for (let i = 0; i < count; i += 1) out.push(type);
+    }
+    return out;
+  }
+  const finalCounts = countFillerMultiset(findFillers(String(finalText)));
+  const out = [];
+  for (const [type, maxCount] of maxMap) {
+    const inFinal = finalCounts.get(type) ?? 0;
+    const extra = Math.max(0, maxCount - inFinal);
+    for (let i = 0; i < extra; i += 1) out.push(type);
+  }
+  return out;
+}
+
+/**
+ * Filler tally: finals from merged committed transcript text; interim-only extras per slot.
+ * @returns {{
+ *   beginSession: () => void,
+ *   setCommittedTranscript: (text: string) => void,
+ *   recordInterim: (text: string, resultIndex: number) => void,
+ *   recordSlotFinal: (slotText: string, resultIndex: number) => void,
+ *   joinedInterimText: () => string,
+ *   list: () => string[],
+ * }}
  */
 export function createFillerTally() {
-  const committed = [];
-  let pending = [];
+  let sessionSeq = 0;
+  let committedTranscript = "";
+  /** @type {{ session: number, index: number, finalText: string | null, interimText: string, maxInterim: Map<string, number> }[]} */
+  const slots = [];
+
+  function bumpMaxInterim(map, text) {
+    const counts = countFillerMultiset(findFillers(text));
+    for (const [type, count] of counts) {
+      map.set(type, Math.max(map.get(type) ?? 0, count));
+    }
+  }
+
+  function getOrCreate(session, index) {
+    let slot = slots.find((s) => s.session === session && s.index === index);
+    if (!slot) {
+      slot = { session, index, finalText: null, interimText: "", maxInterim: new Map() };
+      slots.push(slot);
+    }
+    return slot;
+  }
+
   return {
-    pushInterim(text) {
-      const next = findFillers(text);
-      committed.push(...droppedFillers(pending, next));
-      pending = next;
+    beginSession() {
+      sessionSeq += 1;
     },
-    pushFinal(text) {
-      const finals = findFillers(text);
-      committed.push(...droppedFillers(pending, finals));
-      committed.push(...finals);
-      pending = [];
+    setCommittedTranscript(text) {
+      committedTranscript = String(text ?? "");
+    },
+    recordInterim(text, resultIndex) {
+      const slot = getOrCreate(sessionSeq, Number(resultIndex));
+      slot.interimText = String(text ?? "");
+      bumpMaxInterim(slot.maxInterim, text);
+    },
+    recordSlotFinal(slotText, resultIndex) {
+      const slot = getOrCreate(sessionSeq, Number(resultIndex));
+      slot.finalText = String(slotText ?? "");
+      slot.interimText = "";
+    },
+    joinedInterimText() {
+      return slots
+        .filter((s) => s.session === sessionSeq && s.finalText == null)
+        .sort((a, b) => a.index - b.index)
+        .map((s) => s.interimText)
+        .join("");
     },
     list() {
-      return committed.concat(pending);
+      const fromCommitted = findFillers(committedTranscript);
+      const extras = [...slots]
+        .sort((a, b) => a.session - b.session || a.index - b.index)
+        .flatMap((slot) => interimExtrasOnly(slot.finalText, slot.maxInterim));
+      return fromCommitted.concat(extras);
     },
   };
 }
@@ -269,30 +385,178 @@ export function calibrateSilenceThreshold(levels, opts = {}) {
   return Math.max(min, floor * gain);
 }
 
+function nfkc(text) {
+  return String(text ?? "").normalize("NFKC");
+}
+
+function rawSliceByPrefix(previous, next, prefixLen) {
+  if (next.startsWith(previous) && nfkc(next).startsWith(nfkc(previous))) {
+    return next.slice(previous.length);
+  }
+  let rawPrefix = 0;
+  const normalizedPrefix = nfkc(next).slice(0, prefixLen);
+  let built = "";
+  for (const char of next) {
+    built = nfkc(built + char);
+    rawPrefix += 1;
+    if (built.length >= normalizedPrefix.length && built.startsWith(normalizedPrefix)) break;
+  }
+  return next.slice(rawPrefix);
+}
+
+/** New text extends the entire previous piece (NFKC) and adds at least one character. */
+function extendsEntirePrevious(previous, next) {
+  const nPrev = nfkc(previous);
+  const nNext = nfkc(next);
+  return nPrev.length > 0 && nNext.startsWith(nPrev) && nNext.length > nPrev.length;
+}
+
+function extensionSuffix(previous, next) {
+  const prev = String(previous ?? "");
+  const piece = String(next ?? "");
+  if (!extendsEntirePrevious(prev, piece)) return null;
+  if (piece.startsWith(prev)) return piece.slice(prev.length);
+  return rawSliceByPrefix(prev, piece, nfkc(prev).length);
+}
+
+function sortedIndices(seenIndices) {
+  return [...seenIndices].sort((a, b) => a - b);
+}
+
+function latestResultIndex(seenIndices) {
+  const order = sortedIndices(seenIndices);
+  return order.length ? order[order.length - 1] : -1;
+}
+
+function syncTailFromSpans(state) {
+  const latest = latestResultIndex(state.seenIndices);
+  if (latest < 0) {
+    state.lastPiece = "";
+    state.tailStart = 0;
+    return;
+  }
+  state.lastPiece = state.indexText.get(latest) ?? "";
+  const span = state.indexSpans.get(latest);
+  state.tailStart = span?.start ?? 0;
+}
+
+function shiftSpansAfter(state, afterIndex, deltaLen) {
+  if (deltaLen === 0) return;
+  for (const i of sortedIndices(state.seenIndices)) {
+    if (i <= afterIndex) continue;
+    const span = state.indexSpans.get(i);
+    if (!span) continue;
+    state.indexSpans.set(i, { start: span.start + deltaLen, end: span.end + deltaLen });
+  }
+}
+
 /**
- * Android Chrome often sends cumulative finals. Return only the new suffix to append.
- * @param {string} committed Full transcript committed so far
- * @param {string} lastCumulative The previous raw final hypothesis from the API
- * @param {string} piece Raw final text from the current result
- * @returns {{ delta: string, committed: string, lastCumulative: string }}
+ * @returns {{
+ *   committed: string,
+ *   lastPiece: string,
+ *   seenIndices: Set<number>,
+ *   indexText: Map<number, string>,
+ *   indexSpans: Map<number, { start: number, end: number }>,
+ *   tailStart: number,
+ * }}
  */
-export function recognitionFinalDelta(committed, lastCumulative, piece) {
-  const base = String(committed ?? "");
-  const prev = String(lastCumulative ?? "");
-  const next = String(piece ?? "");
-  if (!next) return { delta: "", committed: base, lastCumulative: prev };
-  if (prev && next.startsWith(prev) && next.length > prev.length) {
-    const delta = next.slice(prev.length);
-    return { delta, committed: base + delta, lastCumulative: next };
+export function createRecognitionTranscriptState() {
+  return {
+    committed: "",
+    lastPiece: "",
+    seenIndices: new Set(),
+    indexText: new Map(),
+    indexSpans: new Map(),
+    tailStart: 0,
+  };
+}
+
+/**
+ * Append one recognition final. Same index: replace that slot (identical relist = no-op).
+ * New index: replace the previous final only when the new text extends the entire last
+ * final (NFKC); otherwise append.
+ * @param {ReturnType<typeof createRecognitionTranscriptState>} state
+ * @param {string} piece
+ * @param {number} resultIndex
+ * @param {{ userAgent?: string, eventResultIndex?: number }} [opts]
+ */
+export function appendRecognitionFinal(state, piece, resultIndex, opts = {}) {
+  const text = String(piece ?? "");
+  const index = Number(resultIndex);
+  const base = { ...state, seenIndices: new Set(state.seenIndices), indexText: new Map(state.indexText) };
+  if (!text) return { delta: "", state: base };
+
+  const relisted = base.seenIndices.has(index);
+
+  if (relisted) {
+    const prior = base.indexText.get(index) ?? "";
+    if (nfkc(prior) === nfkc(text)) {
+      return { delta: "", state: base };
+    }
+    const span = base.indexSpans.get(index) ?? { start: 0, end: 0 };
+    const suffix = extensionSuffix(prior, text);
+    const revision = suffix == null;
+    const oldLen = span.end - span.start;
+    base.committed = base.committed.slice(0, span.start) + text + base.committed.slice(span.end);
+    base.indexSpans.set(index, { start: span.start, end: span.start + text.length });
+    shiftSpansAfter(base, index, text.length - oldLen);
+    base.indexText.set(index, text);
+    syncTailFromSpans(base);
+    const latest = latestResultIndex(base.seenIndices);
+    const nonLatest = index !== latest;
+    return {
+      delta: revision ? "" : suffix,
+      full: revision || nonLatest,
+      state: base,
+    };
   }
-  if (base && next.startsWith(base) && next.length > base.length) {
-    const delta = next.slice(base.length);
-    return { delta, committed: base + delta, lastCumulative: next };
+
+  const prevLast = latestResultIndex(base.seenIndices);
+  base.seenIndices.add(index);
+
+  if (extendsEntirePrevious(base.lastPiece, text)) {
+    const head = base.committed.slice(0, base.tailStart);
+    const delta = extensionSuffix(base.lastPiece, text) ?? "";
+    const prevSpan = prevLast >= 0 ? base.indexSpans.get(prevLast) : null;
+    if (prevSpan) base.indexSpans.set(prevLast, { start: prevSpan.start, end: base.tailStart });
+    base.committed = head + text;
+    base.indexSpans.set(index, { start: base.tailStart, end: base.tailStart + text.length });
+    base.indexText.set(index, text);
+    syncTailFromSpans(base);
+    return { delta, state: base };
   }
-  if (prev === next) {
-    return { delta: "", committed: base, lastCumulative: prev };
+
+  const start = base.committed.length;
+  base.committed += text;
+  base.indexSpans.set(index, { start, end: base.committed.length });
+  base.lastPiece = text;
+  base.tailStart = start;
+  base.indexText.set(index, text);
+  return { delta: text, state: base };
+}
+
+/**
+ * Legacy helper kept for incremental tests; delegates to {@link appendRecognitionFinal}.
+ * @deprecated Prefer appendRecognitionFinal with explicit indices.
+ */
+export function recognitionFinalDelta(committed, lastCumulative, piece, opts = {}) {
+  const state = createRecognitionTranscriptState();
+  state.committed = String(committed ?? "");
+  state.lastPiece = String(lastCumulative ?? "");
+  if (state.lastPiece) {
+    state.seenIndices.add(0);
+    state.indexText.set(0, state.lastPiece);
+    state.tailStart = Math.max(0, state.committed.length - state.lastPiece.length);
+    state.indexSpans.set(0, { start: state.tailStart, end: state.committed.length });
   }
-  return { delta: next, committed: base + next, lastCumulative: next };
+  const index = state.seenIndices.size;
+  const userAgent =
+    opts.userAgent ?? (opts.cumulative !== false ? "Mozilla/5.0 (Linux; Android)" : "");
+  const { delta, state: next } = appendRecognitionFinal(state, piece, index, {
+    userAgent,
+    eventResultIndex: opts.eventResultIndex,
+  });
+  return { delta, committed: next.committed, lastCumulative: next.lastPiece };
 }
 
 /**
@@ -331,6 +595,18 @@ export function detectSilence(input = {}) {
   if (marks.length) return silenceFromMarks(marks, input);
   if (levels.length) return silenceFromLevels(levels, levelOpts);
   return { longPauses: 0, pauseMs: [] };
+}
+
+/**
+ * Apply one capture transcript event the way practice / expressions screens store text.
+ * @param {string} stored
+ * @param {{ text?: string, interim?: boolean, full?: boolean }} info
+ * @returns {string}
+ */
+export function applyCaptureTranscript(stored, info) {
+  if (info?.interim) return String(stored ?? "");
+  if (info?.full) return String(info.text ?? "");
+  return `${String(stored ?? "")}${info?.text ?? ""}`;
 }
 
 /**
@@ -375,9 +651,22 @@ export function startCapture(opts = {}) {
   let recognition = null;
   let rapid = 0;
   let lastStart = 0;
-  let lastInterim = "";
-  let lastCumulativeFinal = "";
+  /** @type {Map<number, { text: string, generation: number }>} */
+  const inflightInterimByIndex = new Map();
+  let recognitionGeneration = 0;
   let sessionCommitted = "";
+  let transcriptState = createRecognitionTranscriptState();
+  const userAgent = opts.userAgent ?? globalThis.navigator?.userAgent ?? "";
+
+  function publishedTranscript() {
+    return sessionCommitted + transcriptState.committed;
+  }
+
+  function rotateRecognitionTranscript() {
+    const tail = transcriptState.committed;
+    if (tail) sessionCommitted += tail;
+    transcriptState = createRecognitionTranscriptState();
+  }
 
   if (AudioCtx) {
     try {
@@ -442,31 +731,41 @@ export function startCapture(opts = {}) {
       return;
     }
     recognition = session;
+    if (recognitionGeneration > 0) deliverTranscript({ recognitionSession: true });
+    rotateRecognitionTranscript();
+    recognitionGeneration += 1;
     session.lang = "ja-JP";
     session.interimResults = true;
     session.continuous = true;
     session.onresult = (event) => {
-      let interim = "";
       const results = event?.results;
       if (!results) return;
       const startIndex = event.resultIndex ?? 0;
       for (let i = startIndex; i < results.length; i += 1) {
         const piece = results[i]?.[0]?.transcript ?? "";
         if (results[i]?.isFinal) {
-          const { delta, committed, lastCumulative } = recognitionFinalDelta(
-            sessionCommitted,
-            lastCumulativeFinal,
-            piece,
-          );
-          sessionCommitted = committed;
-          lastCumulativeFinal = lastCumulative;
-          if (delta) deliverTranscript({ text: delta, interim: false });
-          lastInterim = "";
-        } else interim += piece;
-      }
-      if (interim) {
-        lastInterim = interim;
-        deliverTranscript({ text: interim, interim: true });
+          const { delta, state, full } = appendRecognitionFinal(transcriptState, piece, i, {
+            userAgent,
+            eventResultIndex: startIndex,
+          });
+          transcriptState = state;
+          inflightInterimByIndex.delete(i);
+          if (full) {
+            deliverTranscript({
+              text: publishedTranscript(),
+              interim: false,
+              full: true,
+              delta,
+              resultIndex: i,
+              slotText: piece,
+            });
+          } else if (delta) {
+            deliverTranscript({ text: delta, interim: false, resultIndex: i, slotText: piece });
+          }
+        } else {
+          inflightInterimByIndex.set(i, { text: piece, generation: recognitionGeneration });
+          deliverTranscript({ text: piece, interim: true, resultIndex: i });
+        }
       }
     };
     session.onerror = (event) => {
@@ -522,11 +821,24 @@ export function startCapture(opts = {}) {
   }
 
   function flushPendingInterim() {
-    const pending = String(lastInterim || "").trim();
-    if (!pending) return;
-    lastInterim = "";
-    sessionCommitted += pending;
-    deliverTranscript({ text: pending, interim: false });
+    const indices = [...inflightInterimByIndex.keys()].sort((a, b) => a - b);
+    for (const index of indices) {
+      const entry = inflightInterimByIndex.get(index);
+      if (!entry || entry.generation !== recognitionGeneration) continue;
+      const pending = String(entry.text ?? "").trim();
+      if (!pending) continue;
+      deliverTranscript({
+        text: pending,
+        interim: false,
+        resultIndex: index,
+        slotText: pending,
+        flush: true,
+      });
+    }
+    for (const index of indices) {
+      const entry = inflightInterimByIndex.get(index);
+      if (entry?.generation === recognitionGeneration) inflightInterimByIndex.delete(index);
+    }
   }
 
   function waitForRecognitionEnd(active) {
@@ -617,17 +929,6 @@ export function playBlob(blob) {
     audio.onerror = done;
     audio.play().catch(done);
   });
-}
-
-function droppedFillers(previous, next) {
-  const left = [...next];
-  const dropped = [];
-  for (const token of previous) {
-    const index = left.indexOf(token);
-    if (index === -1) dropped.push(token);
-    else left.splice(index, 1);
-  }
-  return dropped;
 }
 
 function createMediaRecorder(Recorder, stream) {

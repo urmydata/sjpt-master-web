@@ -3,8 +3,13 @@ import test from "node:test";
 import {
   LONG_PAUSE_MS,
   RECOGNITION_END_TIMEOUT_MS,
+  ambientRecordingHint,
+  applyCaptureTranscript,
+  appendRecognitionFinal,
   calibrateSilenceThreshold,
   createFillerTally,
+  fillersFromSlot,
+  createRecognitionTranscriptState,
   detectSilence,
   findFillers,
   micDeniedHelp,
@@ -53,11 +58,12 @@ test("filler scan keeps elongated あの and ignores the determiner", () => {
   assert.deepEqual(findFillers("ええと、んー、えー"), ["ええと", "んー", "えー"]);
   assert.deepEqual(findFillers("まあまあです"), []);
   const tally = createFillerTally();
-  tally.pushInterim("えーと");
-  tally.pushInterim("えーと");
-  tally.pushInterim("えーと、あのー");
-  tally.pushFinal("えーと、図書館です。");
-  assert.deepEqual(tally.list(), ["あのー", "えーと"]);
+  tally.recordInterim("えーと", 0);
+  tally.recordInterim("えーと", 0);
+  tally.recordInterim("えーと、あのー", 0);
+  tally.recordSlotFinal("えーと、図書館です。", 0);
+  tally.setCommittedTranscript("えーと、図書館です。");
+  assert.deepEqual(tally.list(), ["えーと", "あのー"]);
 });
 
 test("silence of 2.5s or more is counted from levels, otherwise from recognition gaps", () => {
@@ -274,17 +280,19 @@ test("capture runs ja-JP recognition with interim text and records the stream", 
   assert.equal(instances[0].lang, "ja-JP");
   assert.equal(instances[0].interimResults, true);
   assert.equal(instances[0].continuous, true);
-  instances[0].onresult({
-    resultIndex: 0,
-    results: [{ 0: { transcript: "えーと" }, isFinal: false, length: 1 }],
+  assert.doesNotThrow(() => {
+    instances[0].onresult({
+      resultIndex: 0,
+      results: [{ 0: { transcript: "えーと" }, isFinal: false, length: 1 }],
+    });
   });
   instances[0].onresult({
     resultIndex: 0,
     results: [{ 0: { transcript: "図書館です。" }, isFinal: true, length: 1 }],
   });
   assert.deepEqual(transcripts, [
-    { text: "えーと", interim: true },
-    { text: "図書館です。", interim: false },
+    { text: "えーと", interim: true, resultIndex: 0 },
+    { text: "図書館です。", interim: false, resultIndex: 0, slotText: "図書館です。" },
   ]);
   sampleValue = 200;
   jobs.shift()();
@@ -362,11 +370,622 @@ test("stop() awaits onend and keeps interim text when Chrome has not finalized",
   const stopped = await handle.stop();
   assert.equal(instances[0].stopped, true);
   assert.ok(stopped.blob);
-  assert.deepEqual(
-    transcripts.filter((entry) => !entry.interim).map((entry) => entry.text),
-    ["七秒で止めた続き"],
-  );
+  const finals = transcripts.filter((entry) => !entry.interim);
+  assert.equal(finals.length, 1);
+  assert.equal(finals[0].text, "七秒で止めた続き");
+  assert.equal(finals[0].resultIndex, 0);
+  assert.equal(finals[0].slotText, "七秒で止めた続き");
+  assert.equal(finals[0].flush, true);
   assert.ok(RECOGNITION_END_TIMEOUT_MS >= 1000);
+});
+
+test("stop flush does not append interim from a prior recognition session", async () => {
+  const transcripts = [];
+  const instances = [];
+  const timers = [];
+  class FakeRecognition {
+    constructor() {
+      instances.push(this);
+      this.id = instances.length;
+    }
+    start() {
+      queueMicrotask(() => {
+        if (this.id === 1) {
+          this.onresult?.({
+            resultIndex: 0,
+            results: [{ 0: { transcript: "えーと" }, isFinal: false, length: 1 }],
+          });
+          this.onend?.();
+        }
+      });
+    }
+    stop() {
+      this.onend?.();
+    }
+    abort() {
+      this.onend?.();
+    }
+  }
+  const handle = startCapture({
+    stream: { id: "mic" },
+    SpeechRecognition: FakeRecognition,
+    MediaRecorder: class {
+      start() {}
+      stop() {
+        this.onstop?.();
+      }
+    },
+    AudioContext: class {
+      resume() {}
+      createMediaStreamSource() {
+        return { connect() {} };
+      }
+      createAnalyser() {
+        return { fftSize: 2048, getByteTimeDomainData() {} };
+      }
+      close() {}
+    },
+    scheduleLevel() {
+      return 0;
+    },
+    cancelLevel() {},
+    setTimeout(fn) {
+      timers.push(fn);
+      return timers.length;
+    },
+    clearTimeout() {},
+    onTranscript(info) {
+      transcripts.push(info);
+    },
+  });
+  await Promise.resolve();
+  assert.ok(transcripts.some((entry) => entry.interim && entry.text === "えーと"));
+  instances[0].onend();
+  timers.shift()();
+  await Promise.resolve();
+  instances[1].onresult?.({
+    resultIndex: 0,
+    results: [{ 0: { transcript: "図書館です" }, isFinal: true, length: 1 }],
+  });
+  await handle.stop();
+  const flushed = transcripts.filter((entry) => entry.flush);
+  assert.deepEqual(
+    flushed.map((entry) => entry.text),
+    [],
+  );
+});
+
+function jitterLevel(base, at, spread = 0.3) {
+  const factor = 1 + (Math.sin(at / 97) * spread);
+  return { rms: base * factor, at };
+}
+
+test("desktop finals at new indices keep repeated short phrases", () => {
+  let state = createRecognitionTranscriptState();
+  const desktop = { userAgent: "Mozilla/5.0 (Macintosh)" };
+  for (const [index, piece] of ["はい。", "はい。", "そうです。"].entries()) {
+    const step = appendRecognitionFinal(state, piece, index, desktop);
+    state = step.state;
+  }
+  assert.equal(state.committed, "はい。はい。そうです。");
+  state = createRecognitionTranscriptState();
+  for (const [index, piece] of ["そうです", "そうですね"].entries()) {
+    state = appendRecognitionFinal(state, piece, index, desktop).state;
+  }
+  assert.equal(state.committed, "そうですね", "second final extends the entire first");
+});
+
+test("recognition session reset prevents cross-session dedupe", async () => {
+  const transcripts = [];
+  const instances = [];
+  class FakeRecognition {
+    constructor() {
+      instances.push(this);
+    }
+    start() {
+      queueMicrotask(() => {
+        this.onresult?.({
+          resultIndex: 0,
+          results: [{ 0: { transcript: "はい" }, isFinal: true, length: 1 }],
+        });
+        if (instances.length === 1) this.onend?.();
+      });
+    }
+    stop() {
+      this.onend?.();
+    }
+    abort() {
+      this.onend?.();
+    }
+  }
+  class FakeRecorder {
+    constructor() {
+      this.state = "recording";
+      this.mimeType = "audio/webm";
+    }
+    start() {}
+    stop() {
+      this.state = "inactive";
+      this.onstop?.();
+    }
+  }
+  const timers = [];
+  const handle = startCapture({
+    stream: { id: "mic" },
+    SpeechRecognition: FakeRecognition,
+    MediaRecorder: FakeRecorder,
+    AudioContext: class {
+      resume() {}
+      createMediaStreamSource() {
+        return { connect() {} };
+      }
+      createAnalyser() {
+        return { fftSize: 2048, getByteTimeDomainData() {} };
+      }
+      close() {}
+    },
+    scheduleLevel() {
+      return 0;
+    },
+    cancelLevel() {},
+    setTimeout(fn) {
+      timers.push(fn);
+      return timers.length;
+    },
+    clearTimeout() {},
+    onTranscript(info) {
+      if (info?.recognitionSession || info?.interim) return;
+      transcripts.push(info.text);
+    },
+  });
+  await Promise.resolve();
+  assert.deepEqual(transcripts, ["はい"]);
+  instances[0].onend();
+  timers.shift()();
+  instances[1].start();
+  await Promise.resolve();
+  assert.deepEqual(transcripts, ["はい", "はい"]);
+  await handle.stop();
+});
+
+test("android keeps genuine repeats but not coincidental 2-3 char boundary overlap", () => {
+  const android = { userAgent: "Mozilla/5.0 (Linux; Android 13)" };
+  let state = createRecognitionTranscriptState();
+  state = appendRecognitionFinal(state, "食べます", 0, android).state;
+  state = appendRecognitionFinal(state, "べます趣味", 1, android).state;
+  assert.equal(state.committed, "食べますべます趣味");
+
+  state = createRecognitionTranscriptState();
+  state = appendRecognitionFinal(state, "はい", 0, android).state;
+  state = appendRecognitionFinal(state, "はい", 1, android).state;
+  assert.equal(state.committed, "はいはい");
+});
+
+test("transcript merge trade-offs (documented)", () => {
+  const ua = { userAgent: "Mozilla/5.0 (Linux; Android 13)" };
+  let state = createRecognitionTranscriptState();
+  state = appendRecognitionFinal(state, "はい", 0, ua).state;
+  state = appendRecognitionFinal(state, "はい、行きたいです", 1, ua).state;
+  assert.equal(state.committed, "はい、行きたいです", "extends entire previous final on new index");
+
+  state = createRecognitionTranscriptState();
+  state = appendRecognitionFinal(state, "はい", 0, ua).state;
+  state = appendRecognitionFinal(state, "はい", 1, ua).state;
+  assert.equal(state.committed, "はいはい", "identical final at new index appends");
+
+  state = createRecognitionTranscriptState();
+  for (const piece of ["今日は天気が", "今日の天気がいいです"]) {
+    state = appendRecognitionFinal(state, piece, state.seenIndices.size, ua).state;
+  }
+  assert.equal(
+    state.committed,
+    "今日は天気が今日の天気がいいです",
+    "kanji revision without full-prefix extension appends",
+  );
+
+  state = createRecognitionTranscriptState();
+  for (const piece of ["ＳＮＳを", "SNSを使います"]) {
+    state = appendRecognitionFinal(state, piece, state.seenIndices.size, ua).state;
+  }
+  assert.equal(state.committed, "SNSを使います", "NFKC extension on new index merges");
+});
+
+test("shared topic phrase and suffix overlap append on desktop and android", () => {
+  for (const ua of [
+    { userAgent: "Mozilla/5.0 (Macintosh)" },
+    { userAgent: "Mozilla/5.0 (Linux; Android 13)" },
+  ]) {
+    let state = createRecognitionTranscriptState();
+    state = appendRecognitionFinal(state, "日本では食べ物が多いです", 0, ua).state;
+    state = appendRecognitionFinal(state, "日本では旅行が好きです", 1, ua).state;
+    assert.equal(state.committed, "日本では食べ物が多いです日本では旅行が好きです");
+
+    state = createRecognitionTranscriptState();
+    state = appendRecognitionFinal(state, "そうだと思います", 0, ua).state;
+    state = appendRecognitionFinal(state, "思いますけど難しいです", 1, ua).state;
+    assert.equal(state.committed, "そうだと思います思いますけど難しいです");
+  }
+});
+
+test("one-character cumulative growth replaces on same or next index", () => {
+  const ua = { userAgent: "Mozilla/5.0 (Linux; Android 13)" };
+  let state = createRecognitionTranscriptState();
+  for (const piece of ["今日", "今日は", "今日は雨"]) {
+    state = appendRecognitionFinal(state, piece, 0, ua).state;
+  }
+  assert.equal(state.committed, "今日は雨");
+
+  state = createRecognitionTranscriptState();
+  state = appendRecognitionFinal(state, "今日", 0, ua).state;
+  state = appendRecognitionFinal(state, "今日は", 1, ua).state;
+  state = appendRecognitionFinal(state, "今日は雨", 2, ua).state;
+  assert.equal(state.committed, "今日は雨");
+
+  state = createRecognitionTranscriptState();
+  state = appendRecognitionFinal(state, "私", 0, ua).state;
+  state = appendRecognitionFinal(state, "私は", 1, ua).state;
+  assert.equal(state.committed, "私は");
+});
+
+test("jittery calibration still detects a mid-answer pause", () => {
+  const levels = [];
+  for (let at = 0; at <= 600; at += 1000 / 60) levels.push(jitterLevel(0.03, at));
+  for (let at = 1000; at <= 9000; at += 1000 / 60) levels.push(jitterLevel(0.18, at));
+  for (let at = 12000; at <= 16000; at += 1000 / 60) levels.push({ rms: 0.004, at });
+  for (let at = 16100; at <= 20000; at += 1000 / 60) levels.push(jitterLevel(0.18, at));
+  const threshold = calibrateSilenceThreshold(levels);
+  assert.ok(threshold > 0.0324);
+  const pauses = detectSilence({ levels, endAt: 20000 });
+  assert.equal(pauses.longPauses, 1);
+  assert.ok(pauses.pauseMs[0] >= LONG_PAUSE_MS - 500);
+});
+
+test("relisted older index replaces only its span and keeps later finals", () => {
+  const ua = { userAgent: "Mozilla/5.0 (Linux; Android 13)" };
+  let state = createRecognitionTranscriptState();
+  state = appendRecognitionFinal(state, "きょうは", 0, ua).state;
+  state = appendRecognitionFinal(state, "あと趣味は旅行です", 1, ua).state;
+  state = appendRecognitionFinal(state, "今日は", 0, ua).state;
+  assert.equal(state.committed, "今日はあと趣味は旅行です");
+});
+
+test("relisted identical final at same index is a no-op", () => {
+  const desktop = { userAgent: "Mozilla/5.0 (Macintosh)" };
+  let state = createRecognitionTranscriptState();
+  state = appendRecognitionFinal(state, "図書館です", 0, desktop).state;
+  const snapshot = state.committed;
+  const step = appendRecognitionFinal(state, "図書館です", 0, desktop);
+  assert.equal(step.delta, "");
+  assert.equal(step.state.committed, snapshot);
+});
+
+test("fillersFromSlot merges final tokens with interim-only extras", () => {
+  const max = new Map([
+    ["えーと", 1],
+    ["あのー", 1],
+  ]);
+  assert.deepEqual(fillersFromSlot("えーと、図書館です。", max), ["えーと", "あのー"]);
+  assert.deepEqual(fillersFromSlot(null, max), ["えーと", "あのー"]);
+});
+
+test("filler tally replaces slot text on same-index revision", () => {
+  const tally = createFillerTally();
+  tally.recordSlotFinal("えーと", 0);
+  tally.recordSlotFinal("えーとあのーすみません", 0);
+  tally.setCommittedTranscript("えーとあのーすみません");
+  assert.deepEqual(tally.list(), ["えーと", "あのー"]);
+});
+
+test("filler tally keeps interim-only fillers when a final drops them", () => {
+  const tally = createFillerTally();
+  tally.recordInterim("えーと", 0);
+  tally.recordSlotFinal("図書館です。", 0);
+  tally.setCommittedTranscript("図書館です。");
+  assert.deepEqual(tally.list(), ["えーと"]);
+  tally.setCommittedTranscript("えーと、図書館です。");
+  tally.recordSlotFinal("えーと、図書館です。", 0);
+  assert.deepEqual(tally.list(), ["えーと"]);
+});
+
+test("filler tally keeps a later index while an earlier index finalizes", () => {
+  const tally = createFillerTally();
+  tally.recordInterim("えーと", 1);
+  tally.recordSlotFinal("私は学生です", 0);
+  tally.recordSlotFinal("えーと、図書館です", 1);
+  tally.setCommittedTranscript("私は学生ですえーと、図書館です");
+  assert.deepEqual(tally.list(), ["えーと"]);
+});
+
+test("android cumulative stream counts one filler from merged transcript", () => {
+  const tally = createFillerTally();
+  tally.recordSlotFinal("えーと、", 0);
+  tally.recordSlotFinal("えーと、駅まで", 1);
+  tally.recordSlotFinal("えーと、駅まで行きました", 2);
+  tally.setCommittedTranscript("えーと、駅まで行きました");
+  assert.deepEqual(tally.list(), ["えーと"]);
+});
+
+test("filler tally counts a short repeated final on its own index", () => {
+  const tally = createFillerTally();
+  tally.recordSlotFinal("えーと、私は学生です", 0);
+  tally.recordSlotFinal("えーと", 1);
+  tally.setCommittedTranscript("えーと、私は学生ですえーと");
+  assert.deepEqual(tally.list(), ["えーと", "えーと"]);
+});
+
+test("filler tally counts a repeated filler across separate finals", () => {
+  const tally = createFillerTally();
+  tally.recordSlotFinal("えーと、図書館です。", 0);
+  tally.recordSlotFinal("えーと、駅です。", 1);
+  tally.setCommittedTranscript("えーと、図書館です。えーと、駅です。");
+  assert.deepEqual(tally.list(), ["えーと", "えーと"]);
+});
+
+test("filler tally counts repeated fillers across recognition sessions", () => {
+  const tally = createFillerTally();
+  tally.recordSlotFinal("えーと、A", 0);
+  tally.setCommittedTranscript("えーと、A");
+  tally.beginSession();
+  tally.recordSlotFinal("えーと、B", 0);
+  tally.setCommittedTranscript("えーと、Aえーと、B");
+  assert.deepEqual(tally.list(), ["えーと", "えーと"]);
+});
+
+test("stale interim after restart counts once without committed text", () => {
+  const tally = createFillerTally();
+  tally.recordInterim("えーと", 0);
+  tally.beginSession();
+  tally.setCommittedTranscript("");
+  assert.deepEqual(tally.list(), ["えーと"]);
+});
+
+test("joinedInterimText concatenates every in-flight slot", () => {
+  const tally = createFillerTally();
+  tally.recordInterim("私は", 0);
+  tally.recordInterim("えーと", 1);
+  tally.recordInterim("旅行が", 2);
+  assert.equal(tally.joinedInterimText(), "私はえーと旅行が");
+  tally.recordSlotFinal("私は学生です", 0);
+  assert.equal(tally.joinedInterimText(), "えーと旅行が");
+});
+
+test("older index relist extension publishes full transcript", () => {
+  const ua = { userAgent: "Mozilla/5.0 (Macintosh)" };
+  let state = createRecognitionTranscriptState();
+  let step = appendRecognitionFinal(state, "こんにちは", 0, ua);
+  state = step.state;
+  step = appendRecognitionFinal(state, "趣味は旅行です", 1, ua);
+  state = step.state;
+  step = appendRecognitionFinal(state, "こんにちは。", 0, ua);
+  assert.equal(step.full, true);
+  assert.equal(step.state.committed, "こんにちは。趣味は旅行です");
+});
+
+test("glued distinctive fillers are counted without false positives", () => {
+  assert.deepEqual(findFillers("えーと私は"), ["えーと"]);
+  assert.deepEqual(findFillers("私はえーと"), ["えーと"]);
+  assert.deepEqual(findFillers("えーとあのーすみません"), ["えーと", "あのー"]);
+  assert.deepEqual(findFillers("あのーすみません"), ["あのー"]);
+  assert.deepEqual(findFillers("えー本当ですか"), ["えー"]);
+  assert.deepEqual(findFillers("まあまあです"), []);
+  assert.deepEqual(findFillers("あの人は"), []);
+  assert.deepEqual(findFillers("その本"), []);
+  assert.deepEqual(findFillers("そのうち"), []);
+  assert.deepEqual(findFillers("そのうえ"), []);
+  assert.deepEqual(findFillers("あのうち"), []);
+  assert.deepEqual(findFillers("あのう、ええ"), ["あのう"]);
+  assert.deepEqual(findFillers("ねえー、そうです"), []);
+  assert.deepEqual(findFillers("へえー、本当ですか"), []);
+  assert.deepEqual(findFillers("ええー、そうですね"), []);
+  assert.deepEqual(findFillers("ケーキ"), []);
+  assert.deepEqual(findFillers("えいが"), []);
+  assert.deepEqual(findFillers("えき"), []);
+});
+
+test("recognition restarts preserve committed text through practice-style full updates", async () => {
+  const scenarios = [
+    {
+      label: "desktop",
+      userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)",
+    },
+    {
+      label: "android",
+      userAgent: "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36",
+    },
+  ];
+  for (const scenario of scenarios) {
+    const events = [];
+    const instances = [];
+    const timers = [];
+    class FakeRecognition {
+      constructor() {
+        instances.push(this);
+        this.id = instances.length;
+      }
+      start() {
+        queueMicrotask(() => {
+          if (this.id === 1) {
+            this.onresult?.({
+              resultIndex: 0,
+              results: [{ 0: { transcript: "私は学生" }, isFinal: true, length: 1 }],
+            });
+            this.onend?.();
+            return;
+          }
+          if (this.id === 2) {
+            this.onresult?.({
+              resultIndex: 0,
+              results: [{ 0: { transcript: "趣味" }, isFinal: true, length: 1 }],
+            });
+            this.onresult?.({
+              resultIndex: 0,
+              results: [
+                { 0: { transcript: "趣味" }, isFinal: true, length: 1 },
+                { 0: { transcript: "趣味です" }, isFinal: true, length: 1 },
+              ],
+            });
+            this.onend?.();
+            return;
+          }
+          if (this.id === 3) {
+            this.onresult?.({
+              resultIndex: 0,
+              results: [{ 0: { transcript: "が好き" }, isFinal: true, length: 1 }],
+            });
+          }
+        });
+      }
+      stop() {
+        this.onend?.();
+      }
+      abort() {
+        this.onend?.();
+      }
+    }
+    const handle = startCapture({
+      stream: { id: "mic" },
+      userAgent: scenario.userAgent,
+      SpeechRecognition: FakeRecognition,
+      MediaRecorder: class {
+        constructor() {
+          this.state = "recording";
+          this.mimeType = "audio/webm";
+        }
+        start() {}
+        stop() {
+          this.state = "inactive";
+          this.onstop?.();
+        }
+      },
+      AudioContext: class {
+        resume() {}
+        createMediaStreamSource() {
+          return { connect() {} };
+        }
+        createAnalyser() {
+          return { fftSize: 2048, getByteTimeDomainData() {} };
+        }
+        close() {}
+      },
+      scheduleLevel() {
+        return 0;
+      },
+      cancelLevel() {},
+      setTimeout(fn) {
+        timers.push(fn);
+        return timers.length;
+      },
+      clearTimeout() {},
+      onTranscript: (info) => events.push(info),
+    });
+    await Promise.resolve();
+    assert.equal(instances.length, 1, scenario.label);
+    instances[0].onend();
+    timers.shift()();
+    await Promise.resolve();
+    assert.equal(instances.length, 2, scenario.label);
+    instances[1].onend();
+    timers.shift()();
+    await Promise.resolve();
+    assert.equal(instances.length, 3, scenario.label);
+    await Promise.resolve();
+
+    let stored = "";
+    for (const info of events) {
+      if (!info.interim) stored = applyCaptureTranscript(stored, info);
+    }
+    assert.equal(stored, "私は学生趣味ですが好き", scenario.label);
+    await handle.stop();
+  }
+});
+
+test("full publish after restart includes pre-restart committed prefix", async () => {
+  const events = [];
+  const instances = [];
+  const timers = [];
+  class FakeRecognition {
+    constructor() {
+      instances.push(this);
+      this.id = instances.length;
+    }
+    start() {
+      queueMicrotask(() => {
+        if (this.id === 1) {
+          this.onresult?.({
+            resultIndex: 0,
+            results: [{ 0: { transcript: "私は学生" }, isFinal: true, length: 1 }],
+          });
+          this.onend?.();
+          return;
+        }
+        this.onresult?.({
+          resultIndex: 0,
+          results: [{ 0: { transcript: "きょうは" }, isFinal: true, length: 1 }],
+        });
+        this.onresult?.({
+          resultIndex: 0,
+          results: [{ 0: { transcript: "今日は" }, isFinal: true, length: 1 }],
+        });
+      });
+    }
+    stop() {
+      this.onend?.();
+    }
+    abort() {
+      this.onend?.();
+    }
+  }
+  const handle = startCapture({
+    stream: { id: "mic" },
+    SpeechRecognition: FakeRecognition,
+    MediaRecorder: class {
+      start() {}
+      stop() {
+        this.onstop?.();
+      }
+    },
+    AudioContext: class {
+      resume() {}
+      createMediaStreamSource() {
+        return { connect() {} };
+      }
+      createAnalyser() {
+        return { fftSize: 2048, getByteTimeDomainData() {} };
+      }
+      close() {}
+    },
+    scheduleLevel() {
+      return 0;
+    },
+    cancelLevel() {},
+    setTimeout(fn) {
+      timers.push(fn);
+      return timers.length;
+    },
+    clearTimeout() {},
+    onTranscript: (info) => events.push(info),
+  });
+  await Promise.resolve();
+  instances[0].onend();
+  timers.shift()();
+  await Promise.resolve();
+
+  const full = events.filter((info) => info.full);
+  assert.equal(full.length, 1);
+  assert.equal(full[0].text, "私は学生今日は");
+  let stored = "";
+  for (const info of events) {
+    if (!info.interim) stored = applyCaptureTranscript(stored, info);
+  }
+  assert.equal(stored, "私は学生今日は");
+  await handle.stop();
+});
+
+test("ambient recording hint is Korean and concise for narrow viewports", () => {
+  const hint = ambientRecordingHint();
+  assert.match(hint, /주변 대화/);
+  assert.match(hint, /조용한/);
+  assert.ok(hint.length < 80);
 });
 
 test("recognition restarts after an early end, and a network error does not", async () => {

@@ -11,6 +11,7 @@
 
 import {
   MicDeniedError,
+  ambientRecordingHint,
   createFillerTally,
   detectSilence,
   micDeniedHelp,
@@ -190,17 +191,33 @@ export function createPracticeSession(question, options = {}) {
     if (closed || state.phase !== "recording") return;
     const origin = answerStartedAt ?? deps.now();
     speechMarks.push(Math.max(0, deps.now() - origin));
-    if (info?.interim) {
-      tally.pushInterim(info.text);
-      if (!transcriptLocked) publish({ interim: info.text || "" }, { force: true });
+    if (info?.recognitionSession) {
+      tally.beginSession();
       return;
     }
-    tally.pushFinal(info?.text);
+    const resultIndex = info?.resultIndex;
+    if (info?.interim) {
+      if (!Number.isFinite(resultIndex)) return;
+      tally.recordInterim(info.text, resultIndex);
+      if (!transcriptLocked) publish({ interim: tally.joinedInterimText() }, { force: true });
+      return;
+    }
+    if (!Number.isFinite(resultIndex)) return;
+    const slotText = info.slotText ?? info.text;
+    tally.recordSlotFinal(slotText, resultIndex);
     if (transcriptLocked) {
       publish({ interim: "" }, { force: true });
       return;
     }
-    publish({ transcript: `${state.transcript || ""}${info?.text || ""}`, interim: "" }, { force: true });
+    if (info?.full) {
+      tally.setCommittedTranscript(info.text || "");
+      publish({ transcript: info.text || "", interim: "" }, { force: true });
+      return;
+    }
+    if (!info?.text) return;
+    const next = `${state.transcript || ""}${info.text}`;
+    tally.setCommittedTranscript(next);
+    publish({ transcript: next, interim: "" }, { force: true });
   }
 
   function noteRecognitionError(error) {
@@ -622,6 +639,11 @@ function renderPanel(panel, session) {
   }
   if (state.inputMode === "text" && (state.mic === "denied" || state.mic === "unsupported")) {
     root.append(para("muted", "마이크 없이 텍스트로 답합니다."));
+  }
+  if (state.inputMode === "speech" && state.phase === "recording") {
+    const hint = para("muted", ambientRecordingHint());
+    hint.dataset.role = "ambient-hint";
+    root.append(hint);
   }
   root.append(transcriptBlock(state, session));
   root.append(controls(state, session));

@@ -24,6 +24,7 @@ import { createPracticeSession } from "./practice.js?v=__BUILD_SHA__";
 import { matchRoute } from "./route.js?v=__BUILD_SHA__";
 import {
   MicDeniedError,
+  ambientRecordingHint,
   micDeniedHelp,
   micUnavailableHelp,
   openMicrophone,
@@ -772,10 +773,16 @@ function renderMic(state, session) {
   if (state.mic === "denied" || state.mic === "unsupported") {
     return h("p", { class: "alert", role: "alert" }, [state.micHelp || "마이크를 사용할 수 없습니다."]);
   }
-  if (state.mic === "granted") return h("p", { class: "ok" }, ["마이크를 사용할 수 있습니다."]);
+  if (state.mic === "granted") {
+    return h("div", {}, [
+      h("p", { class: "ok" }, ["마이크를 사용할 수 있습니다."]),
+      h("p", { class: "muted" }, [ambientRecordingHint()]),
+    ]);
+  }
   return h("div", { class: "row" }, [
     h("button", { type: "button", class: "secondary", onclick: () => void session.checkMic() }, ["마이크 확인"]),
     h("p", { class: "muted" }, ["말하면 받아쓰기와 녹음이 함께 시작됩니다."]),
+    h("p", { class: "muted" }, [ambientRecordingHint()]),
   ]);
 }
 

@@ -294,7 +294,7 @@ export function mountExprDrill({ root, expressions, query, deps = {} }) {
             if (transcriptEl) transcriptEl.textContent = `${transcript}${interim}`;
             return;
           }
-          transcript = `${transcript}${info.text || ""}`;
+          transcript = info.full ? String(info.text || "") : `${transcript}${info.text || ""}`;
           interim = "";
           if (transcriptEl) transcriptEl.textContent = transcript;
           const s = session();
