@@ -101,8 +101,9 @@ test("drawExam standard seed 1 returns the official 26-item paper", () => {
   const ids = drawn.items.map((entry) => entry.question.id);
   assert.equal(new Set(ids).size, ids.length);
   const part6 = drawn.items.filter((entry) => entry.part === 6);
-  assert.equal(part6.filter((entry) => entry.question.subtype === "speech-act").length, 2);
-  assert.equal(part6.filter((entry) => entry.question.subtype === "three-questions").length, 1);
+  assert.equal(part6.filter((entry) => entry.question.subtype === "speech-act").length, 3);
+  assert.equal(part6.filter((entry) => entry.question.subtype === "three-questions").length, 0);
+  assert.equal(part6.some((entry) => entry.question.practice_only), false);
   const part7 = drawn.items.filter((entry) => entry.part === 7);
   assert.equal(part7.length, 1);
   assert.equal(part7[0].question.task, "story");
@@ -550,6 +551,33 @@ test("the runner hides answer keys and keeps the task text", () => {
   assert.equal(askShow.prompts, true);
   assert.equal(askShow.answers, false);
   assert.equal(examRunVisibility(dialogue).interlocutor, true);
+  assert.equal(examRunVisibility(dialogue).ja, false);
+  const roleplay = bank.find((question) => question.part === 6 && question.subtype === "speech-act");
+  const roleShow = examRunVisibility(roleplay);
+  assert.equal(roleShow.situation, true);
+  assert.equal(roleShow.ja, true);
+});
+
+test("official mock Part 1 draws name, residence, birthdate, and hobby", () => {
+  for (const seed of [1, 2, 7, 11]) {
+    const drawn = drawExam(bank, { blueprint: EXAM_BLUEPRINTS.standard, seed, exclude: [] });
+    const part1 = drawn.items.filter((entry) => entry.part === 1).map((entry) => entry.question.id);
+    assert.deepEqual(part1, ["Q1-01", "Q1-02", "Q1-21", "Q1-03"]);
+  }
+});
+
+test("official mock Part 6 never draws three-questions items", () => {
+  for (const seed of [1, 2, 3, 8, 15]) {
+    const drawn = drawExam(bank, { blueprint: EXAM_BLUEPRINTS.standard, seed, exclude: [] });
+    const part6 = drawn.items.filter((entry) => entry.part === 6);
+    assert.equal(part6.length, 3);
+    assert.equal(part6.every((entry) => entry.question.subtype === "speech-act"), true);
+    assert.equal(part6.some((entry) => entry.question.practice_only), false);
+    const registers = new Set(part6.map((entry) => entry.question.register));
+    assert.equal(registers.has("casual"), true);
+    assert.equal(registers.has("polite"), true);
+    assert.equal(registers.has("honorific"), true);
+  }
 });
 
 test("exam runner does not import the comment model", () => {

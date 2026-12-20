@@ -346,7 +346,7 @@ When the session reports `mic === "denied"` or `"unsupported"`, show `micHelp` i
 
 Screens and the engine follow `docs/SEVEN_PART_PLAN.md` for the paper, the clocks, and the level. Ceremony (one sitting, no pause, resume, rules score, model off until the learner asks) stays as `docs/MOCK_EXAM_PLAN.md` describes it. Files: `js/exam-blueprint.js`, `js/exam-score.js`, `js/exam.js`, `js/views/exam.js`, plus `exams` helpers in `js/store.js` and the exam routes in `js/ui.js`.
 
-- `standard` draws 4/4/5/5/4/3/1. Part 6 is two `speech-act` items and one `three-questions` item. `full` draws every question currently in the bank. `manual` is 1–40 ids, ordered by part. `smoke` is one item from each part and is not a button.
+- `standard` draws 4/4/5/5/4/3/1. Part 1 is the official order: name, residence, birthdate, hobby. Part 6 is three situation roleplays (`speech-act`) and mixes casual, polite, and honorific. Legacy `three-questions` items stay practice-only and are not drawn on the official paper. `full` draws every question currently in the bank. `manual` is 1–40 ids, ordered by part. `smoke` is one item from each part and is not a button.
 - Timers are each question's `timing`. They are not hard-coded in the runner. A short part sets `shortfall` and does not repeat an id.
 - `createExamRun` drives `createPracticeSession` with `mount: false`, `ttsRate: 1`, and `warmup() {}`. It does not skip, retry, or switch to text.
 - `gradeAnswer` is unchanged and is the only score. Call it once per finished item. Stored grades are `grade_version: 2`. Do not call `commentOnAnswer` while `status` is `running`.

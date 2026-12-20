@@ -591,14 +591,14 @@ test("clause shape, topic, and speech act block gaming patterns", async () => {
     assert.equal(varied.validity, "invalid");
     assert.equal(varied.breakdown.task, 0);
 
-    const acceptHelp = grade("Q3-02", "もちろんです。遠慮なく言ってください。資料はこちらで作ります。");
+    const acceptHelp = grade("Q3-02", "すみません、今日中の資料の表が終わっていなくて、少し手伝っていただけませんか。");
     assert.notEqual(acceptHelp.validity, "invalid");
     assert.ok(acceptHelp.breakdown.task > 0);
 
     const free = grade("Q3-01", "予定がないので、ぜひ行きましょう。楽しみにしています。");
     assert.equal(free.breakdown.task, 0, "予定がない is free time, not a refusal");
 
-    const reassure = grade("Q3-04", "連絡ありがとう。仕方ないよ。気をつけてね。駅のそばで待ってる。");
+    const reassure = grade("Q3-04", "ごめん、電車が止まって三十分くらい遅れそうなんだ。先に待っててくれる？");
     assert.notEqual(reassure.validity, "invalid");
 
     const apology = grade("Q3-08", "本当にごめんなさい。気づかなくて失礼しました。これから気をつけます。");
@@ -615,6 +615,48 @@ test("clause shape, topic, and speech act block gaming patterns", async () => {
     assert.ok(
       polite.breakdown.grammar - plain.breakdown.grammar >= 3,
       `plain grammar ${plain.breakdown.grammar} should trail polite ${polite.breakdown.grammar}`,
+    );
+  } finally {
+    setTokenizer(null);
+  }
+});
+
+test("casual register does not penalize plain endings, and honorific register reflects keigo", async () => {
+  const tokenizer = await warmNodeTokenizer();
+  assert.ok(tokenizer);
+  setTokenizer(tokenizer);
+  try {
+    const plain = "ごめん、今週末は家族と出かける予定があるんだ。来週なら空いてるよ。";
+    const casualScore = grammarCompletionPoints(plain, "casual");
+    const politeScore = grammarCompletionPoints(plain, "polite");
+    assert.equal(casualScore, 6);
+    assert.ok(casualScore > politeScore, `casual ${casualScore} should not trail as a plain-form penalty`);
+
+    const casualQuestion = questions.find((item) => item.id === "Q3-01");
+    assert.equal(casualQuestion.register, "casual");
+    const casualGrade = gradeAnswer(attempt(casualQuestion, casualQuestion.answers.standard.ja, {
+      elapsedMs: casualQuestion.timing.answer_sec * 1000,
+    }));
+    assert.notEqual(casualGrade.validity, "invalid");
+    assert.ok(casualGrade.breakdown.grammar >= 10, `casual model grammar ${casualGrade.breakdown.grammar}`);
+
+    const honorificQuestion = questions.find((item) => item.id === "Q3-32");
+    assert.equal(honorificQuestion.register, "honorific");
+    const honorificText = honorificQuestion.answers.standard.ja;
+    const plainText = "ありがとう。論文が出せたよ。";
+    assert.ok(
+      grammarCompletionPoints(honorificText, "honorific") > grammarCompletionPoints(plainText, "honorific"),
+      "honorific completion should prefer keigo",
+    );
+    const honorificGrade = gradeAnswer(attempt(honorificQuestion, honorificText, {
+      elapsedMs: honorificQuestion.timing.answer_sec * 1000,
+    }));
+    const plainGrade = gradeAnswer(attempt(honorificQuestion, plainText, {
+      elapsedMs: honorificQuestion.timing.answer_sec * 1000,
+    }));
+    assert.ok(
+      honorificGrade.breakdown.grammar > plainGrade.breakdown.grammar,
+      `honorific grammar ${honorificGrade.breakdown.grammar} vs plain ${plainGrade.breakdown.grammar}`,
     );
   } finally {
     setTokenizer(null);

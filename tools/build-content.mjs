@@ -374,6 +374,8 @@ export function finalizeQuestion(question) {
     task,
     register: question.register || "polite",
     timing,
+    practice_only: Boolean(question.practice_only),
+    official_intro: Boolean(question.official_intro),
   };
 
   if (legacyPart === 2) {
@@ -398,8 +400,8 @@ export function finalizeQuestion(question) {
 
   if (legacyPart === 3) {
     next.subtype = "speech-act";
-    next.situation = null;
     next.segments = null;
+    next.situation = question.situation || null;
   }
   if (legacyPart === 4) {
     next.subtype = "three-questions";
@@ -485,6 +487,10 @@ function parseQuestion(block) {
   const interlocutorField = field("상대");
   const registerField = field("경어");
   const actField = field("화행");
+  const drawField = field("출제");
+  const drawLabel = drawField?.inline.trim() || "";
+  const practiceOnly = drawLabel.includes("연습");
+  const officialIntro = drawLabel.includes("공식 자기소개");
   let register = "polite";
   if (registerField?.inline.trim()) {
     const raw = registerField.inline.trim();
@@ -528,6 +534,8 @@ function parseQuestion(block) {
     title: titleInfo.title,
     timing: PART_TIMING[partForLegacyId(id) ?? part] ? { ...PART_TIMING[partForLegacyId(id) ?? part] } : { prep_sec: 0, answer_sec: 10 },
     register,
+    practice_only: practiceOnly,
+    official_intro: officialIntro,
     interlocutor,
     expected_act: expectedAct,
     image: imageFromField || defaultImage,

@@ -1147,7 +1147,13 @@ export function grammarCompletionPoints(transcript, register = "polite") {
   else if (plainEnding) score = 4;
   else score = 2;
   if (register === "casual" && plainEnding && !polite) score = 6;
-  if (register !== "casual" && honorific) score = Math.min(GRAMMAR_COMPLETION_MAX, score + 2);
+  if (register === "honorific") {
+    if (honorific) score = Math.min(GRAMMAR_COMPLETION_MAX, Math.max(score, 6) + 2);
+    else if (polite) score = Math.min(score, 5);
+    else if (plainEnding) score = Math.min(score, 3);
+  } else if (register !== "casual" && honorific) {
+    score = Math.min(GRAMMAR_COMPLETION_MAX, score + 2);
+  }
   if (PARTICLES.has(last)) score = Math.max(0, score - 3);
   return clamp(score, 0, GRAMMAR_COMPLETION_MAX);
 }
@@ -1346,7 +1352,12 @@ function introElements(question, transcript, matched) {
 function situationSpeechElements(question, transcript, matched) {
   const groups = question?.grading?.keyword_groups || [];
   const act = groups.some((group) => matched.has(group.source));
-  const polite = POLITE_STYLE.test(transcript) || HONORIFIC.test(transcript);
+  const register = question?.register || "polite";
+  const polite = register === "casual"
+    ? Boolean(String(transcript || "").trim())
+    : register === "honorific"
+      ? (HONORIFIC.test(transcript) && (POLITE_STYLE.test(transcript) || HONORIFIC.test(transcript)))
+      : (POLITE_STYLE.test(transcript) || HONORIFIC.test(transcript));
   const sentence = hasSentenceEnding(transcript);
   const covered = [];
   const missed = [];

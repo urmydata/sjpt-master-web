@@ -134,7 +134,7 @@ let paintToken = 0;
 let deviceInfo = null;
 let cacheInfo = null;
 let modelJob = { ...MODEL_IDLE };
-let practiceChrome = { id: "", hintStep: 0, showKo: true, draft: "" };
+let practiceChrome = { id: "", hintStep: 0, showKo: true, showHeard: true, draft: "" };
 const recordings = new Map();
 let examStop = null;
 let examStarting = false;
@@ -241,7 +241,7 @@ function releasePractice() {
 }
 
 function chromeFor(id) {
-  if (practiceChrome.id !== id) practiceChrome = { id, hintStep: 0, showKo: true, draft: "" };
+  if (practiceChrome.id !== id) practiceChrome = { id, hintStep: 0, showKo: true, showHeard: true, draft: "" };
   return practiceChrome;
 }
 
@@ -653,12 +653,13 @@ function renderPractice(question) {
         h("div", { class: "row" }, [
           furiganaButton(profile),
           meaningButton(),
+          heardTextButton(question),
           h("button", {
             type: "button",
             onclick: () => speakJapanese(question.question.ja_tts, profile.tts_rate),
           }, ["질문 듣기"]),
         ]),
-        ...questionBody(question, profile, chrome.showKo),
+        ...questionBody(question, profile, chrome.showKo, chrome.showHeard !== false),
         hintBlock(question),
       ]),
       sessionCard.node,
@@ -680,14 +681,19 @@ function modelReady() {
   }
 }
 
-function questionBody(question, profile, showKo) {
+function questionBody(question, profile, showKo, showHeard = true) {
   const nodes = [h("p", { class: "meta" }, [metaLine(question)])];
   if (question.situation) {
     nodes.push(h("p", { class: "situation" }, [h("strong", {}, ["상황 "]), question.situation]));
   }
-  nodes.push(renderJapanese(question, profile.furigana_enabled));
-  if (question.question.ko_pron) nodes.push(h("p", { class: "pron", lang: "ko" }, [question.question.ko_pron]));
-  if (showKo) nodes.push(h("p", { class: "ko" }, [question.question.ko]));
+  const hideHeard = question.task === "dialogue" && showHeard === false;
+  if (!hideHeard) {
+    nodes.push(renderJapanese(question, profile.furigana_enabled));
+    if (question.question.ko_pron) nodes.push(h("p", { class: "pron", lang: "ko" }, [question.question.ko_pron]));
+    if (showKo) nodes.push(h("p", { class: "ko" }, [question.question.ko]));
+  } else {
+    nodes.push(h("p", { class: "muted" }, ["들은 문장은 숨겨져 있습니다. 필요하면 「들은 문장 보기」를 누르세요."]));
+  }
   if (question.image) nodes.push(zoomFigure(question.image, `${question.title} 그림`));
   const guides = questionGuidesList(question);
   if (guides) nodes.push(guides);
@@ -701,7 +707,7 @@ const REGISTER_LABEL = {
 };
 
 const SUBTYPE_LABEL = {
-  "speech-act": "화행 응답",
+  "speech-act": "상황 롤플레이",
   "three-questions": "질문 3개",
 };
 
@@ -1734,6 +1740,22 @@ function meaningButton() {
   }, ["한국어 뜻"]);
 }
 
+function heardTextButton(question) {
+  if (question?.task !== "dialogue") return null;
+  const on = practiceChrome.showHeard !== false;
+  return h("button", {
+    type: "button",
+    class: "secondary",
+    "data-focus": "heard",
+    "aria-pressed": on ? "true" : "false",
+    onclick: () => {
+      practiceChrome.showHeard = !on;
+      focusAfter = "heard";
+      paint(document.getElementById("app"));
+    },
+  }, [on ? "들은 문장 숨기기" : "들은 문장 보기"]);
+}
+
 function downloadBackup() {
   const blob = new Blob([exportBackup()], { type: "application/json" });
   const url = URL.createObjectURL(blob);
@@ -1765,7 +1787,7 @@ async function onReset() {
   resetState();
   recordings.clear();
   await deleteAllRecordings();
-  practiceChrome = { id: "", hintStep: 0, showKo: true, draft: "" };
+  practiceChrome = { id: "", hintStep: 0, showKo: true, showHeard: true, draft: "" };
   settingsNote = "기록을 지웠습니다.";
   paint(document.getElementById("app"));
 }
@@ -1797,6 +1819,10 @@ function metaLine(question) {
   if (question.part === 6 && question.subtype && SUBTYPE_LABEL[question.subtype]) {
     notes.push(SUBTYPE_LABEL[question.subtype]);
   }
+  if (question.part === 6 && question.register && REGISTER_LABEL[question.register]) {
+    notes.push(REGISTER_LABEL[question.register]);
+  }
+  if (question.practice_only) notes.push("연습 전용");
   const noteText = notes.length ? ` · ${notes.join(" · ")}` : "";
   return `Part ${question.part}${name ? ` ${name}` : ""} · ${question.level}${category}${noteText} · ${timingLine(question.timing)}`;
 }
