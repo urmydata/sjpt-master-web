@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -17,12 +17,12 @@ const markdown = readFileSync(join(root, "content/source/question-bank.md"), "ut
 const doc = buildDocument(markdown);
 const byId = new Map(doc.questions.map((question) => [question.id, question]));
 
-test("the bank parses to 146 questions with the part counts", () => {
+test("the bank parses to 201 questions with the part counts", () => {
   assert.equal(doc.version, 2);
-  assert.equal(doc.questions.length, 146);
+  assert.equal(doc.questions.length, 201);
   const counts = {};
   for (const question of doc.questions) counts[question.part] = (counts[question.part] ?? 0) + 1;
-  assert.deepEqual(counts, { 1: 20, 2: 16, 3: 15, 4: 15, 5: 30, 6: 38, 7: 12 });
+  assert.deepEqual(counts, { 1: 21, 2: 16, 3: 15, 4: 33, 5: 48, 6: 56, 7: 12 });
 });
 
 test("committed questions.json matches the generator", () => {
@@ -99,7 +99,10 @@ test("the corrected question text is what the bank says", () => {
   assert.equal(season.includes("教えて"), true);
   const book = byId.get("Q6-02").question.ja_furigana.find((segment) => segment.text === "好");
   assert.equal(book.reading, "この");
-  assert.equal(byId.get("Q3-04").question.ko_pron.includes("산줏푼"), true);
+  assert.equal(byId.get("Q3-04").question.ja.includes("謝って"), true);
+  assert.equal(byId.get("Q3-04").situation.includes("30분"), true);
+  assert.equal(byId.get("Q3-03").question.ja.includes("教えて"), true);
+  assert.equal(markdown.includes("教授えて"), false);
 });
 
 test("keywords become synonym groups, slots, and best-effort regexes", () => {
@@ -127,6 +130,41 @@ test("keywords become synonym groups, slots, and best-effort regexes", () => {
   assert.equal(new RegExp(patternToRegex("[장소]に住んでいます")).test("ソウルに住んでいます"), true);
   assert.equal(textHits("最初の交差点を右に曲がってください", "曲がる"), true);
   assert.equal(textHits("私はキムと申します", "名前"), false);
+});
+
+test("every referenced image exists and Part 7 answers drop the repeated filler", () => {
+  const boilerplate = [
+    "その日の天気も良く、気分もとても快適でした。",
+    "そのとき、周りの人の目も気になり、さらに焦りました。",
+  ];
+  for (const question of doc.questions) {
+    if (!question.image) continue;
+    assert.equal(existsSync(join(root, question.image)), true, `${question.id} ${question.image}`);
+  }
+  for (const question of doc.questions.filter((item) => item.part === 7)) {
+    for (const tier of ["standard", "advanced"]) {
+      const ja = question.answers[tier].ja;
+      for (const sentence of boilerplate) {
+        assert.equal(ja.includes(sentence), false, `${question.id} ${tier}`);
+      }
+    }
+  }
+  const stories = doc.questions.filter((item) => item.part === 7);
+  const endings = stories.map((question) => question.answers.standard.ja.slice(-24));
+  assert.equal(new Set(endings).size, endings.length);
+});
+
+test("legacy three-question drills stay practice-only and speech-acts carry a situation", () => {
+  const drills = doc.questions.filter((question) => question.subtype === "three-questions");
+  assert.equal(drills.length, 18);
+  assert.equal(drills.every((question) => question.practice_only === true), true);
+  const roleplays = doc.questions.filter((question) => question.part === 6 && question.subtype === "speech-act");
+  assert.equal(roleplays.length, 38);
+  assert.equal(roleplays.every((question) => question.situation && question.practice_only !== true), true);
+  assert.equal(roleplays.some((question) => question.register === "casual"), true);
+  assert.equal(roleplays.some((question) => question.register === "honorific"), true);
+  assert.equal(byId.get("Q1-21").official_intro, true);
+  assert.equal(byId.get("Q1-04").practice_only, true);
 });
 
 test("the real bank validates, with noisy keyword misses as warnings", () => {

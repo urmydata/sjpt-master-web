@@ -182,7 +182,7 @@ function structureErrors(question) {
     const legacyMatch = question.id.match(/^Q([1-6])-(\d{2})$/);
     const newMatch = question.id.match(/^Q([34])N-(\d{2})$/);
     if (!legacyMatch && !newMatch) {
-      errors.push({ code: "missing-field", id, message: "id must be Q1-01…Q6-30 or Q3N-01 / Q4N-01" });
+      errors.push({ code: "missing-field", id, message: "id must be Q1-01…Q6-48 or Q3N-01 / Q4N-01" });
     }
     if (legacyMatch) {
       if (Number(legacyMatch[1]) !== question.legacy_part) {
@@ -236,8 +236,11 @@ function structureErrors(question) {
       errors.push({ code: "missing-field", id, message: "segments must not be present on remapped part 6" });
     }
   } else if (task === "situation" && question.subtype === "speech-act") {
-    if (question.situation || question.segments || question.prompts) {
-      errors.push({ code: "missing-field", id, message: "speech-act must not carry situation/segments/prompts" });
+    if (!question.situation) {
+      errors.push({ code: "missing-field", id, message: "speech-act needs a Korean situation prompt" });
+    }
+    if (question.segments || question.prompts) {
+      errors.push({ code: "missing-field", id, message: "speech-act must not carry segments/prompts" });
     }
   } else if (question.situation || question.segments || question.prompts) {
     if (task !== "situation") {

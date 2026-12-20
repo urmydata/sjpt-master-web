@@ -56,8 +56,10 @@ const NO_PAUSE = "중간에 멈추거나 이전 문항으로 돌아갈 수 없�
 export function examRunVisibility(question) {
   const task = question?.task;
   const three = task === "situation" && question?.subtype === "three-questions";
+  const roleplay = task === "situation" && question?.subtype === "speech-act";
+  const heardOnly = task === "dialogue";
   return {
-    ja: true,
+    ja: !heardOnly,
     ko: false,
     furigana: false,
     pron: false,
@@ -67,7 +69,7 @@ export function examRunVisibility(question) {
     panels: false,
     connectors: false,
     visual: false,
-    situation: Boolean(three),
+    situation: Boolean(three || roleplay),
     prompts: Boolean(three),
     interlocutor: task === "dialogue" && Boolean(question?.interlocutor),
     image: Boolean(question?.image),

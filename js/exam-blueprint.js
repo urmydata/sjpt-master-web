@@ -6,15 +6,23 @@
 
 import { PART_META } from "./content.js";
 
-/** Official SJPT paper. Part 6 is split by subtype in STANDARD_SUBTYPE_QUOTAS. */
+/** Official SJPT paper. Part 6 draws situation roleplays only. */
 export const EXAM_BLUEPRINTS = {
   standard: { 1: 4, 2: 4, 3: 5, 4: 5, 5: 4, 6: 3, 7: 1 },
   smoke: { 1: 1, 2: 1, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1 },
 };
 
-/** Standard part 6: two speech acts and one three-question set. */
+/** Official Part 1 order: name, residence, birthdate, hobby. */
+export const OFFICIAL_PART1_IDS = ["Q1-01", "Q1-02", "Q1-21", "Q1-03"];
+
+/** Standard part 6: three situation roleplays. Three-question drills stay practice-only. */
 export const STANDARD_SUBTYPE_QUOTAS = {
-  6: { "speech-act": 2, "three-questions": 1 },
+  6: { "speech-act": 3 },
+};
+
+/** Standard part 6 mixes friend, clerk, and superior registers. */
+export const STANDARD_REGISTER_QUOTAS = {
+  6: { casual: 1, polite: 1, honorific: 1 },
 };
 
 export const MANUAL_CAP = 40;
@@ -78,6 +86,17 @@ export function isStandardBlueprint(blueprint) {
 }
 
 /**
+ * @param {Record<string, number> | null | undefined} blueprint
+ */
+export function isSmokeBlueprint(blueprint) {
+  const smoke = EXAM_BLUEPRINTS.smoke;
+  const left = Object.keys(blueprint || {});
+  const right = Object.keys(smoke);
+  if (left.length !== right.length) return false;
+  return right.every((key) => Number(blueprint[key]) === Number(smoke[key]));
+}
+
+/**
  * Draw count map for a mode. `full` uses each part's bank size.
  * @param {object[]} questions
  * @param {string} mode
@@ -111,9 +130,15 @@ export function drawExam(questions, options) {
   const level = options?.level ?? null;
   const exclude = new Set(options?.exclude ?? []);
   const seed = Number(options?.seed) || 0;
+  const officialPaper = options?.officialPaper === undefined
+    ? (isStandardBlueprint(blueprint) || isSmokeBlueprint(blueprint))
+    : Boolean(options.officialPaper);
   const quotas = options?.subtypeQuotas === undefined
     ? (isStandardBlueprint(blueprint) ? STANDARD_SUBTYPE_QUOTAS : null)
     : options.subtypeQuotas;
+  const registerQuotas = options?.registerQuotas === undefined
+    ? (isStandardBlueprint(blueprint) ? STANDARD_REGISTER_QUOTAS : null)
+    : options.registerQuotas;
 
   const items = [];
   const byPart = [];
@@ -122,15 +147,35 @@ export function drawExam(questions, options) {
   for (const part of blueprintPartOrder(blueprint)) {
     const draw = Number(blueprint[part]) || 0;
     if (draw <= 0) continue;
-    const pool = (questions || []).filter((question) => Number(question.part) === part);
+    const pool = (questions || []).filter((question) => {
+      if (Number(question.part) !== part) return false;
+      if (officialPaper && question.practice_only && part !== 1) return false;
+      return true;
+    });
     const ranked = buildPartPool(pool, level);
     const partQuotas = quotas?.[part] ?? null;
-    const taken = partQuotas
-      ? drawBySubtype(ranked, partQuotas, seed, part, exclude, seen)
-      : {
+    const partRegisters = registerQuotas?.[part] ?? null;
+    let taken;
+    if (officialPaper && part === 1) {
+      taken = {
+        picked: drawOfficialPart1(ranked, draw, seed, exclude, seen),
+        subtypes: null,
+      };
+    } else if (partQuotas && partRegisters) {
+      taken = drawByRegister(ranked, partRegisters, seed, part, exclude, seen);
+    } else if (partQuotas) {
+      taken = drawBySubtype(ranked, partQuotas, seed, part, exclude, seen);
+    } else if (officialPaper && part === 2) {
+      taken = {
+        picked: drawMixedByCategory(ranked, draw, seed, part, exclude, seen),
+        subtypes: null,
+      };
+    } else {
+      taken = {
         picked: takeEntries(ranked, draw, seed, part, 0, exclude, seen),
         subtypes: null,
       };
+    }
     const picked = taken.picked;
     const wanted = partQuotas
       ? Object.values(partQuotas).reduce((sum, count) => sum + (Number(count) || 0), 0)
@@ -226,6 +271,93 @@ function buildPartPool(pool, level) {
     }
   });
   return ranked;
+}
+
+function drawOfficialPart1(ranked, draw, seed, exclude, seen) {
+  const byId = new Map(ranked.map((entry) => [entry.question.id, entry]));
+  const ordered = OFFICIAL_PART1_IDS.map((id) => byId.get(id)).filter(Boolean);
+  const blocked = exclude instanceof Set ? exclude : new Set(exclude || []);
+  const freshOfficial = ordered.filter((entry) => !blocked.has(entry.question.id) && !seen.has(entry.question.id));
+  if (draw >= ordered.length && freshOfficial.length >= ordered.length) {
+    const picked = [];
+    for (const entry of ordered) {
+      if (picked.length >= draw) break;
+      seen.add(entry.question.id);
+      picked.push(entry);
+    }
+    return picked;
+  }
+  if (draw < ordered.length) {
+    return takeEntries(ordered, draw, seed, 1, 0, exclude, seen);
+  }
+  // A repeat sitting may exclude the official four. Fill from the rest of Part 1
+  // so the paper still has four fresh items when the bank allows it.
+  const picked = takeEntries(freshOfficial, Math.min(draw, freshOfficial.length), seed, 1, 0, exclude, seen);
+  if (picked.length < draw) {
+    picked.push(...takeEntries(ranked, draw - picked.length, seed, 1, 1, exclude, seen));
+  }
+  return picked;
+}
+
+function drawMixedByCategory(ranked, draw, seed, part, exclude, seen) {
+  const groups = new Map();
+  for (const entry of ranked) {
+    const key = String(entry.question.category || "기타");
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(entry);
+  }
+  const keys = [...groups.keys()];
+  const rng = mulberry32((seed + part * 997 + 41) >>> 0);
+  const order = shuffle(keys, rng);
+  const picked = [];
+  let salt = 1;
+  let guard = 0;
+  while (picked.length < draw && guard < draw * Math.max(1, order.length) + 8) {
+    guard += 1;
+    let progressed = false;
+    for (const key of order) {
+      if (picked.length >= draw) break;
+      const taken = takeEntries(groups.get(key) || [], 1, seed, part, salt, exclude, seen);
+      salt += 1;
+      if (taken.length) {
+        picked.push(...taken);
+        progressed = true;
+      }
+    }
+    if (!progressed) break;
+  }
+  if (picked.length < draw) {
+    picked.push(...takeEntries(ranked, draw - picked.length, seed, part, salt, exclude, seen));
+  }
+  const blocked = exclude instanceof Set ? exclude : new Set(exclude || []);
+  const fresh = ranked.filter((entry) => !blocked.has(entry.question.id) && !picked.some((item) => item.question.id === entry.question.id));
+  return picked.map((entry) => {
+    if (!blocked.has(entry.question.id) || !fresh.length) return entry;
+    const next = fresh.shift();
+    seen.delete(entry.question.id);
+    seen.add(next.question.id);
+    return next;
+  });
+}
+
+function drawByRegister(ranked, quotas, seed, part, exclude, seen) {
+  const picked = [];
+  const subtypes = [];
+  let salt = 1;
+  for (const register of Object.keys(quotas)) {
+    const draw = Number(quotas[register]) || 0;
+    const sub = ranked.filter((entry) => (entry.question.register || "polite") === register);
+    const taken = takeEntries(sub, draw, seed, part, salt, exclude, seen);
+    salt += 1;
+    subtypes.push({
+      subtype: register,
+      draw,
+      picked: taken.length,
+      shortfall: taken.length < draw,
+    });
+    picked.push(...taken);
+  }
+  return { picked, subtypes };
 }
 
 function drawBySubtype(ranked, quotas, seed, part, exclude, seen) {
