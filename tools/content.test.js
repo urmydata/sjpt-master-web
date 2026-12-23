@@ -17,12 +17,12 @@ const markdown = readFileSync(join(root, "content/source/question-bank.md"), "ut
 const doc = buildDocument(markdown);
 const byId = new Map(doc.questions.map((question) => [question.id, question]));
 
-test("the bank parses to 201 questions with the part counts", () => {
+test("the bank parses to 207 questions with the part counts", () => {
   assert.equal(doc.version, 2);
-  assert.equal(doc.questions.length, 201);
+  assert.equal(doc.questions.length, 207);
   const counts = {};
   for (const question of doc.questions) counts[question.part] = (counts[question.part] ?? 0) + 1;
-  assert.deepEqual(counts, { 1: 21, 2: 16, 3: 15, 4: 33, 5: 48, 6: 56, 7: 12 });
+  assert.deepEqual(counts, { 1: 21, 2: 22, 3: 15, 4: 33, 5: 48, 6: 56, 7: 12 });
 });
 
 test("committed questions.json matches the generator", () => {
@@ -103,6 +103,12 @@ test("the corrected question text is what the bank says", () => {
   assert.equal(byId.get("Q3-04").situation.includes("30분"), true);
   assert.equal(byId.get("Q3-03").question.ja.includes("教えて"), true);
   assert.equal(markdown.includes("教授えて"), false);
+  assert.equal(byId.get("Q2-02").answers.advanced.ko.includes("여덟 명"), false);
+  assert.equal(byId.get("Q2-03").title.includes("길 안내"), false);
+  assert.equal(byId.get("Q2-04").title.includes("주문"), false);
+  assert.equal(byId.get("Q3-01").situation.includes("편한 반말"), true);
+  assert.equal(byId.get("Q2-17").category, "비교");
+  assert.equal(byId.get("Q2-21").category, "순서");
 });
 
 test("keywords become synonym groups, slots, and best-effort regexes", () => {
@@ -139,6 +145,9 @@ test("every referenced image exists and Part 7 answers drop the repeated filler"
   ];
   for (const question of doc.questions) {
     if (!question.image) continue;
+    if (question.part === 6 && question.subtype === "speech-act" && !existsSync(join(root, question.image))) {
+      continue;
+    }
     assert.equal(existsSync(join(root, question.image)), true, `${question.id} ${question.image}`);
   }
   for (const question of doc.questions.filter((item) => item.part === 7)) {
@@ -161,6 +170,18 @@ test("legacy three-question drills stay practice-only and speech-acts carry a si
   const roleplays = doc.questions.filter((question) => question.part === 6 && question.subtype === "speech-act");
   assert.equal(roleplays.length, 38);
   assert.equal(roleplays.every((question) => question.situation && question.practice_only !== true), true);
+  assert.equal(
+    roleplays.every((question) => question.image == null || question.image === `assets/img/${question.id}.webp`),
+    true,
+  );
+  const cues = ["친구", "동료", "사람", "점원", "직원", "부장", "이웃", "프런트", "담당", "고객센터", "약사", "관리인", "교수", "과장", "점장", "접수"];
+  for (const question of roleplays) {
+    assert.equal(
+      cues.some((cue) => question.situation.includes(cue)),
+      true,
+      `${question.id} situation should name the interlocutor`,
+    );
+  }
   assert.equal(roleplays.some((question) => question.register === "casual"), true);
   assert.equal(roleplays.some((question) => question.register === "honorific"), true);
   assert.equal(byId.get("Q1-21").official_intro, true);

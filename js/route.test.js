@@ -27,6 +27,11 @@ test("screen names stay stable and queries are ignored", () => {
   assert.equal(matchRoute("#/expr/result").name, "expr-result");
   assert.equal(matchRoute("#/expr/EXP-P5-01").name, "expr-detail");
   assert.equal(matchRoute("#/expr/EXP-P5-01").id, "EXP-P5-01");
+  assert.equal(matchRoute("#/vocab").name, "vocab-list");
+  assert.equal(matchRoute("#/vocab/today").name, "vocab-today");
+  assert.equal(matchRoute("#/vocab/drill").name, "vocab-drill");
+  assert.equal(matchRoute("#/vocab/VOC-A-001").name, "vocab-detail");
+  assert.equal(matchRoute("#/vocab/VOC-A-001").id, "VOC-A-001");
   assert.equal(matchRoute("#/expr/drill").name, "expr-drill");
   assert.equal(matchRoute("#/exam").name, "exam");
   assert.equal(matchRoute("#/exam/run").name, "exam-run");

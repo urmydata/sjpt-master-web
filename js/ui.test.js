@@ -185,6 +185,8 @@ test("ui.js wires expressionLinks into the result screen", () => {
   const ui = readFileSync(new URL("./ui.js", import.meta.url), "utf8");
   assert.match(ui, /expressionLinks/);
   assert.match(ui, /이 표현 연습/);
+  assert.match(ui, /표현·단어/);
+  assert.match(ui, /오늘의 단어/);
   assert.match(ui, /data-result-expr/);
   assert.match(ui, /loadExpressions/);
 });

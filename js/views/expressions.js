@@ -100,6 +100,10 @@ async function renderExprList() {
       ]);
     });
     screen.replaceChildren(
+      h("div", { class: "segment", role: "tablist", "aria-label": "표현과 단어" }, [
+        h("a", { href: "#/expr", role: "tab", "aria-selected": "true", class: "segment-btn is-active" }, ["표현"]),
+        h("a", { href: "#/vocab", role: "tab", "aria-selected": "false", class: "segment-btn" }, ["단어"]),
+      ]),
       h("h2", {}, ["표현"]),
       h("p", { class: "muted" }, ["표현을 고르고 섀도잉·빈칸·한→일 드릴을 바로 시작할 수 있습니다."]),
       h("section", { class: "card" }, [

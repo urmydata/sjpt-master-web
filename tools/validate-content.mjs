@@ -322,6 +322,7 @@ function japaneseScriptErrors(question) {
 function imageErrors(question, imageExists) {
   const id = question.id ?? "(no id)";
   const needsImage = question.part === 2 || question.part === 3 || question.part === 7;
+  const speechAct = question.part === 6 && question.subtype === "speech-act";
   if (needsImage) {
     if (typeof question.image !== "string" || !question.image) {
       return [{ code: "missing-image", id, message: "part 2, part 3, and part 7 need an image path" }];
@@ -331,8 +332,17 @@ function imageErrors(question, imageExists) {
     }
     return [];
   }
+  if (speechAct) {
+    if (!question.image) return [];
+    if (question.image !== `assets/img/${id}.webp`) {
+      return [{ code: "missing-image", id, message: `speech-act image path must be assets/img/${id}.webp` }];
+    }
+    // Part 6 illustrations may land after the code pass. A wired path is enough
+    // until the WebP archive is attached; a present file is accepted as-is.
+    return [];
+  }
   if (question.image) {
-    return [{ code: "missing-image", id, message: "image is only for part 2, part 3, and part 7" }];
+    return [{ code: "missing-image", id, message: "image is only for part 2, part 3, part 6 speech-act, and part 7" }];
   }
   return [];
 }

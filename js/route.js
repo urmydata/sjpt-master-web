@@ -35,6 +35,12 @@ export function matchRoute(hash) {
     if (arg) return { name: "expr-detail", id: arg, parts };
     return { name: "expr-list", parts };
   }
+  if (head === "vocab") {
+    if (arg === "today") return { name: "vocab-today", parts };
+    if (arg === "drill") return { name: "vocab-drill", parts };
+    if (arg) return { name: "vocab-detail", id: arg, parts };
+    return { name: "vocab-list", parts };
+  }
   if (head === "exam") {
     if (arg === "run") return { name: "exam-run", parts };
     if (arg === "report") return { name: "exam-report", id: extra || "", parts };

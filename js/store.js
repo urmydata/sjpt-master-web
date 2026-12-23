@@ -6,6 +6,7 @@
 
 import { legacyPartFromId, migrateStoredPart, partForLegacyId } from "./bank-map.js";
 import { defaultExpressionsState, normalizeExpressions } from "./expressions-review.js";
+import { defaultVocabularyState, normalizeVocabulary } from "./vocabulary-review.js";
 
 export const STORAGE_KEY = "sjpt_user_data_v1";
 export const STATE_SCHEMA = 2;
@@ -33,6 +34,7 @@ export function defaultState() {
     history: [],
     exams: [],
     expressions: defaultExpressionsState(),
+    vocabulary: defaultVocabularyState(),
   };
 }
 
@@ -420,6 +422,7 @@ function normalizeState(input) {
   }
   const exams = normalizeExams(input?.exams, needsMigrate);
   const expressions = normalizeExpressions(input);
+  const vocabulary = normalizeVocabulary(input);
   return {
     schema,
     profile: {
@@ -438,6 +441,7 @@ function normalizeState(input) {
     history,
     exams,
     expressions,
+    vocabulary,
   };
 }
 
