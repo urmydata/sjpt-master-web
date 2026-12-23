@@ -97,6 +97,17 @@ async function renderVocabList() {
     };
     const list = filterVocabulary(words, filter, state.vocabulary.cards);
     const today = todayVocabulary(state.vocabulary, words);
+    const deckGroups = VOCAB_DECKS.map(([deckId, deckName]) => {
+      const deckWords = list.filter((word) => word.deck === deckId);
+      if (!deckWords.length) return null;
+      return h("details", { class: "vocab-deck-fold" }, [
+        h("summary", { class: "vocab-deck-fold__summary" }, [
+          h("span", {}, [`${deckId} ${deckName}`]),
+          h("span", { class: "muted" }, [`${deckWords.length}개`]),
+        ]),
+        h("ul", { class: "q-list" }, deckWords.map((word) => vocabRow(word, state))),
+      ]);
+    }).filter(Boolean);
     screen.replaceChildren(
       studySegmentBar("vocab"),
       h("h2", {}, ["단어"]),
@@ -104,8 +115,8 @@ async function renderVocabList() {
       h("section", { class: "card" }, [
         h("h3", {}, ["오늘의 단어"]),
         h("p", {}, [`복습과 새 단어 ${today.length}장`]),
-        h("div", { class: "exam-actions" }, [
-          h("a", { class: "button", href: "#/vocab/today" }, ["오늘 학습 시작"]),
+        h("a", { class: "button vocab-primary-cta", href: "#/vocab/today" }, ["오늘 학습 시작"]),
+        h("div", { class: "vocab-mode-grid" }, [
           h("a", { class: "button secondary", href: "#/vocab/drill?mode=flash" }, ["플래시카드"]),
           h("a", { class: "button secondary", href: "#/vocab/drill?mode=listen" }, ["듣고 고르기"]),
           h("a", { class: "button secondary", href: "#/vocab/drill?mode=register" }, ["말투 짝"]),
@@ -116,14 +127,16 @@ async function renderVocabList() {
       ]),
       h("section", { class: "card" }, [
         h("h3", {}, ["필터"]),
-        h("div", { class: "choices choices-scroll" }, [
+        h("div", { class: "choices choices-wrap" }, [
           choice("#/vocab", "전체", filter.deck === "all"),
           ...VOCAB_DECKS.map(([id, label]) => choice(`#/vocab?deck=${id}`, `${id} ${label}`, filter.deck === id)),
         ]),
         h("p", { class: "muted" }, [`${words.length}개 중 ${list.length}개`]),
       ]),
       list.length
-        ? h("ul", { class: "q-list" }, list.map((word) => vocabRow(word, state)))
+        ? (filter.deck !== "all"
+          ? h("ul", { class: "q-list" }, list.map((word) => vocabRow(word, state)))
+          : h("div", { class: "vocab-deck-list" }, deckGroups))
         : h("p", { class: "muted" }, ["조건에 맞는 단어가 없습니다."]),
     );
   } catch (error) {
@@ -164,7 +177,7 @@ function vocabRow(word, state) {
     h("a", { href: `#/vocab/${word.id}` }, [
       h("span", { class: "q-title" }, [
         h("span", { class: "ja", lang: "ja" }, [word.ja]),
-        h("span", { class: "muted" }, [` · ${word.ko} · ${deckLabel(word.deck)}`]),
+        h("span", { class: "muted vocab-row-meta" }, [word.ko, " · ", deckLabel(word.deck)]),
       ]),
       h("span", { class: card?.last === "fail" ? "badge weak" : "badge" }, [
         starred ? "저장" : card ? `${card.box}상자` : "새 단어",
@@ -278,7 +291,10 @@ async function renderVocabDrill(route) {
 }
 
 function mountStudy(items, options) {
-  const screen = h("section", { "data-screen": "vocab-drill", class: "vocab-drill" });
+  const screen = h("section", {
+    "data-screen": options.title === "오늘의 단어" ? "vocab-today" : "vocab-drill",
+    class: "vocab-drill",
+  });
   const state0 = loadState();
   let index = 0;
   let phase = "idle";
@@ -434,11 +450,13 @@ function mountStudy(items, options) {
     if (!word) return;
 
     const prompt = promptFor(word, options.mode, revealed);
-    const gradeRow = h("div", { class: "vocab-grade", "data-vocab-grade": "1" }, [
-      h("button", { type: "button", onclick: () => grade("pass") }, ["맞음"]),
-      h("button", { type: "button", class: "secondary", onclick: () => grade("unsure") }, ["아리송"]),
-      h("button", { type: "button", class: "secondary", onclick: () => grade("fail") }, ["틀림"]),
-    ]);
+    const gradeRow = revealed
+      ? h("div", { class: "vocab-grade", "data-vocab-grade": "1" }, [
+        h("button", { type: "button", onclick: () => grade("pass") }, ["맞음"]),
+        h("button", { type: "button", class: "secondary", onclick: () => grade("unsure") }, ["아리송"]),
+        h("button", { type: "button", class: "secondary", onclick: () => grade("fail") }, ["틀림"]),
+      ])
+      : null;
 
     const body = [
       studySegmentBar("vocab"),
@@ -455,7 +473,19 @@ function mountStudy(items, options) {
           ? h("button", { type: "button", onclick: () => { revealed = true; phase = "feedback"; paintCard(); } }, ["뒤집기"])
           : null,
         phase === "idle" && options.mode !== "flash" && options.mode !== "listen"
-          ? h("button", { type: "button", "data-vocab-start": "1", onclick: () => startRecall() }, ["시작"])
+          ? h("div", { class: "vocab-start-row" }, [
+            h("button", { type: "button", "data-vocab-start": "1", onclick: () => startRecall() }, ["시작"]),
+            h("button", {
+              type: "button",
+              class: "secondary",
+              "data-vocab-reveal": "1",
+              onclick: () => {
+                revealed = true;
+                phase = "feedback";
+                paintCard();
+              },
+            }, ["정답 보기"]),
+          ])
           : null,
         phase === "idle" && options.mode === "listen"
           ? h("button", {
@@ -468,7 +498,9 @@ function mountStudy(items, options) {
           : null,
       ]),
       gradeRow,
-      revealed ? h("button", { type: "button", class: "secondary", onclick: () => next() }, ["다음"]) : null,
+      revealed
+        ? h("button", { type: "button", class: "button vocab-next-cta", onclick: () => next() }, ["다음"])
+        : null,
     ];
     screen.replaceChildren(...body.filter(Boolean));
   }
@@ -528,16 +560,22 @@ function promptFor(word, mode, revealed) {
 }
 
 function backSide(word, profile) {
+  const reading = String(word.reading || "").trim();
+  const jaNorm = String(word.ja || "").replace(/\s+/g, "");
+  const readingNorm = reading.replace(/\s+/g, "");
+  const showReading = reading && profile.furigana_enabled !== false && readingNorm !== jaNorm;
   return h("div", { class: "vocab-back" }, [
     h("p", { class: "ja", lang: "ja" }, [word.ja]),
-    profile.furigana_enabled !== false ? h("p", { class: "muted" }, [word.reading]) : null,
-    h("p", {}, [word.ko]),
-    h("p", { class: "ja", lang: "ja" }, [word.example?.ja || ""]),
-    h("button", {
-      type: "button",
-      class: "secondary",
-      onclick: () => speakJapanese(String(word.reading || word.ja).replace(/\s+/g, ""), profile.tts_rate),
-    }, ["듣기"]),
-    h("a", { href: `#/vocab/${word.id}` }, ["단어 상세"]),
+    showReading ? h("p", { class: "muted" }, [reading]) : null,
+    word.example?.ja ? h("p", { class: "ja", lang: "ja" }, [word.example.ja]) : null,
+    word.example?.ko ? h("p", { class: "ko" }, [word.example.ko]) : null,
+    h("div", { class: "vocab-back-actions" }, [
+      h("button", {
+        type: "button",
+        class: "secondary",
+        onclick: () => speakJapanese(String(word.reading || word.ja).replace(/\s+/g, ""), profile.tts_rate),
+      }, ["듣기"]),
+      h("a", { href: `#/vocab/${word.id}` }, ["단어 상세"]),
+    ]),
   ]);
 }
