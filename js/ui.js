@@ -1946,7 +1946,7 @@ function missingQuestion() {
 function openZoom(src, alt) {
   closeZoom();
   const dialog = h("dialog", { class: "zoom-dialog", "aria-label": "그림 크게 보기" }, [
-    h("img", { src, alt }),
+    h("img", { src, alt, loading: "lazy", decoding: "async", width: "1600", height: "1200" }),
     h("form", { method: "dialog" }, [
       h("button", { type: "submit" }, ["닫기"]),
     ]),

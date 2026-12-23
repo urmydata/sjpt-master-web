@@ -61,6 +61,10 @@ test("level, timing, and images follow the part rules", () => {
   for (const question of doc.questions.filter((item) => item.subtype === "three-questions")) {
     assert.equal(question.prompts.length, 3);
     assert.ok(question.situation);
+    assert.equal(question.image, null);
+  }
+  for (const question of doc.questions.filter((item) => item.part === 6 && item.subtype === "speech-act")) {
+    assert.equal(question.image, `assets/img/${question.id}.webp`);
   }
   for (const question of doc.questions.filter((item) => item.task === "story")) {
     assert.equal(question.panels.length, 4);
@@ -145,9 +149,6 @@ test("every referenced image exists and Part 7 answers drop the repeated filler"
   ];
   for (const question of doc.questions) {
     if (!question.image) continue;
-    if (question.part === 6 && question.subtype === "speech-act" && !existsSync(join(root, question.image))) {
-      continue;
-    }
     assert.equal(existsSync(join(root, question.image)), true, `${question.id} ${question.image}`);
   }
   for (const question of doc.questions.filter((item) => item.part === 7)) {
@@ -171,7 +172,7 @@ test("legacy three-question drills stay practice-only and speech-acts carry a si
   assert.equal(roleplays.length, 38);
   assert.equal(roleplays.every((question) => question.situation && question.practice_only !== true), true);
   assert.equal(
-    roleplays.every((question) => question.image == null || question.image === `assets/img/${question.id}.webp`),
+    roleplays.every((question) => question.image === `assets/img/${question.id}.webp`),
     true,
   );
   const cues = ["친구", "동료", "사람", "점원", "직원", "부장", "이웃", "프런트", "담당", "고객센터", "약사", "관리인", "교수", "과장", "점장", "접수"];
@@ -232,6 +233,23 @@ test("the validator fails closed on script, image, id, and field errors", () => 
     { imageExists: (path) => path.endsWith("Q2-01.webp") === false && path.includes("missing") === false },
   );
   assert.ok(pictureResult.errors.some((error) => error.code === "missing-image"));
+
+  const speech = structuredClone(byId.get("Q3-01"));
+  speech.image = null;
+  const speechMissing = validateDocument({ version: 1, questions: [speech] }, { imageExists: () => true });
+  assert.ok(speechMissing.errors.some((error) => error.code === "missing-image"));
+
+  const speechGone = structuredClone(byId.get("Q3-01"));
+  const speechGoneResult = validateDocument(
+    { version: 1, questions: [speechGone] },
+    { imageExists: (path) => path.endsWith("Q3-01.webp") === false },
+  );
+  assert.ok(speechGoneResult.errors.some((error) => error.code === "missing-image"));
+
+  const drill = structuredClone(byId.get("Q4-01"));
+  drill.image = "assets/img/Q4-01.webp";
+  const drillResult = validateDocument({ version: 1, questions: [drill] }, { imageExists: () => true });
+  assert.ok(drillResult.errors.some((error) => error.code === "missing-image" && error.message.includes("three-questions")));
 });
 
 test("a few keyword misses are errors, and a noisy batch is only a warning", () => {

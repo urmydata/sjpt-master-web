@@ -235,6 +235,9 @@ function structureErrors(question) {
     if (question.segments) {
       errors.push({ code: "missing-field", id, message: "segments must not be present on remapped part 6" });
     }
+    if (question.image !== null) {
+      errors.push({ code: "missing-image", id, message: "three-questions image must be null" });
+    }
   } else if (task === "situation" && question.subtype === "speech-act") {
     if (!question.situation) {
       errors.push({ code: "missing-field", id, message: "speech-act needs a Korean situation prompt" });
@@ -333,12 +336,15 @@ function imageErrors(question, imageExists) {
     return [];
   }
   if (speechAct) {
-    if (!question.image) return [];
+    if (typeof question.image !== "string" || !question.image) {
+      return [{ code: "missing-image", id, message: "part 6 speech-act needs an image path" }];
+    }
     if (question.image !== `assets/img/${id}.webp`) {
       return [{ code: "missing-image", id, message: `speech-act image path must be assets/img/${id}.webp` }];
     }
-    // Part 6 illustrations may land after the code pass. A wired path is enough
-    // until the WebP archive is attached; a present file is accepted as-is.
+    if (!imageExists(question.image)) {
+      return [{ code: "missing-image", id, message: `image not found: ${question.image}` }];
+    }
     return [];
   }
   if (question.image) {

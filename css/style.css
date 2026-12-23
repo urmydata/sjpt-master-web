@@ -706,7 +706,16 @@ progress {
 }
 
 .exam-figure { margin: 0.4rem 0; }
-.exam-figure img { width: 100%; max-width: 100%; height: auto; border-radius: 12px; }
+.exam-figure img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  max-height: min(46dvh, 26rem);
+  height: auto;
+  object-fit: contain;
+  object-position: center;
+  border-radius: 12px;
+}
 
 .exam-actions {
   display: flex;

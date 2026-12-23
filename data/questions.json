@@ -5533,7 +5533,7 @@
       "official_intro": false,
       "interlocutor": "친구",
       "expected_act": "거절",
-      "image": null,
+      "image": "assets/img/Q3-01.webp",
       "question": {
         "ja": "友達に 予定を 伝えて、映画の 誘いを 断り、別の 日を 提案してください。",
         "ja_furigana": [
@@ -5717,7 +5717,7 @@
       "official_intro": false,
       "interlocutor": "직장 동료",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-02.webp",
       "question": {
         "ja": "同僚に 資料の 作業を 手伝ってほしいと 頼んでください。",
         "ja_furigana": [
@@ -5865,7 +5865,7 @@
       "official_intro": false,
       "interlocutor": "행인",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-03.webp",
       "question": {
         "ja": "通りがかりの 人に 市役所への 道を 教えてほしいと 頼んでください。",
         "ja_furigana": [
@@ -6016,7 +6016,7 @@
       "official_intro": false,
       "interlocutor": "친구",
       "expected_act": "사과",
-      "image": null,
+      "image": "assets/img/Q3-04.webp",
       "question": {
         "ja": "友達に 電話して、遅れる 理由を 説明し、謝ってください。",
         "ja_furigana": [
@@ -6176,7 +6176,7 @@
       "official_intro": false,
       "interlocutor": "점원",
       "expected_act": "정보",
-      "image": null,
+      "image": "assets/img/Q3-05.webp",
       "question": {
         "ja": "店員に 予算を 伝えて、誕生日プレゼントを 勧めてもらってください。",
         "ja_furigana": [
@@ -6320,7 +6320,7 @@
       "official_intro": false,
       "interlocutor": "직장 동료",
       "expected_act": "감사",
-      "image": null,
+      "image": "assets/img/Q3-06.webp",
       "question": {
         "ja": "発表を 終えた 同僚に、労いと 褒めの 言葉を 伝えてください。",
         "ja_furigana": [
@@ -6486,7 +6486,7 @@
       "official_intro": false,
       "interlocutor": "식당 직원",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-07.webp",
       "question": {
         "ja": "レストランに 電話して、予約の 人数を 変更してください。",
         "ja_furigana": [
@@ -6626,7 +6626,7 @@
       "official_intro": false,
       "interlocutor": "친구",
       "expected_act": "사과",
-      "image": null,
+      "image": "assets/img/Q3-08.webp",
       "question": {
         "ja": "友達に 本の 返却が 遅れることを 謝り、新しい 返す 日を 伝えてください。",
         "ja_furigana": [
@@ -6806,7 +6806,7 @@
       "official_intro": false,
       "interlocutor": "친구",
       "expected_act": "안부",
-      "image": null,
+      "image": "assets/img/Q3-09.webp",
       "question": {
         "ja": "風邪の 友達に 電話して、体を 気遣う 言葉を かけてください。",
         "ja_furigana": [
@@ -6961,7 +6961,7 @@
       "official_intro": false,
       "interlocutor": "가전 판매점 직원",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-10.webp",
       "question": {
         "ja": "販売店で、故障した 商品の 交換を 申し出てください。",
         "ja_furigana": [
@@ -7124,7 +7124,7 @@
       "official_intro": false,
       "interlocutor": "부장",
       "expected_act": "거절",
-      "image": null,
+      "image": "assets/img/Q3-11.webp",
       "question": {
         "ja": "部長の 会食の 誘いを、理由を 述べて 丁寧に 断ってください。",
         "ja_furigana": [
@@ -7290,7 +7290,7 @@
       "official_intro": false,
       "interlocutor": "이웃",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-12.webp",
       "question": {
         "ja": "隣の 人に、夜遅くの 音を 少し 小さくしてほしいと 頼んでください。",
         "ja_furigana": [
@@ -7456,7 +7456,7 @@
       "official_intro": false,
       "interlocutor": "호텔 프런트",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-13.webp",
       "question": {
         "ja": "フロントで、喫煙室から 禁煙室への 変更を 頼んでください。",
         "ja_furigana": [
@@ -7600,7 +7600,7 @@
       "official_intro": false,
       "interlocutor": "거래처 담당자",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-14.webp",
       "question": {
         "ja": "取引先に 電話し、打ち合わせの 日程変更を 申し出てください。",
         "ja_furigana": [
@@ -7770,7 +7770,7 @@
       "official_intro": false,
       "interlocutor": "호텔 프런트",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-15.webp",
       "question": {
         "ja": "フロントに、静かな 部屋への 変更を 頼んでください。",
         "ja_furigana": [
@@ -7914,7 +7914,7 @@
       "official_intro": false,
       "interlocutor": "고객센터 직원",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-16.webp",
       "question": {
         "ja": "カスタマーセンターに 電話して、サイズ違いの 商品の 交換を 頼んでください。",
         "ja_furigana": [
@@ -8069,7 +8069,7 @@
       "official_intro": false,
       "interlocutor": "친구",
       "expected_act": "사과",
-      "image": null,
+      "image": "assets/img/Q3-17.webp",
       "question": {
         "ja": "待っている 友達に 連絡して、遅れることを 謝り、先に 待っていてほしいと 伝えてください。",
         "ja_furigana": [
@@ -8238,7 +8238,7 @@
       "official_intro": false,
       "interlocutor": "친구",
       "expected_act": "제안",
-      "image": null,
+      "image": "assets/img/Q3-18.webp",
       "question": {
         "ja": "友達に、引っ越し祝いを 何にするか 相談し、一緒に 買うことを 提案してください。",
         "ja_furigana": [
@@ -8418,7 +8418,7 @@
       "official_intro": false,
       "interlocutor": "약사",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-19.webp",
       "question": {
         "ja": "薬局で 症状を 伝えて、眠くなりにくい 風邪薬を 勧めてもらってください。",
         "ja_furigana": [
@@ -8573,7 +8573,7 @@
       "official_intro": false,
       "interlocutor": "분실물 센터 직원",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-20.webp",
       "question": {
         "ja": "忘れ物センターで、電車に 置き忘れた 傘の 特徴を 伝えて 届いているか 確認してください。",
         "ja_furigana": [
@@ -8756,7 +8756,7 @@
       "official_intro": false,
       "interlocutor": "친구",
       "expected_act": "사과",
-      "image": null,
+      "image": "assets/img/Q3-21.webp",
       "question": {
         "ja": "友達に 電話して、遅れた 理由を 説明し、謝ってください。",
         "ja_furigana": [
@@ -8915,7 +8915,7 @@
       "official_intro": false,
       "interlocutor": "친구",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-22.webp",
       "question": {
         "ja": "友達に、約束の 日を 変えてほしいと 頼んでください。",
         "ja_furigana": [
@@ -9046,7 +9046,7 @@
       "official_intro": false,
       "interlocutor": "친구",
       "expected_act": "초대",
-      "image": null,
+      "image": "assets/img/Q3-23.webp",
       "question": {
         "ja": "友達に 食事券の ことを 説明して、一緒に 行こうと 誘ってください。",
         "ja_furigana": [
@@ -9188,7 +9188,7 @@
       "official_intro": false,
       "interlocutor": "친구",
       "expected_act": "조언",
-      "image": null,
+      "image": "assets/img/Q3-24.webp",
       "question": {
         "ja": "元気が ない 友達に、心配していることを 伝えて 助言してください。",
         "ja_furigana": [
@@ -9323,7 +9323,7 @@
       "official_intro": false,
       "interlocutor": "친구",
       "expected_act": "사과",
-      "image": null,
+      "image": "assets/img/Q3-25.webp",
       "question": {
         "ja": "友達に 借りた 物を なくしたことを 謝り、弁償を 申し出てください。",
         "ja_furigana": [
@@ -9472,7 +9472,7 @@
       "official_intro": false,
       "interlocutor": "미용실 직원",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-26.webp",
       "question": {
         "ja": "美容院に 電話して、忘れ物が 届いているか 確認してください。",
         "ja_furigana": [
@@ -9627,7 +9627,7 @@
       "official_intro": false,
       "interlocutor": "판매처 직원",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-27.webp",
       "question": {
         "ja": "販売店に 電話して、注文と 違う 商品の 交換を 頼んでください。",
         "ja_furigana": [
@@ -9789,7 +9789,7 @@
       "official_intro": false,
       "interlocutor": "호텔 프런트",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-28.webp",
       "question": {
         "ja": "フロントに 電話して、部屋の テレビの 故障を 伝え、対応を 頼んでください。",
         "ja_furigana": [
@@ -9947,7 +9947,7 @@
       "official_intro": false,
       "interlocutor": "아파트 관리인",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-29.webp",
       "question": {
         "ja": "管理人に 電話して、天井の 水漏れを 説明し、点検を 頼んでください。",
         "ja_furigana": [
@@ -10113,7 +10113,7 @@
       "official_intro": false,
       "interlocutor": "병원 접수 직원",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-30.webp",
       "question": {
         "ja": "病院に 電話して、検診の 予約を 変更してください。",
         "ja_furigana": [
@@ -10261,7 +10261,7 @@
       "official_intro": false,
       "interlocutor": "아파트 관리인",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-31.webp",
       "question": {
         "ja": "管理人に、夜遅くの 騒音について 説明し、対応を 頼んでください。",
         "ja_furigana": [
@@ -10403,7 +10403,7 @@
       "official_intro": false,
       "interlocutor": "지도 교수",
       "expected_act": "감사",
-      "image": null,
+      "image": "assets/img/Q3-32.webp",
       "question": {
         "ja": "指導教員に、論文指導への 感謝を 丁寧に 伝えてください。",
         "ja_furigana": [
@@ -10551,7 +10551,7 @@
       "official_intro": false,
       "interlocutor": "부장",
       "expected_act": "감사",
-      "image": null,
+      "image": "assets/img/Q3-33.webp",
       "question": {
         "ja": "転勤する 部長に、これまでの 感謝と 送別の 言葉を 述べてください。",
         "ja_furigana": [
@@ -10710,7 +10710,7 @@
       "official_intro": false,
       "interlocutor": "교수",
       "expected_act": "초대",
-      "image": null,
+      "image": "assets/img/Q3-34.webp",
       "question": {
         "ja": "先生に 発表会の 日時を 伝え、出席を お願いしてください。",
         "ja_furigana": [
@@ -10865,7 +10865,7 @@
       "official_intro": false,
       "interlocutor": "과장",
       "expected_act": "거절",
-      "image": null,
+      "image": "assets/img/Q3-35.webp",
       "question": {
         "ja": "課長の 誘いを 先約を 理由に 断り、別の 日程を 提案してください。",
         "ja_furigana": [
@@ -11017,7 +11017,7 @@
       "official_intro": false,
       "interlocutor": "부장",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-36.webp",
       "question": {
         "ja": "部長に 事情を 説明し、提出を 明日まで 待っていただくよう お願いしてください。",
         "ja_furigana": [
@@ -11179,7 +11179,7 @@
       "official_intro": false,
       "interlocutor": "아르바이트 점장",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-37.webp",
       "question": {
         "ja": "店長に、来月から 勤務時間を 増やしてほしいと お願いしてください。",
         "ja_furigana": [
@@ -11331,7 +11331,7 @@
       "official_intro": false,
       "interlocutor": "교수",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-38.webp",
       "question": {
         "ja": "先生に、大学院 出願のための 推薦書を 丁寧に お願いしてください。",
         "ja_furigana": [

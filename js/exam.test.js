@@ -563,6 +563,7 @@ test("the runner hides answer keys and keeps the task text", () => {
   const roleShow = examRunVisibility(roleplay);
   assert.equal(roleShow.situation, true);
   assert.equal(roleShow.ja, true);
+  assert.equal(roleShow.image, true);
 });
 
 test("official mock Part 1 draws name, residence, birthdate, and hobby", () => {

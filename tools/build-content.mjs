@@ -9,7 +9,7 @@
  * Check the committed file: node tools/build-content.mjs --check
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { legacyPartFromId, partForLegacyId } from "../js/bank-map.js";
@@ -434,10 +434,7 @@ export function finalizeQuestion(question) {
   }
   if (task === "situation" && next.subtype === "speech-act") {
     next.prompts = null;
-    const speechImage = `assets/img/${id}.webp`;
-    // Keep the expected path once the WebP exists. Until the illustration
-    // archive lands, leave the field empty so the UI does not request a 404.
-    next.image = existsSync(join(repoRoot(), speechImage)) ? speechImage : null;
+    next.image = `assets/img/${id}.webp`;
   }
 
   return next;
