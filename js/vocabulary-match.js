@@ -53,6 +53,6 @@ export function matchVocabulary(spoken, word) {
   const forms = acceptedForms(word);
   const pass = word?.deck === "H"
     ? forms.some((form) => form === heard)
-    : forms.some((form) => form === heard || (form.length >= 2 && (heard.includes(form) || form.includes(heard))));
+    : forms.some((form) => form === heard || (form.length >= 2 && heard.includes(form)));
   return { pass, heard, expected: word?.ja || "" };
 }

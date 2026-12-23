@@ -8,6 +8,7 @@
  * Run: node tools/validate-content.mjs
  */
 
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -73,12 +74,17 @@ export function groupCovered(answer, group) {
 
 /**
  * @param {{ version?: number, questions?: object[] }} doc
- * @param {{ root?: string, imageExists?: (relativePath: string) => boolean }} [options]
+ * @param {{ root?: string, imageExists?: (relativePath: string) => boolean, imageHash?: (relativePath: string) => string | null }} [options]
  * @returns {{ ok: boolean, errors: object[], warnings: object[] }}
  */
 export function validateDocument(doc, options = {}) {
   const root = options.root ?? repoRoot();
   const imageExists = options.imageExists ?? ((relativePath) => existsSync(join(root, relativePath)));
+  const imageHash = options.imageHash ?? ((relativePath) => {
+    const file = join(root, relativePath);
+    if (!existsSync(file)) return null;
+    return createHash("sha256").update(readFileSync(file)).digest("hex");
+  });
   const errors = [];
   const warnings = [];
   const questions = Array.isArray(doc?.questions) ? doc.questions : null;
@@ -113,7 +119,30 @@ export function validateDocument(doc, options = {}) {
   } else {
     errors.push(...keywordMisses);
   }
+  errors.push(...duplicateImageErrors(questions, imageExists, imageHash));
   return finish(errors, warnings);
+}
+
+function duplicateImageErrors(questions, imageExists, imageHash) {
+  const byHash = new Map();
+  for (const question of questions) {
+    const image = question?.image;
+    if (typeof image !== "string" || !image || !imageExists(image)) continue;
+    const hash = imageHash(image);
+    if (!hash) continue;
+    const paths = byHash.get(hash) ?? [];
+    if (!paths.includes(image)) paths.push(image);
+    byHash.set(hash, paths);
+  }
+  const errors = [];
+  for (const [hash, paths] of byHash) {
+    if (paths.length < 2) continue;
+    errors.push({
+      code: "duplicate-image",
+      message: `identical image bytes (${hash.slice(0, 16)}): ${paths.join(", ")}`,
+    });
+  }
+  return errors;
 }
 
 function finish(errors, warnings) {

@@ -43,6 +43,16 @@ test("non-H decks may drop trailing です, Deck H never does", () => {
   assert.equal(matchVocabulary("すみません", apology).pass, true);
 });
 
+test("short readings do not match a longer target by reverse substring", () => {
+  const price = words.find((word) => word.id === "VOC-A-027");
+  const sheet = words.find((word) => word.ja === "一枚");
+  assert.equal(price.ja, "千五百円");
+  assert.equal(matchVocabulary("ごひゃくえん", price).pass, false);
+  assert.equal(matchVocabulary("いち", sheet).pass, false);
+  assert.equal(matchVocabulary("千五百円です", price).pass, true);
+  assert.equal(matchVocabulary("いちまい", sheet).pass, true);
+});
+
 test("七人 accepts both readings and the Arabic form", () => {
   const seven = words.find((word) => word.ja === "七人");
   assert.equal(matchVocabulary("しちにん", seven).pass, true);
@@ -95,7 +105,7 @@ test("old backups without vocabulary still load", () => {
   assert.deepEqual(loaded.vocabulary.starred, []);
 });
 
-test("new vocabulary backups round-trip and drop unknown ids", () => {
+test("new vocabulary backups round-trip, and unknown ids drop only when knownIds are passed", () => {
   const storage = memory();
   const known = words[0].id;
   saveState({
@@ -115,6 +125,8 @@ test("new vocabulary backups round-trip and drop unknown ids", () => {
   assert.equal(loaded.vocabulary.settings.daily_new, 20);
   assert.equal(loaded.vocabulary.settings.last_segment, "vocab");
   assert.equal(loaded.vocabulary.cards[known].box, 3);
+  assert.equal(loaded.vocabulary.cards["VOC-Z-999"].box, 1);
+  assert.equal(loaded.vocabulary.starred.includes("VOC-Z-999"), true);
   const cleaned = normalizeVocabulary(loaded, new Set(words.map((word) => word.id)));
   assert.equal(cleaned.cards["VOC-Z-999"], undefined);
   assert.equal(cleaned.starred.includes("VOC-Z-999"), false);

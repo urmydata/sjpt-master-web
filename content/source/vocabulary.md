@@ -32,7 +32,7 @@ SJPT speaking vocabulary. Generated for the 표현·단어 tab.
 - pair_id: 
 - accept: 二, に, 2
 - example_ja: 二があります。
-- example_ko: 이이 있습니다.
+- example_ko: 이가 있습니다.
 - questions: Q2-02
 - related_expressions: 
 
@@ -66,7 +66,7 @@ SJPT speaking vocabulary. Generated for the 표현·단어 tab.
 - pair_id: 
 - accept: 四, よん, 4, し
 - example_ja: 四があります。
-- example_ko: 사이 있습니다.
+- example_ko: 사가 있습니다.
 - questions: Q2-02
 - related_expressions: 
 
@@ -83,7 +83,7 @@ SJPT speaking vocabulary. Generated for the 표현·단어 tab.
 - pair_id: 
 - accept: 五, ご, 5
 - example_ja: 五があります。
-- example_ko: 오이 있습니다.
+- example_ko: 오가 있습니다.
 - questions: Q2-02
 - related_expressions: 
 
@@ -151,7 +151,7 @@ SJPT speaking vocabulary. Generated for the 표현·단어 tab.
 - pair_id: 
 - accept: 九, きゅう, 9, く
 - example_ja: 九があります。
-- example_ko: 구이 있습니다.
+- example_ko: 구가 있습니다.
 - questions: Q2-02
 - related_expressions: 
 
@@ -458,7 +458,7 @@ SJPT speaking vocabulary. Generated for the 표현·단어 tab.
 - pos: 숫자
 - register: 
 - pair_id: 
-- accept: 千五百円, せんごひゃくえん, 1500円, 1,500円
+- accept: 千五百円, せんごひゃくえん, 1500円
 - example_ja: この かさは 千五百円です。
 - example_ko: 이 우산은 1,500엔입니다.
 - questions: Q2-17
@@ -734,7 +734,7 @@ SJPT speaking vocabulary. Generated for the 표현·단어 tab.
 - pair_id: 
 - accept: 一枚, いちまい
 - example_ja: 一枚あります。
-- example_ko: 한 장가 있습니다.
+- example_ko: 한 장이 있습니다.
 - questions: Q2-09
 - related_expressions: 
 
@@ -751,7 +751,7 @@ SJPT speaking vocabulary. Generated for the 표현·단어 tab.
 - pair_id: 
 - accept: 二枚, にまい
 - example_ja: 二枚あります。
-- example_ko: 두 장가 있습니다.
+- example_ko: 두 장이 있습니다.
 - questions: Q2-09
 - related_expressions: 
 
@@ -768,7 +768,7 @@ SJPT speaking vocabulary. Generated for the 표현·단어 tab.
 - pair_id: 
 - accept: 三枚, さんまい
 - example_ja: 三枚あります。
-- example_ko: 세 장가 있습니다.
+- example_ko: 세 장이 있습니다.
 - questions: Q2-09
 - related_expressions: 
 

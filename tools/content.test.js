@@ -250,6 +250,17 @@ test("the validator fails closed on script, image, id, and field errors", () => 
   drill.image = "assets/img/Q4-01.webp";
   const drillResult = validateDocument({ version: 1, questions: [drill] }, { imageExists: () => true });
   assert.ok(drillResult.errors.some((error) => error.code === "missing-image" && error.message.includes("three-questions")));
+
+  const left = structuredClone(byId.get("Q2-01"));
+  const right = structuredClone(byId.get("Q2-02"));
+  const duplicateImages = validateDocument(
+    { version: 1, questions: [left, right] },
+    {
+      imageExists: () => true,
+      imageHash: () => "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    },
+  );
+  assert.ok(duplicateImages.errors.some((error) => error.code === "duplicate-image"));
 });
 
 test("a few keyword misses are errors, and a noisy batch is only a warning", () => {
