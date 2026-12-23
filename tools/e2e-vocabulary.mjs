@@ -178,16 +178,19 @@ async function main() {
     if (!(await noOverflow(page))) throw new Error("horizontal overflow at 360px");
 
     await page.goto(`${base}/#/vocab/today`, { waitUntil: "networkidle0", timeout: 30000 });
-    await page.waitForSelector('[data-screen="vocab-drill"]', { timeout: 15000 });
+    await page.waitForSelector('[data-screen="vocab-today"], [data-screen="vocab-drill"]', { timeout: 15000 });
+    if (await page.$("[data-vocab-grade]")) {
+      throw new Error("self-grade row visible before answer reveal");
+    }
+
+    await page.waitForSelector("[data-vocab-start]", { timeout: 15000 });
+    await page.click("[data-vocab-reveal]");
     const gradeBox = await page.$eval("[data-vocab-grade]", (el) => {
       const rect = el.getBoundingClientRect();
       return { width: rect.width, buttons: el.querySelectorAll("button").length };
     });
     if (gradeBox.buttons !== 3) throw new Error("self-grade buttons missing");
     if (gradeBox.width > 360) throw new Error("grade row wider than 360px");
-
-    await page.click("[data-vocab-start]");
-    await page.waitForSelector("[data-vocab-grade]", { timeout: 15000 });
     await page.click("[data-vocab-grade] button");
 
     await page.goto(`${base}/#/practice/Q2-02`, { waitUntil: "networkidle0", timeout: 30000 });
@@ -196,6 +199,13 @@ async function main() {
     if (practiceText.includes("null")) throw new Error("practice screen still shows null");
     const imgWidth = await page.$eval("figure.visual img", (img) => img.getBoundingClientRect().width);
     if (imgWidth < 260) throw new Error(`practice image too narrow: ${imgWidth}`);
+    const part2Order = await page.$eval('[data-screen="practice"] .question', (question) => {
+      const figure = question.querySelector("figure.visual");
+      const ja = question.querySelector(".ja");
+      if (!figure || !ja) return "missing";
+      return figure.compareDocumentPosition(ja) & Node.DOCUMENT_POSITION_FOLLOWING ? "ok" : "after";
+    });
+    if (part2Order !== "ok") throw new Error("Part 2 practice image is not above the question text");
 
     await assertPart6Practice(page, base, 360);
     await page.setViewport({ width: 1280, height: 800 });
