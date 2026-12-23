@@ -273,12 +273,12 @@ function buildPartPool(pool, level) {
   return ranked;
 }
 
-function drawOfficialPart1(ranked, draw, seed, exclude, seen) {
+function drawOfficialPart1(ranked, draw, _seed, _exclude, seen) {
   const byId = new Map(ranked.map((entry) => [entry.question.id, entry]));
   const ordered = OFFICIAL_PART1_IDS.map((id) => byId.get(id)).filter(Boolean);
-  const blocked = exclude instanceof Set ? exclude : new Set(exclude || []);
-  const freshOfficial = ordered.filter((entry) => !blocked.has(entry.question.id) && !seen.has(entry.question.id));
-  if (draw >= ordered.length && freshOfficial.length >= ordered.length) {
+  // Official Part 1 is the same four items in the same order on every sitting.
+  // Repeat-avoidance applies to Parts 2–7 only.
+  if (draw >= ordered.length) {
     const picked = [];
     for (const entry of ordered) {
       if (picked.length >= draw) break;
@@ -287,14 +287,12 @@ function drawOfficialPart1(ranked, draw, seed, exclude, seen) {
     }
     return picked;
   }
-  if (draw < ordered.length) {
-    return takeEntries(ordered, draw, seed, 1, 0, exclude, seen);
-  }
-  // A repeat sitting may exclude the official four. Fill from the rest of Part 1
-  // so the paper still has four fresh items when the bank allows it.
-  const picked = takeEntries(freshOfficial, Math.min(draw, freshOfficial.length), seed, 1, 0, exclude, seen);
-  if (picked.length < draw) {
-    picked.push(...takeEntries(ranked, draw - picked.length, seed, 1, 1, exclude, seen));
+  const picked = [];
+  for (const entry of ordered) {
+    if (picked.length >= draw) break;
+    if (seen.has(entry.question.id)) continue;
+    seen.add(entry.question.id);
+    picked.push(entry);
   }
   return picked;
 }

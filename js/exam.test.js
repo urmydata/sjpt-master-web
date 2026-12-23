@@ -137,7 +137,10 @@ test("drawExam exclude prefers fresh ids until the pool is short", () => {
   });
   const firstIds = new Set(first.items.map((entry) => entry.question.id));
   const overlap = second.items.filter((entry) => firstIds.has(entry.question.id));
-  assert.equal(overlap.length, 0);
+  const part1Overlap = overlap.filter((entry) => entry.part === 1);
+  const otherOverlap = overlap.filter((entry) => entry.part !== 1);
+  assert.deepEqual(part1Overlap.map((entry) => entry.question.id), ["Q1-01", "Q1-02", "Q1-21", "Q1-03"]);
+  assert.equal(otherOverlap.length, 0);
   const part7First = new Set(first.items.filter((entry) => entry.part === 7).map((entry) => entry.question.id));
   const part7Second = second.items.filter((entry) => entry.part === 7);
   assert.equal(part7Second.length, 1);
@@ -550,12 +553,17 @@ test("the runner hides answer keys and keeps the task text", () => {
   assert.equal(askShow.situation, true);
   assert.equal(askShow.prompts, true);
   assert.equal(askShow.answers, false);
-  assert.equal(examRunVisibility(dialogue).interlocutor, true);
+  assert.equal(examRunVisibility(dialogue).interlocutor, false);
   assert.equal(examRunVisibility(dialogue).ja, false);
+  const picture = bank.find((question) => question.task === "picture-fact");
+  const pictureShow = examRunVisibility(picture);
+  assert.equal(pictureShow.ja, false);
+  assert.equal(pictureShow.image, true);
   const roleplay = bank.find((question) => question.part === 6 && question.subtype === "speech-act");
   const roleShow = examRunVisibility(roleplay);
   assert.equal(roleShow.situation, true);
   assert.equal(roleShow.ja, true);
+  assert.equal(roleShow.image, true);
 });
 
 test("official mock Part 1 draws name, residence, birthdate, and hobby", () => {
@@ -563,6 +571,20 @@ test("official mock Part 1 draws name, residence, birthdate, and hobby", () => {
     const drawn = drawExam(bank, { blueprint: EXAM_BLUEPRINTS.standard, seed, exclude: [] });
     const part1 = drawn.items.filter((entry) => entry.part === 1).map((entry) => entry.question.id);
     assert.deepEqual(part1, ["Q1-01", "Q1-02", "Q1-21", "Q1-03"]);
+  }
+});
+
+test("six consecutive mock exams keep the official Part 1 four in order", () => {
+  let exclude = [];
+  for (let sitting = 1; sitting <= 6; sitting += 1) {
+    const drawn = drawExam(bank, {
+      blueprint: EXAM_BLUEPRINTS.standard,
+      seed: sitting,
+      exclude,
+    });
+    const part1 = drawn.items.filter((entry) => entry.part === 1).map((entry) => entry.question.id);
+    assert.deepEqual(part1, ["Q1-01", "Q1-02", "Q1-21", "Q1-03"], `sitting ${sitting}`);
+    exclude = drawn.items.map((entry) => entry.question.id);
   }
 });
 

@@ -90,6 +90,9 @@ import {
   sessionTranscriptView,
 } from "./views/session-chrome.js?v=__BUILD_SHA__";
 import { disposeExprDrill, renderExpressionsScreen } from "./views/expressions.js?v=__BUILD_SHA__";
+import { disposeVocabSession, renderVocabularyScreen, vocabularyCatalog } from "./views/vocabulary.js?v=__BUILD_SHA__";
+import { wordsInText } from "./vocabulary.js?v=__BUILD_SHA__";
+import { vocabRecommendations } from "./vocabulary-review.js?v=__BUILD_SHA__";
 import { expressionLinks } from "./expressions-link.js?v=__BUILD_SHA__";
 import { loadExpressions } from "./expressions.js?v=__BUILD_SHA__";
 
@@ -110,6 +113,10 @@ const TITLES = {
   "expr-drill": "표현 드릴",
   "expr-result": "표현 결과",
   "expr-review": "표현 복습함",
+  "vocab-list": "단어",
+  "vocab-detail": "단어",
+  "vocab-drill": "단어 연습",
+  "vocab-today": "오늘의 단어",
   missing: "없는 화면",
 };
 
@@ -254,6 +261,7 @@ async function paint(root) {
   detachMic?.();
   detachMic = null;
   disposeExprDrill();
+  disposeVocabSession();
   const route = matchRoute(location.hash);
   if (globalThis.document) document.title = `${TITLES[route.name] || "SJPT"} · SJPT Master Web`;
   root.replaceChildren(shell(route));
@@ -261,9 +269,18 @@ async function paint(root) {
   try {
     const bank = await questions();
     if (token !== paintToken || root.querySelector("main") !== main) return;
+    if (String(route.name).startsWith("expr")) {
+      const state = loadState();
+      if (state.vocabulary.settings.last_segment !== "expr") {
+        state.vocabulary.settings.last_segment = "expr";
+        saveState(state);
+      }
+    }
     const node = String(route.name).startsWith("expr")
       ? await renderExpressionsScreen(route)
-      : screen(route, bank);
+      : String(route.name).startsWith("vocab")
+        ? await renderVocabularyScreen(route)
+        : screen(route, bank);
     if (token !== paintToken || root.querySelector("main") !== main) return;
     main.replaceChildren(node);
     hydrate(node, bank);
@@ -285,7 +302,10 @@ function hydrate(node, bank) {
   if (node?.dataset?.screen === "exam-setup") void probeExamGate();
   if (node?.dataset?.screen === "exam-run") void beginExamRun(bank);
   if (node?.dataset?.screen === "exam-report") void fillExamRules(node.dataset.examId);
-  if (node?.dataset?.screen === "result") void fillResultExpressions(node, bank);
+  if (node?.dataset?.screen === "result") {
+    void fillResultExpressions(node, bank);
+    void fillResultVocabulary(node, bank);
+  }
   if (node?.dataset?.screen === "question") void fillQuestionExpressions(node, bank);
 }
 
@@ -322,6 +342,41 @@ async function fillResultExpressions(node, bank) {
   } catch {
     slot.replaceChildren();
   }
+}
+
+async function fillResultVocabulary(node, bank) {
+  const slot = node.querySelector("[data-result-vocab]");
+  if (!slot) return;
+  const item = latestResult(loadState());
+  const question = item ? findQuestion(bank, item.question_id) : null;
+  if (!question) return;
+  try {
+    const words = await vocabularyCatalog();
+    const hits = wordsInText(`${question.answers?.standard?.ja || ""}${question.answers?.advanced?.ja || ""}`, words).slice(0, 8);
+    slot.replaceChildren();
+    if (!hits.length) return;
+    slot.append(
+      h("section", { class: "card" }, [
+        h("h3", {}, ["모범 답 속 단어"]),
+        h("div", { class: "row" }, hits.map((word) =>
+          h("a", { class: "button secondary", href: `#/vocab/${word.id}` }, [word.ja]),
+        )),
+      ]),
+    );
+  } catch {
+    slot.replaceChildren();
+  }
+}
+
+function renderVocabReviewHints(state) {
+  const recs = vocabRecommendations(state);
+  if (!recs.length) return null;
+  return h("section", { class: "card" }, [
+    h("h3", {}, ["단어 복습 추천"]),
+    h("ul", {}, recs.map((row) => h("li", {}, [
+      h("a", { href: `#/vocab?deck=${row.deck}` }, [row.reason]),
+    ]))),
+  ]);
 }
 
 async function fillQuestionExpressions(node, bank) {
@@ -420,7 +475,7 @@ function shell(route) {
       h("nav", { class: "nav", "aria-label": "화면" }, [
         navLink("#/", "홈", name === "home"),
         navLink("#/select", "파트 선택", name === "select" || name === "browse"),
-        navLink("#/expr", "표현", String(name).startsWith("expr")),
+        navLink(studyHref(), "표현·단어", String(name).startsWith("expr") || String(name).startsWith("vocab")),
         navLink("#/result", "결과", name === "result"),
         navLink("#/review", "약점 복습함", name === "review"),
         navLink("#/exam", "모의고사", name === "exam" || name === "exam-run" || name === "exam-report"),
@@ -506,7 +561,17 @@ function renderProgress(state, bank, summary) {
       : null,
     h("p", {}, [h("a", { href: "#/review" }, ["파트별 점수 보기"])]),
     h("p", {}, [h("a", { class: "button secondary", href: "#/expr" }, ["핵심 표현"])]),
+    h("section", { class: "card vocab-home-card" }, [
+      h("h3", {}, ["오늘의 단어"]),
+      h("p", { class: "muted" }, ["한국어 뜻을 보고 일본어로 말하는 짧은 복습입니다."]),
+      h("a", { class: "button", href: "#/vocab/today" }, ["오늘의 단어"]),
+    ]),
   ]);
+}
+
+function studyHref() {
+  const last = loadState().vocabulary?.settings?.last_segment;
+  return last === "vocab" ? "#/vocab" : "#/expr";
 }
 
 function stat(value, label) {
@@ -659,7 +724,7 @@ function renderPractice(question) {
             onclick: () => speakJapanese(question.question.ja_tts, profile.tts_rate),
           }, ["질문 듣기"]),
         ]),
-        ...questionBody(question, profile, chrome.showKo, chrome.showHeard !== false),
+        ...questionBody(question, profile, chrome.showKo, chrome.showHeard !== false, { hideRegister: true }),
         hintBlock(question),
       ]),
       sessionCard.node,
@@ -681,8 +746,10 @@ function modelReady() {
   }
 }
 
-function questionBody(question, profile, showKo, showHeard = true) {
-  const nodes = [h("p", { class: "meta" }, [metaLine(question)])];
+function questionBody(question, profile, showKo, showHeard = true, options = {}) {
+  const nodes = [h("p", { class: "meta" }, [metaLine(question, options)])];
+  const roleplay = question.part === 6 && question.subtype === "speech-act";
+  if (roleplay && question.image) nodes.push(zoomFigure(question.image, `${question.title} 그림`));
   if (question.situation) {
     nodes.push(h("p", { class: "situation" }, [h("strong", {}, ["상황 "]), question.situation]));
   }
@@ -694,7 +761,7 @@ function questionBody(question, profile, showKo, showHeard = true) {
   } else {
     nodes.push(h("p", { class: "muted" }, ["들은 문장은 숨겨져 있습니다. 필요하면 「들은 문장 보기」를 누르세요."]));
   }
-  if (question.image) nodes.push(zoomFigure(question.image, `${question.title} 그림`));
+  if (question.image && !roleplay) nodes.push(zoomFigure(question.image, `${question.title} 그림`));
   const guides = questionGuidesList(question);
   if (guides) nodes.push(guides);
   return nodes;
@@ -765,13 +832,24 @@ function renderAnswerReference(question) {
 }
 
 function zoomFigure(src, alt) {
+  const img = h("img", {
+    src,
+    alt,
+    loading: "lazy",
+    decoding: "async",
+    width: "1600",
+    height: "1200",
+  });
+  img.addEventListener("error", () => {
+    img.closest("figure")?.remove();
+  });
   return h("figure", { class: "visual" }, [
     h("button", {
       type: "button",
       class: "zoom",
       "aria-label": `${alt} 크게 보기`,
       onclick: () => openZoom(src, alt),
-    }, [h("img", { src, alt })]),
+    }, [img]),
   ]);
 }
 
@@ -850,7 +928,9 @@ function mountSession(session, question, profile) {
       recognitionAlert.hidden = true;
       recognitionAlert.textContent = "";
     }
-    diagnosticsSlot.replaceChildren(renderRecognitionDiagnostics(state.recognitionDiagnostics, { open: state.phase === "recording" }));
+    const diagnosticsNode = renderRecognitionDiagnostics(state.recognitionDiagnostics, { open: state.phase === "recording" });
+    if (diagnosticsNode) diagnosticsSlot.replaceChildren(diagnosticsNode);
+    else diagnosticsSlot.replaceChildren();
     const micKey = `${state.mic}\n${state.micHelp}`;
     if (micKey !== seenMic) {
       seenMic = micKey;
@@ -1062,6 +1142,9 @@ function renderResult(bank) {
     h("p", { class: "back" }, [h("a", { href: "#/" }, ["문제로 돌아가기"])]),
     h("h2", {}, ["결과"]),
     h("p", { class: "meta" }, [resultMeta(item, question)]),
+    question?.part === 6 && question.register && REGISTER_LABEL[question.register]
+      ? h("p", { class: "meta", "data-register-reveal": "" }, [`권장 말투: ${REGISTER_LABEL[question.register]}`])
+      : null,
     item.validity_label ? h("p", { class: "alert", role: "status" }, [item.validity_label]) : null,
     h("p", { class: "disclaimer" }, [DISCLAIMER_KO]),
     h("div", { class: "result-top" }, [
@@ -1089,6 +1172,7 @@ function renderResult(bank) {
     ]),
     item.grammar_warning ? h("p", { class: "muted" }, [item.grammar_warning]) : null,
     h("p", { class: "source-note" }, ["점수는 규칙으로 계산했습니다. AI 코멘트는 점수와 레벨을 바꾸지 않습니다."]),
+    question?.question?.ja ? h("p", { class: "ja", lang: "ja" }, [question.question.ja]) : null,
     question?.image ? zoomFigure(question.image, `${question.title} 그림`) : null,
     ...(reference ?? []),
     h("div", { class: "pair" }, [
@@ -1096,6 +1180,7 @@ function renderResult(bank) {
       renderElementCard(item.elements),
     ]),
     h("div", { "data-result-expr": "1" }),
+    h("div", { "data-result-vocab": "1" }),
     h("section", { class: "card" }, [
       h("h3", {}, ["받아쓰기"]),
       renderTranscript(item.transcript, findings, {
@@ -1378,6 +1463,7 @@ function renderReview(bank) {
   return h("section", { "data-screen": "review" }, [
     h("h2", {}, ["약점 복습함"]),
     renderRadar(averages),
+    renderVocabReviewHints(state),
     h("h3", {}, ["70점 미만"]),
     items.length
       ? h("ul", { class: "q-list" }, items.map((item) => renderWeakItem(item, bank)))
@@ -1808,7 +1894,7 @@ function renderJapanese(question, furiganaOn) {
   return paragraph;
 }
 
-function metaLine(question) {
+function metaLine(question, options = {}) {
   const category = question.category ? ` · ${question.category}` : "";
   const name = PART_META[question.part]?.name;
   const notes = [];
@@ -1819,7 +1905,12 @@ function metaLine(question) {
   if (question.part === 6 && question.subtype && SUBTYPE_LABEL[question.subtype]) {
     notes.push(SUBTYPE_LABEL[question.subtype]);
   }
-  if (question.part === 6 && question.register && REGISTER_LABEL[question.register]) {
+  if (
+    question.part === 6
+    && question.register
+    && REGISTER_LABEL[question.register]
+    && options.hideRegister !== true
+  ) {
     notes.push(REGISTER_LABEL[question.register]);
   }
   if (question.practice_only) notes.push("연습 전용");
@@ -1855,7 +1946,7 @@ function missingQuestion() {
 function openZoom(src, alt) {
   closeZoom();
   const dialog = h("dialog", { class: "zoom-dialog", "aria-label": "그림 크게 보기" }, [
-    h("img", { src, alt }),
+    h("img", { src, alt, loading: "lazy", decoding: "async", width: "1600", height: "1200" }),
     h("form", { method: "dialog" }, [
       h("button", { type: "submit" }, ["닫기"]),
     ]),

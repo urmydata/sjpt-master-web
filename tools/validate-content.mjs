@@ -8,6 +8,7 @@
  * Run: node tools/validate-content.mjs
  */
 
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -73,12 +74,17 @@ export function groupCovered(answer, group) {
 
 /**
  * @param {{ version?: number, questions?: object[] }} doc
- * @param {{ root?: string, imageExists?: (relativePath: string) => boolean }} [options]
+ * @param {{ root?: string, imageExists?: (relativePath: string) => boolean, imageHash?: (relativePath: string) => string | null }} [options]
  * @returns {{ ok: boolean, errors: object[], warnings: object[] }}
  */
 export function validateDocument(doc, options = {}) {
   const root = options.root ?? repoRoot();
   const imageExists = options.imageExists ?? ((relativePath) => existsSync(join(root, relativePath)));
+  const imageHash = options.imageHash ?? ((relativePath) => {
+    const file = join(root, relativePath);
+    if (!existsSync(file)) return null;
+    return createHash("sha256").update(readFileSync(file)).digest("hex");
+  });
   const errors = [];
   const warnings = [];
   const questions = Array.isArray(doc?.questions) ? doc.questions : null;
@@ -113,7 +119,30 @@ export function validateDocument(doc, options = {}) {
   } else {
     errors.push(...keywordMisses);
   }
+  errors.push(...duplicateImageErrors(questions, imageExists, imageHash));
   return finish(errors, warnings);
+}
+
+function duplicateImageErrors(questions, imageExists, imageHash) {
+  const byHash = new Map();
+  for (const question of questions) {
+    const image = question?.image;
+    if (typeof image !== "string" || !image || !imageExists(image)) continue;
+    const hash = imageHash(image);
+    if (!hash) continue;
+    const paths = byHash.get(hash) ?? [];
+    if (!paths.includes(image)) paths.push(image);
+    byHash.set(hash, paths);
+  }
+  const errors = [];
+  for (const [hash, paths] of byHash) {
+    if (paths.length < 2) continue;
+    errors.push({
+      code: "duplicate-image",
+      message: `identical image bytes (${hash.slice(0, 16)}): ${paths.join(", ")}`,
+    });
+  }
+  return errors;
 }
 
 function finish(errors, warnings) {
@@ -235,6 +264,9 @@ function structureErrors(question) {
     if (question.segments) {
       errors.push({ code: "missing-field", id, message: "segments must not be present on remapped part 6" });
     }
+    if (question.image !== null) {
+      errors.push({ code: "missing-image", id, message: "three-questions image must be null" });
+    }
   } else if (task === "situation" && question.subtype === "speech-act") {
     if (!question.situation) {
       errors.push({ code: "missing-field", id, message: "speech-act needs a Korean situation prompt" });
@@ -322,6 +354,7 @@ function japaneseScriptErrors(question) {
 function imageErrors(question, imageExists) {
   const id = question.id ?? "(no id)";
   const needsImage = question.part === 2 || question.part === 3 || question.part === 7;
+  const speechAct = question.part === 6 && question.subtype === "speech-act";
   if (needsImage) {
     if (typeof question.image !== "string" || !question.image) {
       return [{ code: "missing-image", id, message: "part 2, part 3, and part 7 need an image path" }];
@@ -331,8 +364,20 @@ function imageErrors(question, imageExists) {
     }
     return [];
   }
+  if (speechAct) {
+    if (typeof question.image !== "string" || !question.image) {
+      return [{ code: "missing-image", id, message: "part 6 speech-act needs an image path" }];
+    }
+    if (question.image !== `assets/img/${id}.webp`) {
+      return [{ code: "missing-image", id, message: `speech-act image path must be assets/img/${id}.webp` }];
+    }
+    if (!imageExists(question.image)) {
+      return [{ code: "missing-image", id, message: `image not found: ${question.image}` }];
+    }
+    return [];
+  }
   if (question.image) {
-    return [{ code: "missing-image", id, message: "image is only for part 2, part 3, and part 7" }];
+    return [{ code: "missing-image", id, message: "image is only for part 2, part 3, part 6 speech-act, and part 7" }];
   }
   return [];
 }

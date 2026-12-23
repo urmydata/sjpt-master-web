@@ -295,6 +295,8 @@ ruby rt { font-size: 0.45em; color: var(--muted); }
   padding: 0.7rem 0.85rem;
 }
 
+.visual { margin: 0.4rem 0; }
+
 .visual img,
 .zoom-dialog img {
   display: block;
@@ -303,7 +305,7 @@ ruby rt { font-size: 0.45em; color: var(--muted); }
   border-radius: 12px;
 }
 
-.visual img { border: 1px solid var(--line); }
+.visual img { width: 100%; border: 1px solid var(--line); }
 
 .hints { margin-top: 1rem; }
 .hint { margin-top: 0.7rem; padding-top: 0.7rem; border-top: 1px solid var(--line); }
@@ -658,8 +660,62 @@ progress {
   margin: 0.25rem 0;
 }
 
+.segment {
+  display: flex;
+  gap: 0.35rem;
+  margin: 0.4rem 0 0.8rem;
+}
+
+.segment-btn {
+  text-decoration: none;
+  font-weight: 650;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--card);
+}
+
+.segment-btn.is-active {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.vocab-home-card { margin-top: 0.8rem; }
+
+.vocab-prompt {
+  font-size: 1.45rem;
+  font-weight: 700;
+  margin: 0.4rem 0;
+}
+
+.vocab-grade {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.4rem;
+  padding: 0.6rem 0 calc(0.6rem + env(safe-area-inset-bottom, 0px));
+  background: var(--bg);
+}
+
+.vocab-drill {
+  min-height: 70dvh;
+  padding-bottom: 4.5rem;
+}
+
 .exam-figure { margin: 0.4rem 0; }
-.exam-figure img { width: 100%; max-width: 100%; height: auto; border-radius: 12px; }
+.exam-figure img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  max-height: min(46dvh, 26rem);
+  height: auto;
+  object-fit: contain;
+  object-position: center;
+  border-radius: 12px;
+}
 
 .exam-actions {
   display: flex;
@@ -813,7 +869,11 @@ dialog.zoom-dialog::backdrop { background: rgba(28, 25, 21, 0.55); }
   [data-screen="expr-detail"],
   [data-screen="expr-drill"],
   [data-screen="expr-review"],
-  [data-screen="expr-result"] {
+  [data-screen="expr-result"],
+  [data-screen="vocab-list"],
+  [data-screen="vocab-detail"],
+  [data-screen="vocab-drill"],
+  [data-screen="vocab-today"] {
     max-width: 100%;
     overflow-x: hidden;
     overflow-wrap: anywhere;

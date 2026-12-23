@@ -434,6 +434,7 @@ export function finalizeQuestion(question) {
   }
   if (task === "situation" && next.subtype === "speech-act") {
     next.prompts = null;
+    next.image = `assets/img/${id}.webp`;
   }
 
   return next;

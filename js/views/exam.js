@@ -57,7 +57,7 @@ export function examRunVisibility(question) {
   const task = question?.task;
   const three = task === "situation" && question?.subtype === "three-questions";
   const roleplay = task === "situation" && question?.subtype === "speech-act";
-  const heardOnly = task === "dialogue";
+  const heardOnly = task === "dialogue" || task === "picture-fact";
   return {
     ja: !heardOnly,
     ko: false,
@@ -71,7 +71,7 @@ export function examRunVisibility(question) {
     visual: false,
     situation: Boolean(three || roleplay),
     prompts: Boolean(three),
-    interlocutor: task === "dialogue" && Boolean(question?.interlocutor),
+    interlocutor: false,
     image: Boolean(question?.image),
   };
 }
@@ -224,9 +224,7 @@ export function renderExamRun(input) {
       ])
       : null,
     question && phase !== "part-intro" ? h("article", { class: "card" }, [
-      show.image ? h("figure", { class: "exam-figure" }, [
-        h("img", { src: question.image, alt: `${question.id} 그림` }),
-      ]) : null,
+      show.image ? examFigure(question) : null,
       show.interlocutor ? h("p", { class: "meta" }, [`상대: ${question.interlocutor}`]) : null,
       show.situation ? h("p", {}, [question.situation]) : null,
       show.prompts ? h("ol", {}, (question.prompts || []).map((guide) => h("li", {}, [guide]))) : null,
@@ -364,6 +362,11 @@ function renderExamItem({ exam, item, index, question, actions }) {
       ]))) : null,
       h("p", { class: "muted" }, ["문항 기준"]),
     ]) : null,
+    question?.question?.ja ? h("p", { class: "ja", lang: "ja" }, [question.question.ja]) : null,
+    question?.interlocutor ? h("p", { class: "meta" }, [`상대: ${question.interlocutor}`]) : null,
+    question?.part === 6 && question.register
+      ? h("p", { class: "meta" }, [`권장 말투: ${question.register === "casual" ? "반말" : question.register === "honorific" ? "경어" : "です・ます"}`])
+      : null,
     h("p", { class: "transcript", lang: "ja" }, transcriptNodes(item.transcript, findings)),
     keywordLine("맞춘 키워드", grade?.keywords?.matched),
     keywordLine("놓친 키워드", grade?.keywords?.missed),
@@ -406,6 +409,21 @@ function commentBlock(item) {
     view.suggestion ? h("p", { class: "ja", lang: "ja" }, [view.suggestion]) : null,
     ai ? h("p", { class: "muted" }, [AI_CREDIT]) : null,
   ]);
+}
+
+function examFigure(question) {
+  const img = h("img", {
+    src: question.image,
+    alt: `${question.id} 그림`,
+    loading: "lazy",
+    decoding: "async",
+    width: "1600",
+    height: "1200",
+  });
+  img.addEventListener("error", () => {
+    img.closest("figure")?.remove();
+  });
+  return h("figure", { class: "exam-figure" }, [img]);
 }
 
 function modelBlock(question) {

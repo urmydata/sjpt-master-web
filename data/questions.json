@@ -2966,7 +2966,7 @@
       "part": 2,
       "level": "초급",
       "category": "개수",
-      "title": "버스 정류장 줄서기",
+      "title": "비 오는 버스 정류장에서 우산을 쓴 사람",
       "timing": {
         "prep_sec": 3,
         "answer_sec": 6
@@ -3064,7 +3064,7 @@
         },
         "advanced": {
           "ja": "傘をさしている人は七人います。",
-          "ko": "버스 정류장에 여덟 명이 줄 서 있습니다."
+          "ko": "우산을 쓰고 있는 사람은 일곱 명입니다."
         }
       },
       "visual": {
@@ -3093,7 +3093,7 @@
       "part": 2,
       "level": "초급",
       "category": "비교",
-      "title": "교차로 위치 및 길 안내 그림",
+      "title": "우체국 옆 건물 비교",
       "timing": {
         "prep_sec": 3,
         "answer_sec": 6
@@ -3190,11 +3190,11 @@
         "elements": [
           {
             "label": "배경",
-            "text": "사거리 약도. 모퉁이에 편의점, 맞은편에 우체국, 그 옆 건물 은행"
+            "text": "사거리 약도. 우체국 바로 옆에 은행, 길 건너에 편의점"
           },
           {
             "label": "상황",
-            "text": "빨간 화살표가 사거리에서 우회전하여 우체국 옆 은행 쪽으로 향함"
+            "text": "우체국 옆 건물이 은행인지 편의점인지 가릴 수 있음"
           }
         ]
       },
@@ -3212,7 +3212,7 @@
       "part": 2,
       "level": "초급",
       "category": "사물",
-      "title": "식당에서의 주문 및 대화 상황",
+      "title": "테이블 위의 음식과 물",
       "timing": {
         "prep_sec": 3,
         "answer_sec": 6
@@ -3301,8 +3301,8 @@
           "ko": "파스타와 물이 있습니다."
         },
         "advanced": {
-          "ja": "テーブルにパスタがあります。",
-          "ko": "테이블에 파스타가 있습니다."
+          "ja": "パスタと水があります。",
+          "ko": "파스타와 물이 있습니다."
         }
       },
       "visual": {
@@ -4476,7 +4476,7 @@
         "elements": [
           {
             "label": "배경",
-            "text": "헬스장. 러닝머신, 거울, 아령, 요가 매트"
+            "text": "헬스장. 러닝머신, 창문, 아령, 요가 매트"
           },
           {
             "label": "인물",
@@ -4733,6 +4733,792 @@
       "prompts": null
     },
     {
+      "id": "Q2-17",
+      "part": 2,
+      "level": "초급",
+      "category": "비교",
+      "title": "우산과 가방 가격 비교",
+      "timing": {
+        "prep_sec": 3,
+        "answer_sec": 6
+      },
+      "register": "polite",
+      "practice_only": false,
+      "official_intro": false,
+      "interlocutor": null,
+      "expected_act": null,
+      "image": "assets/img/Q2-17.webp",
+      "question": {
+        "ja": "傘と かばんは、どちらの ほうが 高いですか。",
+        "ja_furigana": [
+          {
+            "text": "傘",
+            "reading": "かさ"
+          },
+          {
+            "text": "と かばんは、どちらの ほうが "
+          },
+          {
+            "text": "高",
+            "reading": "たか"
+          },
+          {
+            "text": "いですか。"
+          }
+        ],
+        "ja_tts": "傘とかばんは、どちらのほうが高いですか。",
+        "ko_pron": "카사토 카반와, 도치라노 호-가 타카이데스까?",
+        "ko": "우산과 가방 중 어느 쪽이 더 비쌉니까?"
+      },
+      "hints": [
+        {
+          "step": 1,
+          "kind": "키워드",
+          "text": "가방, 더 비싸다"
+        },
+        {
+          "step": 2,
+          "kind": "핵심 구문",
+          "text": "かばんのほうが高いです (카반노 호-가 타카이데스)"
+        },
+        {
+          "step": 3,
+          "kind": "첫 문장",
+          "text": "かばんのほうが… [가방 쪽이…]"
+        }
+      ],
+      "grading": {
+        "keyword_groups": [
+          {
+            "source": "かばん / 高い",
+            "matchers": [
+              {
+                "kind": "text",
+                "value": "かばん"
+              },
+              {
+                "kind": "text",
+                "value": "高い"
+              }
+            ]
+          }
+        ],
+        "patterns": {
+          "text": "〜のほうが高いです。",
+          "alternatives": [
+            {
+              "text": "〜のほうが高いです。",
+              "regex": "〜のほうが高いです。"
+            }
+          ]
+        },
+        "syllables": {
+          "min": 8,
+          "max": 18
+        }
+      },
+      "answers": {
+        "standard": {
+          "ja": "かばんのほうが高いです。",
+          "ko": "가방 쪽이 더 비쌉니다."
+        },
+        "advanced": {
+          "ja": "かばんが千五百円高いです。",
+          "ko": "가방이 1,500엔 더 비쌉니다."
+        }
+      },
+      "visual": {
+        "elements": [
+          {
+            "label": "배경",
+            "text": "가게 진열대. 왼쪽 우산, 오른쪽 가방. 두 물건이 겹치지 않음"
+          },
+          {
+            "label": "가격",
+            "text": "우산 가격표 1,500엔, 가방 가격표 3,000엔. 숫자는 크고 또렷함"
+          }
+        ]
+      },
+      "situation": null,
+      "segments": null,
+      "panels": null,
+      "connectors": null,
+      "legacy_part": 2,
+      "task": "picture-fact",
+      "subtype": null,
+      "prompts": null
+    },
+    {
+      "id": "Q2-18",
+      "part": 2,
+      "level": "초급",
+      "category": "비교",
+      "title": "빨간 양말과 파란 양말 가격 비교",
+      "timing": {
+        "prep_sec": 3,
+        "answer_sec": 6
+      },
+      "register": "polite",
+      "practice_only": false,
+      "official_intro": false,
+      "interlocutor": null,
+      "expected_act": null,
+      "image": "assets/img/Q2-18.webp",
+      "question": {
+        "ja": "赤い 靴下と 青い 靴下と、どちらが 安いですか。",
+        "ja_furigana": [
+          {
+            "text": "赤",
+            "reading": "あか"
+          },
+          {
+            "text": "い "
+          },
+          {
+            "text": "靴下",
+            "reading": "くつした"
+          },
+          {
+            "text": "と "
+          },
+          {
+            "text": "青",
+            "reading": "あお"
+          },
+          {
+            "text": "い "
+          },
+          {
+            "text": "靴下",
+            "reading": "くつした"
+          },
+          {
+            "text": "と、どちらが "
+          },
+          {
+            "text": "安",
+            "reading": "やす"
+          },
+          {
+            "text": "いですか。"
+          }
+        ],
+        "ja_tts": "赤い靴下と青い靴下と、どちらが安いですか。",
+        "ko_pron": "아카이 쿠츠시타토 아오이 쿠츠시타토, 도치라가 야스이데스까?",
+        "ko": "빨간 양말과 파란 양말 중 어느 쪽이 더 쌉니까?"
+      },
+      "hints": [
+        {
+          "step": 1,
+          "kind": "키워드",
+          "text": "빨간 양말, 더 싸다"
+        },
+        {
+          "step": 2,
+          "kind": "핵심 구문",
+          "text": "赤い靴下のほうが安いです (아카이 쿠츠시타노 호-가 야스이데스)"
+        },
+        {
+          "step": 3,
+          "kind": "첫 문장",
+          "text": "赤い靴下のほうが… [빨간 양말 쪽이…]"
+        }
+      ],
+      "grading": {
+        "keyword_groups": [
+          {
+            "source": "赤 / 安",
+            "matchers": [
+              {
+                "kind": "text",
+                "value": "赤"
+              },
+              {
+                "kind": "text",
+                "value": "安"
+              }
+            ]
+          }
+        ],
+        "patterns": {
+          "text": "〜のほうが安いです。",
+          "alternatives": [
+            {
+              "text": "〜のほうが安いです。",
+              "regex": "〜のほうが安いです。"
+            }
+          ]
+        },
+        "syllables": {
+          "min": 8,
+          "max": 18
+        }
+      },
+      "answers": {
+        "standard": {
+          "ja": "赤いほうが安いです。",
+          "ko": "빨간 쪽이 더 쌉니다."
+        },
+        "advanced": {
+          "ja": "赤い靴下のほうが安いです。",
+          "ko": "빨간 양말 쪽이 더 쌉니다."
+        }
+      },
+      "visual": {
+        "elements": [
+          {
+            "label": "배경",
+            "text": "양말 진열대. 왼쪽 빨간 양말, 오른쪽 파란 양말"
+          },
+          {
+            "label": "색 단서",
+            "text": "빨간 양말은 가로 줄무늬, 파란 양말은 물방울 무늬. 색약 사용자도 무늬로 구분 가능"
+          },
+          {
+            "label": "가격",
+            "text": "빨간 양말 500엔, 파란 양말 800엔"
+          }
+        ]
+      },
+      "situation": null,
+      "segments": null,
+      "panels": null,
+      "connectors": null,
+      "legacy_part": 2,
+      "task": "picture-fact",
+      "subtype": null,
+      "prompts": null
+    },
+    {
+      "id": "Q2-19",
+      "part": 2,
+      "level": "초급",
+      "category": "비교",
+      "title": "물고기와 새우 크기 비교",
+      "timing": {
+        "prep_sec": 3,
+        "answer_sec": 6
+      },
+      "register": "polite",
+      "practice_only": false,
+      "official_intro": false,
+      "interlocutor": null,
+      "expected_act": null,
+      "image": "assets/img/Q2-19.webp",
+      "question": {
+        "ja": "魚と えびと、どちらが 大きいですか。",
+        "ja_furigana": [
+          {
+            "text": "魚",
+            "reading": "さかな"
+          },
+          {
+            "text": "と えびと、どちらが "
+          },
+          {
+            "text": "大",
+            "reading": "おお"
+          },
+          {
+            "text": "きいですか。"
+          }
+        ],
+        "ja_tts": "魚とえびと、どちらが大きいですか。",
+        "ko_pron": "사카나토 에비토, 도치라가 오오키이데스까?",
+        "ko": "물고기와 새우 중 어느 쪽이 더 큽니까?"
+      },
+      "hints": [
+        {
+          "step": 1,
+          "kind": "키워드",
+          "text": "물고기, 더 크다"
+        },
+        {
+          "step": 2,
+          "kind": "핵심 구문",
+          "text": "魚のほうが大きいです (사카나노 호-가 오오키이데스)"
+        },
+        {
+          "step": 3,
+          "kind": "첫 문장",
+          "text": "魚のほうが… [물고기 쪽이…]"
+        }
+      ],
+      "grading": {
+        "keyword_groups": [
+          {
+            "source": "魚 / 大きい",
+            "matchers": [
+              {
+                "kind": "text",
+                "value": "魚"
+              },
+              {
+                "kind": "text",
+                "value": "大きい"
+              }
+            ]
+          }
+        ],
+        "patterns": {
+          "text": "〜のほうが大きいです。",
+          "alternatives": [
+            {
+              "text": "〜のほうが大きいです。",
+              "regex": "〜のほうが大きいです。"
+            }
+          ]
+        },
+        "syllables": {
+          "min": 8,
+          "max": 18
+        }
+      },
+      "answers": {
+        "standard": {
+          "ja": "魚のほうが大きいです。",
+          "ko": "물고기 쪽이 더 큽니다."
+        },
+        "advanced": {
+          "ja": "魚はえびより大きいです。",
+          "ko": "물고기는 새우보다 큽니다."
+        }
+      },
+      "visual": {
+        "elements": [
+          {
+            "label": "배경",
+            "text": "수조 또는 접시. 큰 물고기와 작은 새우가 나란히 있음"
+          },
+          {
+            "label": "크기",
+            "text": "물고기가 새우보다 분명히 큼. 배경 생물 없음"
+          }
+        ]
+      },
+      "situation": null,
+      "segments": null,
+      "panels": null,
+      "connectors": null,
+      "legacy_part": 2,
+      "task": "picture-fact",
+      "subtype": null,
+      "prompts": null
+    },
+    {
+      "id": "Q2-20",
+      "part": 2,
+      "level": "초급",
+      "category": "비교",
+      "title": "집에서 빵집과 서점까지 거리 비교",
+      "timing": {
+        "prep_sec": 3,
+        "answer_sec": 6
+      },
+      "register": "polite",
+      "practice_only": false,
+      "official_intro": false,
+      "interlocutor": null,
+      "expected_act": null,
+      "image": "assets/img/Q2-20.webp",
+      "question": {
+        "ja": "家から パン屋と 本屋と、どちらの ほうが 遠いですか。",
+        "ja_furigana": [
+          {
+            "text": "家",
+            "reading": "いえ"
+          },
+          {
+            "text": "から パン"
+          },
+          {
+            "text": "屋",
+            "reading": "や"
+          },
+          {
+            "text": "と "
+          },
+          {
+            "text": "本屋",
+            "reading": "ほんや"
+          },
+          {
+            "text": "と、どちらの ほうが "
+          },
+          {
+            "text": "遠",
+            "reading": "とお"
+          },
+          {
+            "text": "いですか。"
+          }
+        ],
+        "ja_tts": "家からパン屋と本屋と、どちらのほうが遠いですか。",
+        "ko_pron": "이에카라 판야토 혼야토, 도치라노 호-가 토오이데스까?",
+        "ko": "집에서 빵집과 서점 중 어느 쪽이 더 멉니까?"
+      },
+      "hints": [
+        {
+          "step": 1,
+          "kind": "키워드",
+          "text": "서점, 더 멀다"
+        },
+        {
+          "step": 2,
+          "kind": "핵심 구문",
+          "text": "本屋のほうが遠いです (혼야노 호-가 토오이데스)"
+        },
+        {
+          "step": 3,
+          "kind": "첫 문장",
+          "text": "本屋のほうが… [서점 쪽이…]"
+        }
+      ],
+      "grading": {
+        "keyword_groups": [
+          {
+            "source": "本屋 / 遠",
+            "matchers": [
+              {
+                "kind": "text",
+                "value": "本屋"
+              },
+              {
+                "kind": "text",
+                "value": "遠"
+              }
+            ]
+          }
+        ],
+        "patterns": {
+          "text": "〜のほうが遠いです。",
+          "alternatives": [
+            {
+              "text": "〜のほうが遠いです。",
+              "regex": "〜のほうが遠いです。"
+            }
+          ]
+        },
+        "syllables": {
+          "min": 8,
+          "max": 18
+        }
+      },
+      "answers": {
+        "standard": {
+          "ja": "本屋のほうが遠いです。",
+          "ko": "서점 쪽이 더 멉니다."
+        },
+        "advanced": {
+          "ja": "本屋はパン屋より遠いです。",
+          "ko": "서점은 빵집보다 멉니다."
+        }
+      },
+      "visual": {
+        "elements": [
+          {
+            "label": "배경",
+            "text": "가운데 집. 가까운 쪽에 빵집, 먼 쪽에 서점. 거리 차이가 한눈에 보임"
+          },
+          {
+            "label": "구분",
+            "text": "빵집은 빵 모양, 서점은 책 모양으로 구분. 길찾기 화살표 없음"
+          }
+        ]
+      },
+      "situation": null,
+      "segments": null,
+      "panels": null,
+      "connectors": null,
+      "legacy_part": 2,
+      "task": "picture-fact",
+      "subtype": null,
+      "prompts": null
+    },
+    {
+      "id": "Q2-21",
+      "part": 2,
+      "level": "초급",
+      "category": "순서",
+      "title": "신문을 읽은 뒤의 행동",
+      "timing": {
+        "prep_sec": 3,
+        "answer_sec": 6
+      },
+      "register": "polite",
+      "practice_only": false,
+      "official_intro": false,
+      "interlocutor": null,
+      "expected_act": null,
+      "image": "assets/img/Q2-21.webp",
+      "question": {
+        "ja": "新聞を 読んだ あとで、男の 人は 何を しましたか。",
+        "ja_furigana": [
+          {
+            "text": "新聞",
+            "reading": "しんぶん"
+          },
+          {
+            "text": "を "
+          },
+          {
+            "text": "読",
+            "reading": "よ"
+          },
+          {
+            "text": "んだ あとで、"
+          },
+          {
+            "text": "男",
+            "reading": "おとこ"
+          },
+          {
+            "text": "の "
+          },
+          {
+            "text": "人",
+            "reading": "ひと"
+          },
+          {
+            "text": "は "
+          },
+          {
+            "text": "何",
+            "reading": "なに"
+          },
+          {
+            "text": "を しましたか。"
+          }
+        ],
+        "ja_tts": "新聞を読んだあとで、男の人は何をしましたか。",
+        "ko_pron": "신분오 욘다 아토데, 오토코노 히토와 나니오 시마시타까?",
+        "ko": "신문을 읽은 뒤에 남자는 무엇을 했습니까?"
+      },
+      "hints": [
+        {
+          "step": 1,
+          "kind": "키워드",
+          "text": "설거지"
+        },
+        {
+          "step": 2,
+          "kind": "핵심 구문",
+          "text": "皿を洗いました (사라오 아라이마시타)"
+        },
+        {
+          "step": 3,
+          "kind": "첫 문장",
+          "text": "新聞を読んだあとで… [신문을 읽은 뒤에…]"
+        }
+      ],
+      "grading": {
+        "keyword_groups": [
+          {
+            "source": "洗 / 皿 / 食器",
+            "matchers": [
+              {
+                "kind": "text",
+                "value": "洗"
+              },
+              {
+                "kind": "text",
+                "value": "皿"
+              },
+              {
+                "kind": "text",
+                "value": "食器"
+              }
+            ]
+          }
+        ],
+        "patterns": {
+          "text": "〜を洗いました。",
+          "alternatives": [
+            {
+              "text": "〜を洗いました。",
+              "regex": "〜を洗いました。"
+            }
+          ]
+        },
+        "syllables": {
+          "min": 8,
+          "max": 18
+        }
+      },
+      "answers": {
+        "standard": {
+          "ja": "皿を洗いました。",
+          "ko": "접시를 씻었습니다."
+        },
+        "advanced": {
+          "ja": "新聞のあと皿を洗いました。",
+          "ko": "신문 뒤에 접시를 씻었습니다."
+        }
+      },
+      "visual": {
+        "elements": [
+          {
+            "label": "구성",
+            "text": "가로 1×2 두 컷. 검은 테두리, 왼쪽에서 오른쪽으로 읽힘. 컷 사이 화살표"
+          },
+          {
+            "label": "1컷",
+            "text": "같은 남성이 소파에서 신문을 읽음"
+          },
+          {
+            "label": "2컷",
+            "text": "같은 옷의 남성이 싱크대에서 설거지를 함"
+          }
+        ]
+      },
+      "situation": null,
+      "segments": null,
+      "panels": null,
+      "connectors": null,
+      "legacy_part": 2,
+      "task": "picture-fact",
+      "subtype": null,
+      "prompts": null
+    },
+    {
+      "id": "Q2-22",
+      "part": 2,
+      "level": "초급",
+      "category": "순서",
+      "title": "전화를 건 뒤의 행동",
+      "timing": {
+        "prep_sec": 3,
+        "answer_sec": 6
+      },
+      "register": "polite",
+      "practice_only": false,
+      "official_intro": false,
+      "interlocutor": null,
+      "expected_act": null,
+      "image": "assets/img/Q2-22.webp",
+      "question": {
+        "ja": "電話を かけた あとで、女の 人は 何を しましたか。",
+        "ja_furigana": [
+          {
+            "text": "電話",
+            "reading": "でんわ"
+          },
+          {
+            "text": "を かけた あとで、"
+          },
+          {
+            "text": "女",
+            "reading": "おんな"
+          },
+          {
+            "text": "の "
+          },
+          {
+            "text": "人",
+            "reading": "ひと"
+          },
+          {
+            "text": "は "
+          },
+          {
+            "text": "何",
+            "reading": "なに"
+          },
+          {
+            "text": "を しましたか。"
+          }
+        ],
+        "ja_tts": "電話をかけたあとで、女の人は何をしましたか。",
+        "ko_pron": "덴와오 카케타 아토데, 온나노 히토와 나니오 시마시타까?",
+        "ko": "전화를 건 뒤에 여자는 무엇을 했습니까?"
+      },
+      "hints": [
+        {
+          "step": 1,
+          "kind": "키워드",
+          "text": "외출, 준비"
+        },
+        {
+          "step": 2,
+          "kind": "핵심 구문",
+          "text": "出かけました (데카케마시타)"
+        },
+        {
+          "step": 3,
+          "kind": "첫 문장",
+          "text": "電話をかけたあとで… [전화를 건 뒤에…]"
+        }
+      ],
+      "grading": {
+        "keyword_groups": [
+          {
+            "source": "出かける / 出かけ / 準備",
+            "matchers": [
+              {
+                "kind": "text",
+                "value": "出かける"
+              },
+              {
+                "kind": "text",
+                "value": "出かけ"
+              },
+              {
+                "kind": "text",
+                "value": "準備"
+              }
+            ]
+          }
+        ],
+        "patterns": {
+          "text": "出かけました。",
+          "alternatives": [
+            {
+              "text": "出かけました。",
+              "regex": "出かけました。"
+            }
+          ]
+        },
+        "syllables": {
+          "min": 8,
+          "max": 18
+        }
+      },
+      "answers": {
+        "standard": {
+          "ja": "出かける準備をしました。",
+          "ko": "외출 준비를 했습니다."
+        },
+        "advanced": {
+          "ja": "電話のあとで出かけました。",
+          "ko": "전화 뒤에 외출했습니다."
+        }
+      },
+      "visual": {
+        "elements": [
+          {
+            "label": "구성",
+            "text": "가로 1×2 두 컷. 검은 테두리, 왼쪽에서 오른쪽으로 읽힘. 컷 사이 화살표"
+          },
+          {
+            "label": "1컷",
+            "text": "같은 여성이 휴대전화로 통화함"
+          },
+          {
+            "label": "2컷",
+            "text": "같은 옷의 여성이 가방을 들고 외출 준비를 함"
+          }
+        ]
+      },
+      "situation": null,
+      "segments": null,
+      "panels": null,
+      "connectors": null,
+      "legacy_part": 2,
+      "task": "picture-fact",
+      "subtype": null,
+      "prompts": null
+    },
+    {
       "id": "Q3-01",
       "part": 6,
       "level": "초급",
@@ -4747,7 +5533,7 @@
       "official_intro": false,
       "interlocutor": "친구",
       "expected_act": "거절",
-      "image": null,
+      "image": "assets/img/Q3-01.webp",
       "question": {
         "ja": "友達に 予定を 伝えて、映画の 誘いを 断り、別の 日を 提案してください。",
         "ja_furigana": [
@@ -4907,7 +5693,7 @@
         }
       },
       "visual": null,
-      "situation": "친구가 이번 주말에 같이 영화를 보자고 했습니다. 당신은 이미 가족 일정이 있습니다. 친구에게 사정을 말하고 정중하지 않은 편한 말투로 거절한 뒤, 다른 날을 제안하십시오.",
+      "situation": "친구가 이번 주말에 같이 영화를 보자고 했습니다. 당신은 이미 가족 일정이 있습니다. 친구에게 사정을 말하고 친구에게 하는 편한 반말로 거절한 뒤, 다른 날을 제안하십시오.",
       "segments": null,
       "panels": null,
       "connectors": null,
@@ -4931,7 +5717,7 @@
       "official_intro": false,
       "interlocutor": "직장 동료",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-02.webp",
       "question": {
         "ja": "同僚に 資料の 作業を 手伝ってほしいと 頼んでください。",
         "ja_furigana": [
@@ -5079,7 +5865,7 @@
       "official_intro": false,
       "interlocutor": "행인",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-03.webp",
       "question": {
         "ja": "通りがかりの 人に 市役所への 道を 教えてほしいと 頼んでください。",
         "ja_furigana": [
@@ -5230,7 +6016,7 @@
       "official_intro": false,
       "interlocutor": "친구",
       "expected_act": "사과",
-      "image": null,
+      "image": "assets/img/Q3-04.webp",
       "question": {
         "ja": "友達に 電話して、遅れる 理由を 説明し、謝ってください。",
         "ja_furigana": [
@@ -5390,7 +6176,7 @@
       "official_intro": false,
       "interlocutor": "점원",
       "expected_act": "정보",
-      "image": null,
+      "image": "assets/img/Q3-05.webp",
       "question": {
         "ja": "店員に 予算を 伝えて、誕生日プレゼントを 勧めてもらってください。",
         "ja_furigana": [
@@ -5534,7 +6320,7 @@
       "official_intro": false,
       "interlocutor": "직장 동료",
       "expected_act": "감사",
-      "image": null,
+      "image": "assets/img/Q3-06.webp",
       "question": {
         "ja": "発表を 終えた 同僚に、労いと 褒めの 言葉を 伝えてください。",
         "ja_furigana": [
@@ -5700,7 +6486,7 @@
       "official_intro": false,
       "interlocutor": "식당 직원",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-07.webp",
       "question": {
         "ja": "レストランに 電話して、予約の 人数を 変更してください。",
         "ja_furigana": [
@@ -5816,7 +6602,7 @@
         }
       },
       "visual": null,
-      "situation": "오늘 저녁 7시에 네 명으로 예약한 식당에 전화합니다. 인원이 세 명으로 줄었으니 예약을 바꿔 달라고 요청하십시오.",
+      "situation": "오늘 저녁 7시에 네 명으로 예약한 식당에, 식당 직원에게 전화합니다. 인원이 세 명으로 줄었으니 예약을 바꿔 달라고 요청하십시오.",
       "segments": null,
       "panels": null,
       "connectors": null,
@@ -5840,7 +6626,7 @@
       "official_intro": false,
       "interlocutor": "친구",
       "expected_act": "사과",
-      "image": null,
+      "image": "assets/img/Q3-08.webp",
       "question": {
         "ja": "友達に 本の 返却が 遅れることを 謝り、新しい 返す 日を 伝えてください。",
         "ja_furigana": [
@@ -6020,7 +6806,7 @@
       "official_intro": false,
       "interlocutor": "친구",
       "expected_act": "안부",
-      "image": null,
+      "image": "assets/img/Q3-09.webp",
       "question": {
         "ja": "風邪の 友達に 電話して、体を 気遣う 言葉を かけてください。",
         "ja_furigana": [
@@ -6175,7 +6961,7 @@
       "official_intro": false,
       "interlocutor": "가전 판매점 직원",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-10.webp",
       "question": {
         "ja": "販売店で、故障した 商品の 交換を 申し出てください。",
         "ja_furigana": [
@@ -6314,7 +7100,7 @@
         }
       },
       "visual": null,
-      "situation": "어제 산 헤어드라이어의 전원이 켜지지 않습니다. 영수증을 가지고 판매점에 가서 교환을 요청하십시오.",
+      "situation": "어제 산 헤어드라이어의 전원이 켜지지 않습니다. 영수증을 가지고 판매점에 가서 판매점 직원에게 교환을 요청하십시오.",
       "segments": null,
       "panels": null,
       "connectors": null,
@@ -6338,7 +7124,7 @@
       "official_intro": false,
       "interlocutor": "부장",
       "expected_act": "거절",
-      "image": null,
+      "image": "assets/img/Q3-11.webp",
       "question": {
         "ja": "部長の 会食の 誘いを、理由を 述べて 丁寧に 断ってください。",
         "ja_furigana": [
@@ -6504,7 +7290,7 @@
       "official_intro": false,
       "interlocutor": "이웃",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-12.webp",
       "question": {
         "ja": "隣の 人に、夜遅くの 音を 少し 小さくしてほしいと 頼んでください。",
         "ja_furigana": [
@@ -6670,7 +7456,7 @@
       "official_intro": false,
       "interlocutor": "호텔 프런트",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-13.webp",
       "question": {
         "ja": "フロントで、喫煙室から 禁煙室への 変更を 頼んでください。",
         "ja_furigana": [
@@ -6790,7 +7576,7 @@
         }
       },
       "visual": null,
-      "situation": "체크인하니 흡연실 열쇠를 받았습니다. 당신은 담배를 피우지 않고 예약 때 금연실을 요청했습니다. 프런트에 방 변경을 부탁하십시오.",
+      "situation": "체크인하니 흡연실 열쇠를 받았습니다. 당신은 담배를 피우지 않고 예약 때 금연실을 요청했습니다. 호텔 프런트 직원에게 방 변경을 부탁하십시오.",
       "segments": null,
       "panels": null,
       "connectors": null,
@@ -6814,7 +7600,7 @@
       "official_intro": false,
       "interlocutor": "거래처 담당자",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-14.webp",
       "question": {
         "ja": "取引先に 電話し、打ち合わせの 日程変更を 申し出てください。",
         "ja_furigana": [
@@ -6960,7 +7746,7 @@
         }
       },
       "visual": null,
-      "situation": "다음 주 수요일 미팅이 잡혀 있는데, 갑자기 출장이 생겼습니다. 거래처에 전화해서 목요일로 바꿔 달라고 정중히 부탁하십시오.",
+      "situation": "다음 주 수요일 미팅이 잡혀 있는데, 갑자기 출장이 생겼습니다. 거래처 담당자에게 전화해서 목요일로 바꿔 달라고 정중히 부탁하십시오.",
       "segments": null,
       "panels": null,
       "connectors": null,
@@ -6984,7 +7770,7 @@
       "official_intro": false,
       "interlocutor": "호텔 프런트",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-15.webp",
       "question": {
         "ja": "フロントに、静かな 部屋への 変更を 頼んでください。",
         "ja_furigana": [
@@ -7104,7 +7890,7 @@
         }
       },
       "visual": null,
-      "situation": "예약한 방이 시끄러운 엘리베이터 앞입니다. 잠을 설치기 쉬우니 더 조용한 방으로 바꿔 달라고 프런트에 부탁하십시오.",
+      "situation": "예약한 방이 시끄러운 엘리베이터 앞입니다. 잠을 설치기 쉬우니 더 조용한 방으로 바꿔 달라고 호텔 프런트 직원에게 부탁하십시오.",
       "segments": null,
       "panels": null,
       "connectors": null,
@@ -7128,7 +7914,7 @@
       "official_intro": false,
       "interlocutor": "고객센터 직원",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-16.webp",
       "question": {
         "ja": "カスタマーセンターに 電話して、サイズ違いの 商品の 交換を 頼んでください。",
         "ja_furigana": [
@@ -7259,7 +8045,7 @@
         }
       },
       "visual": null,
-      "situation": "인터넷으로 M 사이즈 옷을 주문했는데 L 사이즈가 도착했습니다. 고객센터에 전화해서 올바른 사이즈로 교환해 달라고 요청하십시오.",
+      "situation": "인터넷으로 M 사이즈 옷을 주문했는데 L 사이즈가 도착했습니다. 고객센터 직원에게 전화해서 올바른 사이즈로 교환해 달라고 요청하십시오.",
       "segments": null,
       "panels": null,
       "connectors": null,
@@ -7283,7 +8069,7 @@
       "official_intro": false,
       "interlocutor": "친구",
       "expected_act": "사과",
-      "image": null,
+      "image": "assets/img/Q3-17.webp",
       "question": {
         "ja": "待っている 友達に 連絡して、遅れることを 謝り、先に 待っていてほしいと 伝えてください。",
         "ja_furigana": [
@@ -7452,7 +8238,7 @@
       "official_intro": false,
       "interlocutor": "친구",
       "expected_act": "제안",
-      "image": null,
+      "image": "assets/img/Q3-18.webp",
       "question": {
         "ja": "友達に、引っ越し祝いを 何にするか 相談し、一緒に 買うことを 提案してください。",
         "ja_furigana": [
@@ -7632,7 +8418,7 @@
       "official_intro": false,
       "interlocutor": "약사",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-19.webp",
       "question": {
         "ja": "薬局で 症状を 伝えて、眠くなりにくい 風邪薬を 勧めてもらってください。",
         "ja_furigana": [
@@ -7763,7 +8549,7 @@
         }
       },
       "visual": null,
-      "situation": "어제부터 목이 아프고 미열이 있습니다. 내일도 출근해야 하니, 약국에서 졸리지 않은 감기약을 추천해 달라고 부탁하십시오.",
+      "situation": "어제부터 목이 아프고 미열이 있습니다. 내일도 출근해야 하니, 약국 약사에게 졸리지 않은 감기약을 추천해 달라고 부탁하십시오.",
       "segments": null,
       "panels": null,
       "connectors": null,
@@ -7787,7 +8573,7 @@
       "official_intro": false,
       "interlocutor": "분실물 센터 직원",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-20.webp",
       "question": {
         "ja": "忘れ物センターで、電車に 置き忘れた 傘の 特徴を 伝えて 届いているか 確認してください。",
         "ja_furigana": [
@@ -7946,7 +8732,7 @@
         }
       },
       "visual": null,
-      "situation": "30분 전 전철 안에 남색 접이식 우산을 두고 내렸습니다. 분실물 센터에 가서 특징을 설명하고 들어와 있는지 확인하십시오.",
+      "situation": "30분 전 전철 안에 남색 접이식 우산을 두고 내렸습니다. 분실물 센터 직원에게 가서 특징을 설명하고 들어와 있는지 확인하십시오.",
       "segments": null,
       "panels": null,
       "connectors": null,
@@ -7970,7 +8756,7 @@
       "official_intro": false,
       "interlocutor": "친구",
       "expected_act": "사과",
-      "image": null,
+      "image": "assets/img/Q3-21.webp",
       "question": {
         "ja": "友達に 電話して、遅れた 理由を 説明し、謝ってください。",
         "ja_furigana": [
@@ -8129,7 +8915,7 @@
       "official_intro": false,
       "interlocutor": "친구",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-22.webp",
       "question": {
         "ja": "友達に、約束の 日を 変えてほしいと 頼んでください。",
         "ja_furigana": [
@@ -8260,7 +9046,7 @@
       "official_intro": false,
       "interlocutor": "친구",
       "expected_act": "초대",
-      "image": null,
+      "image": "assets/img/Q3-23.webp",
       "question": {
         "ja": "友達に 食事券の ことを 説明して、一緒に 行こうと 誘ってください。",
         "ja_furigana": [
@@ -8402,7 +9188,7 @@
       "official_intro": false,
       "interlocutor": "친구",
       "expected_act": "조언",
-      "image": null,
+      "image": "assets/img/Q3-24.webp",
       "question": {
         "ja": "元気が ない 友達に、心配していることを 伝えて 助言してください。",
         "ja_furigana": [
@@ -8537,7 +9323,7 @@
       "official_intro": false,
       "interlocutor": "친구",
       "expected_act": "사과",
-      "image": null,
+      "image": "assets/img/Q3-25.webp",
       "question": {
         "ja": "友達に 借りた 物を なくしたことを 謝り、弁償を 申し出てください。",
         "ja_furigana": [
@@ -8686,7 +9472,7 @@
       "official_intro": false,
       "interlocutor": "미용실 직원",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-26.webp",
       "question": {
         "ja": "美容院に 電話して、忘れ物が 届いているか 確認してください。",
         "ja_furigana": [
@@ -8817,7 +9603,7 @@
         }
       },
       "visual": null,
-      "situation": "오후에 미용실에 다녀온 뒤, 검은 지갑을 두고 온 것 같습니다. 가게에 전화해서 지갑이 있는지 확인하고 찾으러 가겠다고 전하십시오.",
+      "situation": "오후에 미용실에 다녀온 뒤, 검은 지갑을 두고 온 것 같습니다. 미용실 직원에게 전화해서 지갑이 있는지 확인하고 찾으러 가겠다고 전하십시오.",
       "segments": null,
       "panels": null,
       "connectors": null,
@@ -8841,7 +9627,7 @@
       "official_intro": false,
       "interlocutor": "판매처 직원",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-27.webp",
       "question": {
         "ja": "販売店に 電話して、注文と 違う 商品の 交換を 頼んでください。",
         "ja_furigana": [
@@ -8979,7 +9765,7 @@
         }
       },
       "visual": null,
-      "situation": "인터넷으로 일본어 참고서를 주문했는데, 전혀 다른 요리책이 도착했습니다. 판매처에 전화해서 교환을 요청하십시오.",
+      "situation": "인터넷으로 일본어 참고서를 주문했는데, 전혀 다른 요리책이 도착했습니다. 판매처 직원에게 전화해서 교환을 요청하십시오.",
       "segments": null,
       "panels": null,
       "connectors": null,
@@ -9003,7 +9789,7 @@
       "official_intro": false,
       "interlocutor": "호텔 프런트",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-28.webp",
       "question": {
         "ja": "フロントに 電話して、部屋の テレビの 故障を 伝え、対応を 頼んでください。",
         "ja_furigana": [
@@ -9137,7 +9923,7 @@
         }
       },
       "visual": null,
-      "situation": "호텔 방에 들어갔더니 TV가 켜지지 않고 리모컨도 반응이 없습니다. 프런트에 전화해서 수리나 방 변경을 요청하십시오.",
+      "situation": "호텔 방에 들어갔더니 TV가 켜지지 않고 리모컨도 반응이 없습니다. 호텔 프런트 직원에게 전화해서 수리나 방 변경을 요청하십시오.",
       "segments": null,
       "panels": null,
       "connectors": null,
@@ -9161,7 +9947,7 @@
       "official_intro": false,
       "interlocutor": "아파트 관리인",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-29.webp",
       "question": {
         "ja": "管理人に 電話して、天井の 水漏れを 説明し、点検を 頼んでください。",
         "ja_furigana": [
@@ -9327,7 +10113,7 @@
       "official_intro": false,
       "interlocutor": "병원 접수 직원",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-30.webp",
       "question": {
         "ja": "病院に 電話して、検診の 予約を 変更してください。",
         "ja_furigana": [
@@ -9451,7 +10237,7 @@
         }
       },
       "visual": null,
-      "situation": "내일 오전 10시에 병원 검진 예약이 있는데, 갑자기 출근하게 되었습니다. 병원에 전화해서 모레 오후로 예약을 바꿔 달라고 요청하십시오.",
+      "situation": "내일 오전 10시에 병원 검진 예약이 있는데, 갑자기 출근하게 되었습니다. 병원 접수 직원에게 전화해서 모레 오후로 예약을 바꿔 달라고 요청하십시오.",
       "segments": null,
       "panels": null,
       "connectors": null,
@@ -9475,7 +10261,7 @@
       "official_intro": false,
       "interlocutor": "아파트 관리인",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-31.webp",
       "question": {
         "ja": "管理人に、夜遅くの 騒音について 説明し、対応を 頼んでください。",
         "ja_furigana": [
@@ -9617,7 +10403,7 @@
       "official_intro": false,
       "interlocutor": "지도 교수",
       "expected_act": "감사",
-      "image": null,
+      "image": "assets/img/Q3-32.webp",
       "question": {
         "ja": "指導教員に、論文指導への 感謝を 丁寧に 伝えてください。",
         "ja_furigana": [
@@ -9765,7 +10551,7 @@
       "official_intro": false,
       "interlocutor": "부장",
       "expected_act": "감사",
-      "image": null,
+      "image": "assets/img/Q3-33.webp",
       "question": {
         "ja": "転勤する 部長に、これまでの 感謝と 送別の 言葉を 述べてください。",
         "ja_furigana": [
@@ -9924,7 +10710,7 @@
       "official_intro": false,
       "interlocutor": "교수",
       "expected_act": "초대",
-      "image": null,
+      "image": "assets/img/Q3-34.webp",
       "question": {
         "ja": "先生に 発表会の 日時を 伝え、出席を お願いしてください。",
         "ja_furigana": [
@@ -10079,7 +10865,7 @@
       "official_intro": false,
       "interlocutor": "과장",
       "expected_act": "거절",
-      "image": null,
+      "image": "assets/img/Q3-35.webp",
       "question": {
         "ja": "課長の 誘いを 先約を 理由に 断り、別の 日程を 提案してください。",
         "ja_furigana": [
@@ -10231,7 +11017,7 @@
       "official_intro": false,
       "interlocutor": "부장",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-36.webp",
       "question": {
         "ja": "部長に 事情を 説明し、提出を 明日まで 待っていただくよう お願いしてください。",
         "ja_furigana": [
@@ -10393,7 +11179,7 @@
       "official_intro": false,
       "interlocutor": "아르바이트 점장",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-37.webp",
       "question": {
         "ja": "店長に、来月から 勤務時間を 増やしてほしいと お願いしてください。",
         "ja_furigana": [
@@ -10545,7 +11331,7 @@
       "official_intro": false,
       "interlocutor": "교수",
       "expected_act": "요청",
-      "image": null,
+      "image": "assets/img/Q3-38.webp",
       "question": {
         "ja": "先生に、大学院 出願のための 推薦書を 丁寧に お願いしてください。",
         "ja_furigana": [

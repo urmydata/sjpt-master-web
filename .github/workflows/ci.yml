@@ -27,7 +27,13 @@ jobs:
         run: node tools/build-expressions.mjs --check
       - name: Validate expressions bank
         run: node tools/validate-expressions.mjs
+      - name: vocabulary.json matches the generator
+        run: node tools/build-vocabulary.mjs --check
+      - name: Validate vocabulary bank
+        run: node tools/validate-vocabulary.mjs
       - name: Setup Chrome
         uses: browser-actions/setup-chrome@v1
       - name: E2E expressions
         run: node tools/e2e-expressions.mjs
+      - name: E2E vocabulary
+        run: node tools/e2e-vocabulary.mjs
